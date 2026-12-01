@@ -81,6 +81,13 @@ path = ["docs/기획.md", "docs/dot-guide/**", "scripts/er-data/**", "scripts/er
 SPDX-FileCopyrightText = "2026 SG"
 SPDX-License-Identifier = "AGPL-3.0-only"
 
+# AnimeStudio(MIT) 고친 내용: 원본 저작권 + SG, MIT 그대로 (scripts/er-render/build-animestudio.sh 가 씀)
+[[annotations]]
+path = ["scripts/er-render/animestudio-er-fix.patch"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2016 Radu", "2016-2020 Perfare", "2022-2024 Razmoth", "2024-2026 Escartem and AnimeStudio contributors", "2026 SG"]
+SPDX-License-Identifier = "MIT"
+
 # 임시 그림 · 소리 (scripts/placeholder-assets/make.py 가 새로 그린 것) + 포켓로그 assets 에서
 # AGPL-3.0 · CC0 로 적힌 JSON(기술 연출 · 색 목록 등)만 그대로 가져온 것
 [[annotations]]

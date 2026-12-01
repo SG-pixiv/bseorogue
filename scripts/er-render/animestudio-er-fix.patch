@@ -1,0 +1,842 @@
+From b200435c978b0981663e0082a9f210d911374180 Mon Sep 17 00:00:00 2001
+From: er-fix <er-fix@localhost>
+Date: Wed, 2 Dec 2026 02:04:29 +0900
+Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
+ glb export, name dump
+
+---
+ AnimeStudio.CLI/AnimeStudio.CLI.csproj        |   2 +-
+ AnimeStudio.CLI/ErFix.cs                      | 105 ++++++
+ AnimeStudio.CLI/Exporter.cs                   |  13 +-
+ AnimeStudio.CLI/Program.cs                    |   3 +-
+ AnimeStudio.CLI/Studio.cs                     |  11 +-
+ .../AnimeStudio.FBXWrapper.csproj             |   2 +-
+ AnimeStudio.GUI/AnimeStudio.GUI.csproj        |   2 +-
+ .../AnimeStudio.PInvoke.csproj                |   2 +-
+ .../AnimeStudio.Utility.csproj                |   2 +-
+ AnimeStudio.Utility/ErGlb.cs                  | 334 ++++++++++++++++++
+ AnimeStudio.Utility/ModelConverter.cs         |  30 +-
+ AnimeStudio/AnimeStudio.csproj                |   2 +-
+ AnimeStudio/Classes/AnimationClip.cs          |   6 +-
+ AnimeStudio/Classes/PPtr.cs                   |   6 +-
+ AnimeStudio/LazyObjects.cs                    |  75 ++++
+ 15 files changed, 577 insertions(+), 18 deletions(-)
+ create mode 100644 AnimeStudio.CLI/ErFix.cs
+ create mode 100644 AnimeStudio.Utility/ErGlb.cs
+ create mode 100644 AnimeStudio/LazyObjects.cs
+
+diff --git a/AnimeStudio.CLI/AnimeStudio.CLI.csproj b/AnimeStudio.CLI/AnimeStudio.CLI.csproj
+index e7edc4a..dd19ee0 100644
+--- a/AnimeStudio.CLI/AnimeStudio.CLI.csproj
++++ b/AnimeStudio.CLI/AnimeStudio.CLI.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+   <PropertyGroup>
+     <OutputType>Exe</OutputType>
+-	<TargetFrameworks>net9.0-windows;net10.0-windows</TargetFrameworks>
++	<TargetFrameworks>net9.0-windows</TargetFrameworks>
+ 	<ApplicationIcon>Resources\as.ico</ApplicationIcon>
+ 	<Copyright>Copyright © Escartem 2024-2026; Copyright © Razmoth 2022-2024; Copyright © Perfare 2018-2022</Copyright>
+ 	<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+diff --git a/AnimeStudio.CLI/ErFix.cs b/AnimeStudio.CLI/ErFix.cs
+new file mode 100644
+index 0000000..f96e76c
+--- /dev/null
++++ b/AnimeStudio.CLI/ErFix.cs
+@@ -0,0 +1,105 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text;
++using System.Text.RegularExpressions;
++
++namespace AnimeStudio.CLI
++{
++    // er-fix (bseorogue): helpers driven by environment variables so the command line stays the same.
++    //   ER_DUMP_NAMES=<file>   write a list of animation clips, animators, avatars, meshes, textures and Resources paths
++    //   ER_ANIM_NAMES=<regex>  add every animation clip whose name matches to each exported model
++    public static class ErFix
++    {
++        public static void AfterLoad(AssetsManager assetsManager)
++        {
++            // following every Resources/bundle container would read every asset in the game
++            if (LazyObjects.Enabled) Studio.SkipContainer = true;
++            var dumpPath = Environment.GetEnvironmentVariable("ER_DUMP_NAMES");
++            var animPattern = Environment.GetEnvironmentVariable("ER_ANIM_NAMES");
++            var animRegex = string.IsNullOrEmpty(animPattern) ? null : new Regex(animPattern, RegexOptions.IgnoreCase);
++            using var writer = string.IsNullOrEmpty(dumpPath) ? null : new StreamWriter(dumpPath, false, new UTF8Encoding(false));
++            var picked = new List<AnimationClip>();
++            var counts = new Dictionary<ClassIDType, int>();
++            foreach (var assetsFile in assetsManager.assetsFileList)
++            {
++                foreach (var obj in assetsFile.Objects.ToArray())
++                {
++                    counts[obj.type] = counts.TryGetValue(obj.type, out var n) ? n + 1 : 1;
++                    switch (obj.type)
++                    {
++                        case ClassIDType.AnimationClip:
++                            {
++                                var name = LazyObjects.PeekName(obj);
++                                writer?.WriteLine($"AnimationClip\t{name}\t{obj.m_PathID}\t{obj.byteSize}\t{assetsFile.fileName}");
++                                if (animRegex != null && animRegex.IsMatch(name))
++                                {
++                                    var parsed = obj.GetType() == typeof(Object) ? LazyObjects.Upgrade(assetsFile, obj) : obj;
++                                    if (parsed is AnimationClip clip)
++                                        picked.Add(clip);
++                                }
++                                break;
++                            }
++                        case ClassIDType.Animator:
++                            {
++                                var goName = obj is Animator animator && animator.m_GameObject.TryGet(out var go) ? go.m_Name : "";
++                                writer?.WriteLine($"Animator\t{goName}\t{obj.m_PathID}\t{obj.byteSize}\t{assetsFile.fileName}");
++                                break;
++                            }
++                        case ClassIDType.AnimatorController:
++                        case ClassIDType.AnimatorOverrideController:
++                        case ClassIDType.Avatar:
++                        case ClassIDType.Mesh:
++                        case ClassIDType.Texture2D:
++                            writer?.WriteLine($"{obj.type}\t{LazyObjects.PeekName(obj)}\t{obj.m_PathID}\t{obj.byteSize}\t{assetsFile.fileName}");
++                            break;
++                        case ClassIDType.ResourceManager when obj is ResourceManager resourceManager:
++                            foreach (var entry in resourceManager.m_Container)
++                                writer?.WriteLine($"Resource\t{entry.Key}\t{entry.Value.m_PathID}\t{entry.Value.m_FileID}\t{assetsFile.fileName}");
++                            break;
++                    }
++                }
++            }
++            foreach (var kv in counts.OrderByDescending(x => x.Value).Take(25))
++                Logger.Info($"[er-fix] {kv.Key}: {kv.Value}");
++            ModelConverter.ExtraClips.Clear();
++            ModelConverter.ExtraClips.AddRange(picked);
++            Logger.Info($"[er-fix] lazy={LazyObjects.Enabled} picked {picked.Count} animation clips by name ({animPattern})");
++        }
++
++        public static void WriteGlb(ModelConverter convert, string fbxPath)
++        {
++            try
++            {
++                var dir = Path.GetDirectoryName(fbxPath);
++                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
++                var glbPath = fbxPath + ".glb";
++                for (int i = 1; File.Exists(glbPath); i++) glbPath = $"{fbxPath} ({i}).glb";
++                ErGlb.Write(convert, glbPath);
++                File.WriteAllLines(Path.ChangeExtension(glbPath, ".clips.txt"), convert.AnimationList.Select(x => x.Name), new UTF8Encoding(false));
++                Logger.Info($"[er-fix] wrote {Path.GetFileName(fbxPath)}.glb");
++            }
++            catch (Exception e)
++            {
++                Logger.Error($"[er-fix] glb: {e}");
++            }
++        }
++
++        public static void WriteClipList(ModelConverter convert, string fbxPath)
++        {
++            try
++            {
++                var lines = convert.AnimationList.Select(x => x.Name).ToList();
++                var dir = Path.GetDirectoryName(fbxPath);
++                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
++                File.WriteAllLines(fbxPath + ".clips.txt", lines, new UTF8Encoding(false));
++                Logger.Info($"[er-fix] {Path.GetFileName(fbxPath)}: {lines.Count} animations, {LazyObjects.Upgraded} objects read on demand");
++            }
++            catch (Exception e)
++            {
++                Logger.Warning($"[er-fix] clip list: {e.Message}");
++            }
++        }
++    }
++}
+diff --git a/AnimeStudio.CLI/Exporter.cs b/AnimeStudio.CLI/Exporter.cs
+index 24ad48c..acfb1fb 100644
+--- a/AnimeStudio.CLI/Exporter.cs
++++ b/AnimeStudio.CLI/Exporter.cs
+@@ -1,4 +1,4 @@
+-﻿using Newtonsoft.Json;
++using Newtonsoft.Json;
+ using Newtonsoft.Json.Converters;
+ using System.Buffers.Binary;
+ using System;
+@@ -481,7 +481,16 @@ namespace AnimeStudio.CLI
+                     ExportJSONFile(matItem, materialExportPath);
+                 }
+             }
+-            ExportFbx(convert, exportFullPath);
++            ErFix.WriteClipList(convert, exportFullPath);
++            ErFix.WriteGlb(convert, exportFullPath);
++            try
++            {
++                ExportFbx(convert, exportFullPath + ".fbx");
++            }
++            catch (Exception e)
++            {
++                Logger.Error($"[er-fix] FBX export failed, the .glb is still there: {e.Message}");
++            }
+             return true;
+         }
+ 
+diff --git a/AnimeStudio.CLI/Program.cs b/AnimeStudio.CLI/Program.cs
+index 9729aef..a385650 100644
+--- a/AnimeStudio.CLI/Program.cs
++++ b/AnimeStudio.CLI/Program.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Linq;
+@@ -185,6 +185,7 @@ namespace AnimeStudio.CLI
+                         assetsManager.LoadFiles(file);
+                         if (assetsManager.assetsFileList.Count > 0)
+                         {
++                            ErFix.AfterLoad(assetsManager);
+                             BuildAssetData(classTypeFilter, o.NameFilter, o.ContainerFilter, ref i);
+                             ExportAssets(o.Output.FullName, exportableAssets, o.GroupAssetsType, o.AssetExportType);
+                         }
+diff --git a/AnimeStudio.CLI/Studio.cs b/AnimeStudio.CLI/Studio.cs
+index 0c13227..50d3f09 100644
+--- a/AnimeStudio.CLI/Studio.cs
++++ b/AnimeStudio.CLI/Studio.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.IO;
+ using System.Linq;
+ using Newtonsoft.Json;
+@@ -260,9 +260,9 @@ namespace AnimeStudio.CLI
+             {
+                 foreach ((var pptr, var container) in containers)
+                 {
+-                    if (pptr.TryGet(out var obj))
++                    if (pptr.TryGet(out var obj) && objectAssetItemDic.TryGetValue(obj, out var containerItem))
+                     {
+-                        objectAssetItemDic[obj].Container = container;
++                        containerItem.Container = container;
+                     }
+                 }
+                 containers.Clear();
+@@ -286,6 +286,11 @@ namespace AnimeStudio.CLI
+         public static void ProcessAssetData(Object asset, Dictionary<Object, AssetItem> objectAssetItemDic, List<(PPtr<Object>, string)> mihoyoBinDataNames, List<(PPtr<Object>, string)> containers, ref int i) 
+         {
+             var assetItem = new AssetItem(asset);
++            // er-fix: an Animator is named after its GameObject so --names can find it
++            if (asset is Animator erAnimator && erAnimator.m_GameObject.TryGet(out var erGameObject))
++            {
++                assetItem.Text = erGameObject.m_Name;
++            }
+             objectAssetItemDic.Add(asset, assetItem);
+             assetItem.UniqueID = "#" + i++;
+             var exportable = false;
+diff --git a/AnimeStudio.FBXWrapper/AnimeStudio.FBXWrapper.csproj b/AnimeStudio.FBXWrapper/AnimeStudio.FBXWrapper.csproj
+index 52584a2..04388f9 100644
+--- a/AnimeStudio.FBXWrapper/AnimeStudio.FBXWrapper.csproj
++++ b/AnimeStudio.FBXWrapper/AnimeStudio.FBXWrapper.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
++    <TargetFrameworks>net9.0</TargetFrameworks>
+     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+     <Version>1.0.0</Version>
+     <AssemblyVersion>1.0.0</AssemblyVersion>
+diff --git a/AnimeStudio.GUI/AnimeStudio.GUI.csproj b/AnimeStudio.GUI/AnimeStudio.GUI.csproj
+index 90caec1..e77993d 100644
+--- a/AnimeStudio.GUI/AnimeStudio.GUI.csproj
++++ b/AnimeStudio.GUI/AnimeStudio.GUI.csproj
+@@ -2,7 +2,7 @@
+ 
+ 	<PropertyGroup>
+ 		<OutputType>WinExe</OutputType>
+-		<TargetFrameworks>net9.0-windows;net10.0-windows</TargetFrameworks>
++		<TargetFrameworks>net9.0-windows</TargetFrameworks>
+ 		<UseWindowsForms>true</UseWindowsForms>
+ 		<ApplicationIcon>Resources\as.ico</ApplicationIcon>
+ 		<Copyright>Copyright © Escartem 2024-2026; Copyright © yarik0chka 2024-2025; Copyright © Hashblen 2024-2025; Copyright © Razmoth 2022-2024; Copyright © Perfare 2018-2022</Copyright>
+diff --git a/AnimeStudio.PInvoke/AnimeStudio.PInvoke.csproj b/AnimeStudio.PInvoke/AnimeStudio.PInvoke.csproj
+index dd15aef..2fcd3cb 100644
+--- a/AnimeStudio.PInvoke/AnimeStudio.PInvoke.csproj
++++ b/AnimeStudio.PInvoke/AnimeStudio.PInvoke.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
++    <TargetFrameworks>net9.0</TargetFrameworks>
+     <Version>1.0.0</Version>
+     <AssemblyVersion>1.0.0</AssemblyVersion>
+     <FileVersion>1.0.0</FileVersion>
+diff --git a/AnimeStudio.Utility/AnimeStudio.Utility.csproj b/AnimeStudio.Utility/AnimeStudio.Utility.csproj
+index 6bd5e0f..aa2bdeb 100644
+--- a/AnimeStudio.Utility/AnimeStudio.Utility.csproj
++++ b/AnimeStudio.Utility/AnimeStudio.Utility.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
++    <TargetFrameworks>net9.0</TargetFrameworks>
+     <Version>1.0.0</Version>
+     <AssemblyVersion>1.0.0</AssemblyVersion>
+     <FileVersion>1.0.0</FileVersion>
+diff --git a/AnimeStudio.Utility/ErGlb.cs b/AnimeStudio.Utility/ErGlb.cs
+new file mode 100644
+index 0000000..5eddd02
+--- /dev/null
++++ b/AnimeStudio.Utility/ErGlb.cs
+@@ -0,0 +1,334 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text;
++using Newtonsoft.Json;
++using Newtonsoft.Json.Linq;
++
++namespace AnimeStudio
++{
++    // er-fix (bseorogue): write what ModelConverter built (bones, skinned meshes, textures, animations)
++    // as one .glb file. glTF is right-handed Y-up like the converted data, so values go in as they are.
++    // Blender's glTF importer then makes the armature and one action per animation clip.
++    public static class ErGlb
++    {
++        private sealed class Writer
++        {
++            public readonly MemoryStream Bin = new MemoryStream();
++            public readonly JArray BufferViews = new JArray();
++            public readonly JArray Accessors = new JArray();
++
++            private int View(byte[] data, int? target = null)
++            {
++                while (Bin.Length % 4 != 0) Bin.WriteByte(0);
++                var view = new JObject { ["buffer"] = 0, ["byteOffset"] = Bin.Length, ["byteLength"] = data.Length };
++                if (target.HasValue) view["target"] = target.Value;
++                Bin.Write(data, 0, data.Length);
++                BufferViews.Add(view);
++                return BufferViews.Count - 1;
++            }
++
++            public int ViewOnly(byte[] data) => View(data);
++
++            public int Floats(float[] values, int width, string type, bool minMax = false, int? target = null)
++            {
++                var bytes = new byte[values.Length * 4];
++                Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
++                var acc = new JObject
++                {
++                    ["bufferView"] = View(bytes, target),
++                    ["componentType"] = 5126,
++                    ["count"] = values.Length / width,
++                    ["type"] = type,
++                };
++                if (minMax)
++                {
++                    var min = new JArray(); var max = new JArray();
++                    for (int c = 0; c < width; c++)
++                    {
++                        float lo = float.MaxValue, hi = float.MinValue;
++                        for (int i = c; i < values.Length; i += width) { lo = Math.Min(lo, values[i]); hi = Math.Max(hi, values[i]); }
++                        min.Add(lo); max.Add(hi);
++                    }
++                    acc["min"] = min; acc["max"] = max;
++                }
++                Accessors.Add(acc);
++                return Accessors.Count - 1;
++            }
++
++            public int UShorts(ushort[] values, int width, string type, int? target = null)
++            {
++                var bytes = new byte[values.Length * 2];
++                Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
++                Accessors.Add(new JObject { ["bufferView"] = View(bytes, target), ["componentType"] = 5123, ["count"] = values.Length / width, ["type"] = type });
++                return Accessors.Count - 1;
++            }
++
++            public int UInts(uint[] values, int? target = null)
++            {
++                var bytes = new byte[values.Length * 4];
++                Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
++                Accessors.Add(new JObject { ["bufferView"] = View(bytes, target), ["componentType"] = 5125, ["count"] = values.Length, ["type"] = "SCALAR" });
++                return Accessors.Count - 1;
++            }
++        }
++
++        public static void Write(IImported model, string path)
++        {
++            var w = new Writer();
++            var nodes = new JArray();
++            var frameIndex = new Dictionary<ImportedFrame, int>();
++
++            int AddFrame(ImportedFrame frame)
++            {
++                var node = new JObject { ["name"] = frame.Name ?? "" };
++                var t = frame.LocalPosition; var r = frame.LocalRotation; var s = frame.LocalScale;
++                node["translation"] = new JArray(t.X, t.Y, t.Z);
++                var q = Norm(r);
++                node["rotation"] = new JArray(q.X, q.Y, q.Z, q.W);
++                node["scale"] = new JArray(s.X, s.Y, s.Z);
++                nodes.Add(node);
++                int index = nodes.Count - 1;
++                frameIndex[frame] = index;
++                var kids = new JArray();
++                for (int i = 0; i < frame.Count; i++) kids.Add(AddFrame(frame[i]));
++                if (kids.Count > 0) node["children"] = kids;
++                return index;
++            }
++            int rootNode = AddFrame(model.RootFrame);
++
++            ImportedFrame FindFrame(string p)
++            {
++                if (string.IsNullOrEmpty(p)) return null;
++                var f = model.RootFrame.FindFrameByPath(p);
++                if (f == null)
++                {
++                    var name = p.Substring(p.LastIndexOf('/') + 1);
++                    f = model.RootFrame.FindFrame(name);
++                }
++                return f;
++            }
++
++            // textures and materials
++            var images = new JArray(); var textures = new JArray(); var materials = new JArray();
++            var textureIndex = new Dictionary<string, int>();
++            foreach (var tex in model.TextureList)
++            {
++                if (tex?.Data == null || tex.Data.Length == 0 || textureIndex.ContainsKey(tex.Name)) continue;
++                var mime = tex.Data.Length > 3 && tex.Data[0] == 0xFF && tex.Data[1] == 0xD8 ? "image/jpeg" : "image/png";
++                images.Add(new JObject { ["name"] = tex.Name, ["bufferView"] = w.ViewOnly(tex.Data), ["mimeType"] = mime });
++                textures.Add(new JObject { ["source"] = images.Count - 1, ["sampler"] = 0 });
++                textureIndex[tex.Name] = textures.Count - 1;
++            }
++            var materialIndex = new Dictionary<string, int>();
++            int MaterialFor(string name)
++            {
++                name ??= "default";
++                if (materialIndex.TryGetValue(name, out var idx)) return idx;
++                var mat = model.MaterialList.FirstOrDefault(m => m.Name == name);
++                var pbr = new JObject { ["metallicFactor"] = 0.0, ["roughnessFactor"] = 1.0 };
++                var jm = new JObject { ["name"] = name, ["pbrMetallicRoughness"] = pbr, ["doubleSided"] = true };
++                if (mat != null)
++                {
++                    // Dest 0 = main colour map in ModelConverter; else take the first texture we have
++                    var main = mat.Textures?.Where(x => textureIndex.ContainsKey(x.Name)).OrderBy(x => x.Dest == 0 ? 0 : 1).FirstOrDefault();
++                    if (main != null)
++                    {
++                        pbr["baseColorTexture"] = new JObject { ["index"] = textureIndex[main.Name] };
++                        jm["extras"] = new JObject { ["mainTexture"] = main.Name };
++                    }
++                    var c = mat.Diffuse;
++                    pbr["baseColorFactor"] = new JArray(1.0, 1.0, 1.0, 1.0);
++                    jm["extras"] ??= new JObject();
++                    ((JObject)jm["extras"])["diffuse"] = new JArray(c.R, c.G, c.B, c.A);
++                    ((JObject)jm["extras"])["textures"] = new JArray(mat.Textures?.Select(x => $"{x.Dest}:{x.Name}") ?? Enumerable.Empty<string>());
++                }
++                materials.Add(jm);
++                materialIndex[name] = materials.Count - 1;
++                return materials.Count - 1;
++            }
++
++            // meshes + skins
++            var meshes = new JArray(); var skins = new JArray(); var sceneNodes = new JArray { rootNode };
++            foreach (var mesh in model.MeshList)
++            {
++                var verts = mesh.VertexList;
++                if (verts == null || verts.Count == 0) continue;
++                int n = verts.Count;
++                var pos = new float[n * 3]; var nor = new float[n * 3]; var uv = new float[n * 2];
++                var joints = new ushort[n * 4]; var weights = new float[n * 4];
++                bool skinned = mesh.BoneList != null && mesh.BoneList.Count > 0;
++                for (int i = 0; i < n; i++)
++                {
++                    var v = verts[i];
++                    pos[i * 3] = v.Vertex.X; pos[i * 3 + 1] = v.Vertex.Y; pos[i * 3 + 2] = v.Vertex.Z;
++                    var nn = v.Normal; float len = (float)Math.Sqrt(nn.X * nn.X + nn.Y * nn.Y + nn.Z * nn.Z);
++                    if (len < 1e-6f) { nn = new Vector3(0, 1, 0); len = 1; }
++                    nor[i * 3] = nn.X / len; nor[i * 3 + 1] = nn.Y / len; nor[i * 3 + 2] = nn.Z / len;
++                    if (v.UV != null && v.UV.Length > 0 && v.UV[0] != null)
++                    {
++                        uv[i * 2] = v.UV[0][0]; uv[i * 2 + 1] = 1f - v.UV[0][1];
++                    }
++                    if (skinned)
++                    {
++                        var ws = v.Weights ?? Array.Empty<float>(); var bs = v.BoneIndices ?? Array.Empty<int>();
++                        var pairs = Enumerable.Range(0, Math.Min(ws.Length, bs.Length))
++                            .Select(k => (b: bs[k], w: ws[k])).Where(x => x.w > 0 && x.b >= 0 && x.b < mesh.BoneList.Count)
++                            .OrderByDescending(x => x.w).Take(4).ToArray();
++                        float sum = pairs.Sum(x => x.w);
++                        if (pairs.Length == 0) { pairs = new[] { (b: 0, w: 1f) }; sum = 1; }
++                        for (int k = 0; k < pairs.Length; k++)
++                        {
++                            joints[i * 4 + k] = (ushort)pairs[k].b; weights[i * 4 + k] = pairs[k].w / sum;
++                        }
++                    }
++                }
++                var attributes = new JObject
++                {
++                    ["POSITION"] = w.Floats(pos, 3, "VEC3", true, 34962),
++                    ["NORMAL"] = w.Floats(nor, 3, "VEC3", false, 34962),
++                    ["TEXCOORD_0"] = w.Floats(uv, 2, "VEC2", false, 34962),
++                };
++                if (skinned)
++                {
++                    attributes["JOINTS_0"] = w.UShorts(joints, 4, "VEC4", 34962);
++                    attributes["WEIGHTS_0"] = w.Floats(weights, 4, "VEC4", false, 34962);
++                }
++                var prims = new JArray();
++                foreach (var sub in mesh.SubmeshList)
++                {
++                    var idx = new List<uint>(sub.FaceList.Count * 3);
++                    foreach (var face in sub.FaceList)
++                        foreach (var vi in face.VertexIndices) idx.Add((uint)(vi + sub.BaseVertex));
++                    if (idx.Count == 0) continue;
++                    if (idx.Max() >= n) { idx = idx.Select(x => (uint)(x - sub.BaseVertex)).ToList(); }
++                    prims.Add(new JObject
++                    {
++                        ["attributes"] = attributes,
++                        ["indices"] = w.UInts(idx.ToArray(), 34963),
++                        ["material"] = MaterialFor(sub.Material),
++                    });
++                }
++                if (prims.Count == 0) continue;
++                meshes.Add(new JObject { ["name"] = mesh.Path, ["primitives"] = prims });
++                var meshNode = new JObject { ["name"] = "mesh:" + mesh.Path, ["mesh"] = meshes.Count - 1 };
++                if (skinned)
++                {
++                    var jointNodes = new JArray(); var ibm = new float[mesh.BoneList.Count * 16];
++                    for (int b = 0; b < mesh.BoneList.Count; b++)
++                    {
++                        var bone = mesh.BoneList[b];
++                        var f = FindFrame(bone.Path);
++                        jointNodes.Add(f != null ? frameIndex[f] : rootNode);
++                        for (int k = 0; k < 16; k++) ibm[b * 16 + k] = bone.Matrix[k];
++                    }
++                    skins.Add(new JObject { ["name"] = mesh.Path, ["joints"] = jointNodes, ["inverseBindMatrices"] = w.Floats(ibm, 16, "MAT4") });
++                    meshNode["skin"] = skins.Count - 1;
++                    nodes.Add(meshNode);
++                    sceneNodes.Add(nodes.Count - 1);
++                }
++                else
++                {
++                    // rigid mesh: hang it on its own frame
++                    nodes.Add(meshNode);
++                    var owner = FindFrame(mesh.Path);
++                    var parent = owner != null ? (JObject)nodes[frameIndex[owner]] : (JObject)nodes[rootNode];
++                    var kids = (JArray)parent["children"] ?? new JArray();
++                    kids.Add(nodes.Count - 1);
++                    parent["children"] = kids;
++                }
++            }
++
++            // animations
++            var animations = new JArray();
++            foreach (var anim in model.AnimationList)
++            {
++                var samplers = new JArray(); var channels = new JArray();
++                foreach (var track in anim.TrackList)
++                {
++                    var f = FindFrame(track.Path);
++                    if (f == null) continue;
++                    int node = frameIndex[f];
++                    void Channel(string pathName, float[] times, float[] values, int width, string type)
++                    {
++                        if (times.Length == 0) return;
++                        int input = w.Floats(times, 1, "SCALAR", true);
++                        int output = w.Floats(values, width, type);
++                        samplers.Add(new JObject { ["input"] = input, ["output"] = output, ["interpolation"] = "LINEAR" });
++                        channels.Add(new JObject { ["sampler"] = samplers.Count - 1, ["target"] = new JObject { ["node"] = node, ["path"] = pathName } });
++                    }
++                    var tk = Dedup(track.Translations.Select(k => (k.time, new[] { k.value.X, k.value.Y, k.value.Z })));
++                    Channel("translation", tk.times, tk.values, 3, "VEC3");
++                    var sk = Dedup(track.Scalings.Select(k => (k.time, new[] { k.value.X, k.value.Y, k.value.Z })));
++                    Channel("scale", sk.times, sk.values, 3, "VEC3");
++                    Quaternion prev = new Quaternion(0, 0, 0, 1); bool first = true;
++                    var rot = new List<(float, float[])>();
++                    foreach (var k in track.Rotations)
++                    {
++                        var q = Norm(k.value);
++                        if (!first && q.X * prev.X + q.Y * prev.Y + q.Z * prev.Z + q.W * prev.W < 0) q = new Quaternion(-q.X, -q.Y, -q.Z, -q.W);
++                        prev = q; first = false;
++                        rot.Add((k.time, new[] { q.X, q.Y, q.Z, q.W }));
++                    }
++                    var rk = Dedup(rot);
++                    Channel("rotation", rk.times, rk.values, 4, "VEC4");
++                }
++                if (channels.Count > 0)
++                    animations.Add(new JObject { ["name"] = anim.Name, ["samplers"] = samplers, ["channels"] = channels });
++            }
++
++            var gltf = new JObject
++            {
++                ["asset"] = new JObject { ["version"] = "2.0", ["generator"] = "AnimeStudio er-fix (bseorogue)" },
++                ["scene"] = 0,
++                ["scenes"] = new JArray(new JObject { ["nodes"] = sceneNodes }),
++                ["nodes"] = nodes,
++            };
++            if (meshes.Count > 0) gltf["meshes"] = meshes;
++            if (skins.Count > 0) gltf["skins"] = skins;
++            if (materials.Count > 0) gltf["materials"] = materials;
++            if (textures.Count > 0)
++            {
++                gltf["textures"] = textures; gltf["images"] = images;
++                gltf["samplers"] = new JArray(new JObject { ["magFilter"] = 9729, ["minFilter"] = 9987, ["wrapS"] = 10497, ["wrapT"] = 10497 });
++            }
++            if (animations.Count > 0) gltf["animations"] = animations;
++            while (w.Bin.Length % 4 != 0) w.Bin.WriteByte(0);
++            gltf["buffers"] = new JArray(new JObject { ["byteLength"] = w.Bin.Length });
++            gltf["bufferViews"] = w.BufferViews;
++            gltf["accessors"] = w.Accessors;
++
++            var json = Encoding.UTF8.GetBytes(gltf.ToString(Formatting.None));
++            int jsonPad = (4 - json.Length % 4) % 4;
++            var bin = w.Bin.ToArray();
++            using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
++            using var bw = new BinaryWriter(fs);
++            bw.Write(0x46546C67u); bw.Write(2u); bw.Write((uint)(12 + 8 + json.Length + jsonPad + 8 + bin.Length));
++            bw.Write((uint)(json.Length + jsonPad)); bw.Write(0x4E4F534Au); bw.Write(json); for (int i = 0; i < jsonPad; i++) bw.Write((byte)0x20);
++            bw.Write((uint)bin.Length); bw.Write(0x004E4942u); bw.Write(bin);
++        }
++
++        private static Quaternion Norm(Quaternion q)
++        {
++            float l = (float)Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z + q.W * q.W);
++            return l < 1e-8f ? new Quaternion(0, 0, 0, 1) : new Quaternion(q.X / l, q.Y / l, q.Z / l, q.W / l);
++        }
++
++        // glTF needs strictly increasing key times
++        private static (float[] times, float[] values) Dedup(IEnumerable<(float time, float[] v)> keys)
++        {
++            var times = new List<float>(); var values = new List<float>();
++            foreach (var (time, v) in keys.OrderBy(k => k.time))
++            {
++                if (times.Count > 0 && time <= times[^1])
++                {
++                    if (time == times[^1]) { values.RemoveRange(values.Count - v.Length, v.Length); values.AddRange(v); }
++                    continue;
++                }
++                times.Add(time); values.AddRange(v);
++            }
++            return (times.ToArray(), values.ToArray());
++        }
++    }
++}
+diff --git a/AnimeStudio.Utility/ModelConverter.cs b/AnimeStudio.Utility/ModelConverter.cs
+index 3abcfdc..5dfd4e6 100644
+--- a/AnimeStudio.Utility/ModelConverter.cs
++++ b/AnimeStudio.Utility/ModelConverter.cs
+@@ -1,6 +1,7 @@
+-﻿using Newtonsoft.Json;
++using Newtonsoft.Json;
+ using System;
+ using System.Collections.Generic;
++using System.IO;
+ using System.Linq;
+ using System.Text;
+ 
+@@ -81,11 +82,18 @@ namespace AnimeStudio
+             ConvertAnimations();
+         }
+ 
++        // er-fix: clips picked by name (ER_ANIM_NAMES) that are added to every animator export
++        public static List<AnimationClip> ExtraClips = new List<AnimationClip>();
++
+         public ModelConverter(Animator m_Animator, Options options, AnimationClip[] animationList = null)
+         {
+             this.options = options;
+ 
+             InitWithAnimator(m_Animator);
++            foreach (var extraClip in ExtraClips)
++            {
++                animationClipHashSet.Add(extraClip);
++            }
+             if (animationList == null && this.options.collectAnimations)
+             {
+                 CollectAnimationClip(m_Animator);
+@@ -196,6 +204,14 @@ namespace AnimeStudio
+                 {
+                     case AnimatorOverrideController m_AnimatorOverrideController:
+                         {
++                            // er-fix: the clips that the override controller puts in place are the character's own
++                            foreach (var clipOverride in m_AnimatorOverrideController.m_Clips)
++                            {
++                                if (clipOverride.m_OverrideClip.TryGet(out var overrideClip))
++                                {
++                                    animationClipHashSet.Add(overrideClip);
++                                }
++                            }
+                             if (m_AnimatorOverrideController.m_Controller.TryGet<AnimatorController>(out var m_AnimatorController))
+                             {
+                                 foreach (var pptr in m_AnimatorController.m_AnimationClips)
+@@ -776,7 +792,17 @@ namespace AnimeStudio
+                 return;
+             }
+ 
+-            var stream = m_Texture2D.ConvertToStream(options.imageFormat, true);
++            MemoryStream stream = null;
++            try
++            {
++                stream = m_Texture2D.ConvertToStream(options.imageFormat, true);
++            }
++            catch (Exception e)
++            {
++                // er-fix: one texture that cannot be decoded must not drop the whole mesh
++                Logger.Warning($"[er-fix] texture {name}: {e.Message}");
++                stream = null;
++            }
+             if (stream != null)
+             {
+                 using (stream)
+diff --git a/AnimeStudio/AnimeStudio.csproj b/AnimeStudio/AnimeStudio.csproj
+index 8d476f2..e6b3a5a 100644
+--- a/AnimeStudio/AnimeStudio.csproj
++++ b/AnimeStudio/AnimeStudio.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+ 
+ 	<PropertyGroup>
+-		<TargetFrameworks>net9.0;net10.0</TargetFrameworks>
++		<TargetFrameworks>net9.0</TargetFrameworks>
+ 		<Copyright>Copyright © Escartem 2024-2026; Copyright © yarik0chka 2024-2025; Copyright © Hashblen 2024-2025; Copyright © Razmoth 2022-2024; Copyright © Perfare 2018-2022</Copyright>
+ 		<DebugType>embedded</DebugType>
+ 		<SelfContained>false</SelfContained>
+diff --git a/AnimeStudio/Classes/AnimationClip.cs b/AnimeStudio/Classes/AnimationClip.cs
+index 867123b..6a66045 100644
+--- a/AnimeStudio/Classes/AnimationClip.cs
++++ b/AnimeStudio/Classes/AnimationClip.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Linq;
+@@ -558,7 +558,7 @@ namespace AnimeStudio
+             path = reader.ReadAlignedString();
+             classID = (ClassIDType)reader.ReadInt32();
+             script = new PPtr<MonoScript>(reader);
+-            if (version[0] == 2022 && version[1] >= 2) //2022.2 and up
++            if (version[0] > 2022 || (version[0] == 2022 && version[1] >= 2)) //2022.2 and up (er-fix: Unity 6 too)
+             {
+                 flags = reader.ReadInt32();
+             }
+@@ -658,7 +658,7 @@ namespace AnimeStudio
+             path = reader.ReadAlignedString();
+             classID = reader.ReadInt32();
+             script = new PPtr<MonoScript>(reader);
+-            if (version[0] == 2022 && version[1] >= 2) //2022.2 and up
++            if (version[0] > 2022 || (version[0] == 2022 && version[1] >= 2)) //2022.2 and up (er-fix: Unity 6 too)
+             {
+                 flags = reader.ReadInt32();
+             }
+diff --git a/AnimeStudio/Classes/PPtr.cs b/AnimeStudio/Classes/PPtr.cs
+index e72a246..a6ab1f0 100644
+--- a/AnimeStudio/Classes/PPtr.cs
++++ b/AnimeStudio/Classes/PPtr.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.IO;
+ using System.Collections.Generic;
+ 
+@@ -78,6 +78,8 @@ namespace AnimeStudio
+             {
+                 if (sourceFile.ObjectsDic.TryGetValue(m_PathID, out var obj))
+                 {
++                    if (LazyObjects.Enabled && obj.GetType() == typeof(Object))
++                        obj = LazyObjects.Upgrade(sourceFile, obj);
+                     if (obj is T variable)
+                     {
+                         result = variable;
+@@ -96,6 +98,8 @@ namespace AnimeStudio
+             {
+                 if (sourceFile.ObjectsDic.TryGetValue(m_PathID, out var obj))
+                 {
++                    if (LazyObjects.Enabled && obj.GetType() == typeof(Object))
++                        obj = LazyObjects.Upgrade(sourceFile, obj);
+                     if (obj is T2 variable)
+                     {
+                         result = variable;
+diff --git a/AnimeStudio/LazyObjects.cs b/AnimeStudio/LazyObjects.cs
+new file mode 100644
+index 0000000..dbaf5df
+--- /dev/null
++++ b/AnimeStudio/LazyObjects.cs
+@@ -0,0 +1,75 @@
++using System;
++
++namespace AnimeStudio
++{
++    // er-fix: objects whose type was not parsed while loading stay as plain Object.
++    // When something follows a pointer to one of them (model export -> mesh, material,
++    // texture, animation clip ...), parse it right then. Huge games (3M objects) can then
++    // be opened with only the light types parsed up front.
++    public static class LazyObjects
++    {
++        public static bool Enabled = Environment.GetEnvironmentVariable("ER_LAZY") == "1";
++        private static readonly object Sync = new object();
++        public static int Upgraded;
++
++        public static Object Upgrade(SerializedFile file, Object obj)
++        {
++            lock (Sync)
++            {
++                if (file.ObjectsDic.TryGetValue(obj.m_PathID, out var cur) && cur.GetType() != typeof(Object))
++                    return cur;
++                var r = obj.reader;
++                Object parsed = null;
++                try
++                {
++                    r.Reset();
++                    parsed = obj.type switch
++                    {
++                        ClassIDType.AnimationClip => new AnimationClip(r),
++                        ClassIDType.Animation => new Animation(r),
++                        ClassIDType.Animator => new Animator(r),
++                        ClassIDType.AnimatorController => new AnimatorController(r),
++                        ClassIDType.AnimatorOverrideController => new AnimatorOverrideController(r),
++                        ClassIDType.Avatar => new Avatar(r),
++                        ClassIDType.GameObject => new GameObject(r),
++                        ClassIDType.Material => new Material(r),
++                        ClassIDType.Mesh => new Mesh(r),
++                        ClassIDType.MeshFilter => new MeshFilter(r),
++                        ClassIDType.MeshRenderer => new MeshRenderer(r),
++                        ClassIDType.RectTransform => new RectTransform(r),
++                        ClassIDType.SkinnedMeshRenderer => new SkinnedMeshRenderer(r),
++                        ClassIDType.Texture2D => new Texture2D(r),
++                        ClassIDType.Transform => new Transform(r),
++                        _ => null,
++                    };
++                }
++                catch (Exception e)
++                {
++                    Logger.Warning($"[er-fix] could not read {obj.type} {obj.m_PathID} in {file.fileName}: {e.Message}");
++                    parsed = null;
++                }
++                if (parsed == null)
++                    return obj;
++                file.ObjectsDic[obj.m_PathID] = parsed;
++                Upgraded++;
++                return parsed;
++            }
++        }
++
++        // Name of a NamedObject (AnimationClip, Mesh, Texture2D ...) without parsing the rest.
++        public static string PeekName(Object obj)
++        {
++            try
++            {
++                if (obj is NamedObject named)
++                    return named.m_Name;
++                obj.reader.Reset();
++                return obj.reader.ReadAlignedString();
++            }
++            catch
++            {
++                return string.Empty;
++            }
++        }
++    }
++}
+-- 
+2.43.0
+

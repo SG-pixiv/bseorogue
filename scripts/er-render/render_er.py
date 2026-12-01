@@ -1,0 +1,460 @@
+# SPDX-FileCopyrightText: 2026 SG
+# SPDX-License-Identifier: AGPL-3.0-only
+"""블서로그: 이터널 리턴 3D 모델(.glb · .fbx)을 전투 화면 각도의 2D 그림으로 렌더해요 (블렌더 5.x).
+
+    blender -b -P render_er.py -- --model 모델.glb --out 폴더 [옵션]
+
+  --views front,back      front = 상대 자리(왼쪽 아래를 봄), back = 내 자리(오른쪽 위를 봄)
+  --actions auto          auto = 서 있기 · 기본 공격 · Q W E R · 쓰러짐 을 이름으로 골라요
+                          all = 전부, 그 밖에는 정규식
+  --size 96               게임용 도트 크기(정사각형). 렌더는 --scale 배로 크게 한 뒤 줄여요
+  --scale 4
+  --engine EEVEE          EEVEE(툰 셰이딩) · CYCLES · WORKBENCH
+  --textures 폴더          .glb 에 그림이 안 들어 있을 때 재질 이름으로 찾을 PNG 폴더
+  --min-frames 8 --max-frames 12
+
+나오는 것 (폴더/):
+  actions.txt                      모델에 든 동작 이름 · 길이 · 고른 자리
+  <view>/<자리>/NN.png              고해상도(투명 배경)
+  <view>/<자리>/px_NN.png           게임용 도트 크기
+  sheet_<view>.png                 자리마다 한 줄씩 (도트 크기)
+  sheet_hi_<view>.png              같은 것, 고해상도
+"""
+
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from er_actions import pick_actions
+
+# ---------------------------------------------------------------- 인자
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    opts = {
+        "model": None,
+        "out": None,
+        "views": "front,back",
+        "actions": "auto",
+        "size": "96",
+        "scale": "4",
+        "engine": "EEVEE",
+        "textures": "",
+        "min-frames": "8",
+        "max-frames": "12",
+        "outline": "0.006",
+    }
+    i = 0
+    while i < len(argv):
+        key = argv[i].lstrip("-")
+        if key not in opts:
+            raise SystemExit(f"모르는 옵션: {argv[i]}")
+        opts[key] = argv[i + 1]
+        i += 2
+    if not opts["model"] or not opts["out"]:
+        raise SystemExit("--model 과 --out 이 필요해요")
+    return opts
+
+
+# ---------------------------------------------------------------- 그림 도우미
+
+
+def load_png(path):
+    img = bpy.data.images.load(path, check_existing=False)
+    w, h = img.size
+    arr = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(arr)
+    bpy.data.images.remove(img)
+    return arr.reshape(h, w, 4)[::-1].copy()  # 위가 0번 줄
+
+
+def save_png(arr, path):
+    h, w = arr.shape[:2]
+    img = bpy.data.images.new("tmp_save", w, h, alpha=True)
+    img.pixels.foreach_set(np.ascontiguousarray(arr[::-1]).astype(np.float32).ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def to_pixel(arr, scale):
+    """고해상도 → 도트: scale×scale 칸 평균(투명 부분은 빼고) 뒤 알파를 0/1 로."""
+    h, w = arr.shape[:2]
+    h2, w2 = h // scale, w // scale
+    a = arr[: h2 * scale, : w2 * scale].reshape(h2, scale, w2, scale, 4)
+    alpha = a[..., 3]
+    cover = alpha.mean(axis=(1, 3))
+    wsum = alpha.sum(axis=(1, 3))
+    rgb = (a[..., :3] * alpha[..., None]).sum(axis=(1, 3)) / np.maximum(wsum, 1e-6)[
+        ..., None
+    ]
+    out = np.zeros((h2, w2, 4), dtype=np.float32)
+    keep = cover >= 0.45
+    out[keep, :3] = rgb[keep]
+    out[keep, 3] = 1.0
+    return out
+
+
+def strip(images, gap=2):
+    if not images:
+        return None
+    h = max(i.shape[0] for i in images)
+    w = sum(i.shape[1] for i in images) + gap * (len(images) - 1)
+    out = np.zeros((h, w, 4), dtype=np.float32)
+    x = 0
+    for im in images:
+        out[: im.shape[0], x : x + im.shape[1]] = im
+        x += im.shape[1] + gap
+    return out
+
+
+def stack(rows, gap=4):
+    rows = [r for r in rows if r is not None]
+    if not rows:
+        return None
+    w = max(r.shape[1] for r in rows)
+    h = sum(r.shape[0] for r in rows) + gap * (len(rows) - 1)
+    out = np.zeros((h, w, 4), dtype=np.float32)
+    y = 0
+    for r in rows:
+        out[y : y + r.shape[0], : r.shape[1]] = r
+        y += r.shape[0] + gap
+    return out
+
+
+# ---------------------------------------------------------------- 장면
+
+
+def import_model(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.import_scene.fbx(
+            filepath=path, automatic_bone_orientation=True, ignore_leaf_bones=True
+        )
+    arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    shapes = set()
+    for a in arms:
+        for pb in a.pose.bones:
+            if pb.custom_shape:
+                shapes.add(pb.custom_shape.name)
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.name not in shapes]
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name in shapes:
+            o.hide_render = True
+    return arms, meshes
+
+
+def find_texture(folder, mat):
+    if not folder or not os.path.isdir(folder):
+        return None
+    names = []
+    for item in mat.get("textures", []) or []:
+        dest, _, name = str(item).partition(":")
+        names.append((0 if dest == "0" else 1, name))
+    for _, name in sorted(names):
+        for cand in (name, os.path.splitext(name)[0] + ".png"):
+            p = os.path.join(folder, cand)
+            if os.path.exists(p):
+                return p
+    return None
+
+
+def base_image(mat):
+    if not mat.use_nodes:
+        return None
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image:
+            return node.image
+    return None
+
+
+def make_materials(meshes, engine, tex_folder):
+    """툰 느낌: 그림 색 × (빛 2단계). EEVEE 는 Shader to RGB, 나머지는 밝은 확산."""
+    done = {}
+    for ob in meshes:
+        for slot in ob.material_slots:
+            mat = slot.material
+            if mat is None or mat.name in done:
+                continue
+            img = base_image(mat)
+            if img is None:
+                p = find_texture(tex_folder, mat)
+                if p:
+                    img = bpy.data.images.load(p, check_existing=True)
+            nt = mat.node_tree if mat.use_nodes else None
+            if nt is None:
+                mat.use_nodes = True
+                nt = mat.node_tree
+            nt.nodes.clear()
+            out = nt.nodes.new("ShaderNodeOutputMaterial")
+            if img is not None:
+                tex = nt.nodes.new("ShaderNodeTexImage")
+                tex.image = img
+                tex.interpolation = "Linear"
+                color = tex.outputs["Color"]
+                alpha = tex.outputs["Alpha"]
+            else:
+                rgb = nt.nodes.new("ShaderNodeRGB")
+                rgb.outputs[0].default_value = (0.75, 0.75, 0.78, 1)
+                color = rgb.outputs[0]
+                alpha = None
+            if engine == "EEVEE":
+                diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
+                diff.inputs["Color"].default_value = (1, 1, 1, 1)
+                s2r = nt.nodes.new("ShaderNodeShaderToRGB")
+                nt.links.new(diff.outputs[0], s2r.inputs[0])
+                ramp = nt.nodes.new("ShaderNodeValToRGB")
+                ramp.color_ramp.interpolation = "CONSTANT"
+                ramp.color_ramp.elements[0].position = 0.0
+                ramp.color_ramp.elements[0].color = (0.62, 0.6, 0.7, 1)
+                ramp.color_ramp.elements[1].position = 0.18
+                ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+                nt.links.new(s2r.outputs["Color"], ramp.inputs["Fac"])
+                mul = nt.nodes.new("ShaderNodeMix")
+                mul.data_type = "RGBA"
+                mul.blend_type = "MULTIPLY"
+                mul.inputs["Factor"].default_value = 1.0
+                nt.links.new(color, mul.inputs["A"])
+                nt.links.new(ramp.outputs["Color"], mul.inputs["B"])
+                emit = nt.nodes.new("ShaderNodeEmission")
+                nt.links.new(mul.outputs["Result"], emit.inputs["Color"])
+                shader = emit.outputs[0]
+            else:
+                bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
+                nt.links.new(color, bsdf.inputs["Color"])
+                shader = bsdf.outputs[0]
+            if (
+                alpha is not None
+                and img is not None
+                and img.depth in (32, 64, 128)
+                and img.alpha_mode != "NONE"
+            ):
+                # 머리카락 끝 같은 알파: 0.5 기준으로 자르기
+                cmp = nt.nodes.new("ShaderNodeMath")
+                cmp.operation = "GREATER_THAN"
+                cmp.inputs[1].default_value = 0.5
+                nt.links.new(alpha, cmp.inputs[0])
+                tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+                mix = nt.nodes.new("ShaderNodeMixShader")
+                nt.links.new(cmp.outputs[0], mix.inputs["Fac"])
+                nt.links.new(tr.outputs[0], mix.inputs[1])
+                nt.links.new(shader, mix.inputs[2])
+                shader = mix.outputs[0]
+            nt.links.new(shader, out.inputs["Surface"])
+            done[mat.name] = mat
+
+
+def add_outline(meshes, thickness):
+    mat = bpy.data.materials.new("er_outline")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (0.07, 0.06, 0.1, 1)
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    # 뒤집은 껍데기: 카메라 쪽 면(뒷면)은 투명, 건너편 면만 테두리로 보여요
+    nt.links.new(geo.outputs["Backfacing"], mix.inputs["Fac"])
+    nt.links.new(emit.outputs[0], mix.inputs[1])
+    nt.links.new(tr.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    for ob in meshes:
+        ob.data.materials.append(mat)
+        mod = ob.modifiers.new("er_outline", "SOLIDIFY")
+        mod.thickness = thickness
+        mod.offset = 1.0
+        mod.use_flip_normals = True
+        mod.use_rim = False
+        mod.material_offset = len(ob.data.materials) - 1
+        mod.material_offset_rim = len(ob.data.materials) - 1
+
+
+def world_bbox(meshes):
+    dg = bpy.context.evaluated_depsgraph_get()
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for ob in meshes:
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        mw = ev.matrix_world
+        for v in me.vertices:
+            p = mw @ v.co
+            lo = Vector((min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)))
+            hi = Vector((max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z)))
+        ev.to_mesh_clear()
+    return lo, hi
+
+
+def set_action(arms, action):
+    for arm in arms:
+        ad = arm.animation_data or arm.animation_data_create()
+        for tr in ad.nla_tracks:
+            tr.mute = True
+        ad.action = action
+        if (
+            hasattr(ad, "action_slot")
+            and hasattr(action, "slots")
+            and len(action.slots)
+        ):
+            slot = next(
+                (s for s in action.slots if s.identifier.endswith(arm.name)),
+                action.slots[0],
+            )
+            ad.action_slot = slot
+
+
+def setup_scene(opts, lo, hi):
+    sc = bpy.context.scene
+    engine = opts["engine"].upper()
+    sc.render.engine = {
+        "EEVEE": "BLENDER_EEVEE",
+        "CYCLES": "CYCLES",
+        "WORKBENCH": "BLENDER_WORKBENCH",
+    }[engine]
+    if engine == "CYCLES":
+        sc.cycles.samples = 16
+        sc.cycles.use_denoising = False
+    size = int(opts["size"]) * int(opts["scale"])
+    sc.render.resolution_x = size
+    sc.render.resolution_y = size
+    sc.render.film_transparent = True
+    sc.render.filter_size = 0.5
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGBA"
+    world = bpy.data.worlds.new("er_world")
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs["Color"].default_value = (0.55, 0.55, 0.6, 1)
+        bg.inputs["Strength"].default_value = 0.6 if engine != "EEVEE" else 0.0
+    sc.world = world
+    sun = bpy.data.objects.new("er_sun", bpy.data.lights.new("er_sun", "SUN"))
+    sun.data.energy = 3.0
+    sun.rotation_euler = (math.radians(50), math.radians(-25), math.radians(-35))
+    sc.collection.objects.link(sun)
+    cam = bpy.data.objects.new("er_cam", bpy.data.cameras.new("er_cam"))
+    cam.data.type = "ORTHO"
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    height = max(hi.z - lo.z, 1e-3)
+    # 칼 · 스킬 동작이 화면 밖으로 안 나가게 키의 1.8배를 담고, 발은 아래에서 12% 위
+    cam.data.ortho_scale = height * 1.8
+    return cam, height
+
+
+def place_camera(cam, view, lo, hi, height):
+    # 캐릭터 정면 = -Y. front: 왼쪽 앞에서 비스듬히(상대가 왼쪽 아래 플레이어를 봄)
+    # back: 오른쪽 뒤에서(내 실험체가 오른쪽 위 상대를 봄)
+    yaw = {"front": -35.0, "back": 145.0}[view]
+    pitch = 18.0
+    cx = (lo.x + hi.x) / 2
+    cy = (lo.y + hi.y) / 2
+    target = Vector(
+        (cx, cy, lo.z + cam.data.ortho_scale * 0.5 - cam.data.ortho_scale * 0.12)
+    )
+    dist = height * 10
+    y = math.radians(yaw)
+    p = math.radians(pitch)
+    direction = Vector(
+        (math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p))
+    )
+    cam.location = target + direction * dist
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.clip_end = dist * 3
+
+
+def main():
+    opts = parse_args()
+    os.makedirs(opts["out"], exist_ok=True)
+    arms, meshes = import_model(opts["model"])
+    sc = bpy.context.scene
+    sc.render.fps = 30
+    actions = sorted(bpy.data.actions, key=lambda a: a.name)
+    names = [a.name for a in actions]
+    chosen = pick_actions(names, opts["actions"])
+    if opts["actions"] == "auto" and len(chosen) < 4:
+        # 이름 규칙으로 자리를 거의 못 찾으면: 남은 동작을 이름 그대로 최대 24개까지 같이 렌더
+        picked = {n for _, n in chosen}
+        chosen += [(n, n) for n in names if n not in picked][: max(0, 24 - len(chosen))]
+    by_name = {a.name: a for a in actions}
+
+    with open(os.path.join(opts["out"], "actions.txt"), "w", encoding="utf-8") as f:
+        f.write(f"model\t{os.path.basename(opts['model'])}\n")
+        f.write(
+            f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
+        )
+        f.writelines(f"pick\t{slot}\t{name}\n" for slot, name in chosen)
+        for a in actions:
+            s, e = a.frame_range
+            f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
+
+    make_materials(meshes, opts["engine"].upper(), opts["textures"])
+    # 서 있는 자세(고른 서 있기 동작 첫 장)로 키를 재요
+    idle = next(
+        (by_name[n] for s, n in chosen if s == "idle"), actions[0] if actions else None
+    )
+    if idle and arms:
+        set_action(arms, idle)
+        sc.frame_set(int(idle.frame_range[0]))
+    lo, hi = world_bbox(meshes)
+    height = hi.z - lo.z
+    add_outline(meshes, height * float(opts["outline"]))
+    cam, height = setup_scene(opts, lo, hi)
+    scale = int(opts["scale"])
+    mn, mx = int(opts["min-frames"]), int(opts["max-frames"])
+
+    for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
+        place_camera(cam, view, lo, hi, height)
+        rows_px, rows_hi = [], []
+        for slot, name in chosen:
+            action = by_name[name]
+            set_action(arms, action)
+            start, end = action.frame_range
+            length = max(end - start, 1)
+            seconds = length / 24.0  # glTF 가져오기는 24fps 로 키를 놓아요
+            count = int(min(mx, max(mn, round(seconds * 10))))
+            loop = slot == "idle"
+            frames = [
+                start + length * i / (count if loop else max(count - 1, 1))
+                for i in range(count)
+            ]
+            folder = os.path.join(opts["out"], view, slot)
+            os.makedirs(folder, exist_ok=True)
+            imgs_px, imgs_hi = [], []
+            for i, fr in enumerate(frames):
+                sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                path = os.path.join(folder, f"{i:02d}.png")
+                sc.render.filepath = path
+                bpy.ops.render.render(write_still=True)
+                hi_img = load_png(path)
+                px = to_pixel(hi_img, scale)
+                save_png(px, os.path.join(folder, f"px_{i:02d}.png"))
+                imgs_px.append(px)
+                imgs_hi.append(hi_img)
+            rows_px.append(strip(imgs_px))
+            rows_hi.append(strip(imgs_hi, gap=8))
+            print(f"[er-render] {view} {slot} {name}: {count}장", flush=True)
+        sheet = stack(rows_px)
+        if sheet is not None:
+            save_png(sheet, os.path.join(opts["out"], f"sheet_{view}.png"))
+        sheet = stack(rows_hi, gap=16)
+        if sheet is not None:
+            save_png(sheet, os.path.join(opts["out"], f"sheet_hi_{view}.png"))
+    print("[er-render] 끝", flush=True)
+
+
+if __name__ == "__main__":
+    main()
