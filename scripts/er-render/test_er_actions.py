@@ -95,6 +95,71 @@ check(
         "death": "Eleven_Common_Death",
     },
 )
+# 무기가 여럿: 한 무기로 맞춰요 (12-02 names.tsv 의 진짜 이름 일부)
+aya = [
+    "Aya_BareHands_atk01",
+    "Aya_BareHands_skill01",
+    "Aya_Common_death",
+    "Aya_Common_wait",
+    "Aya_Gun_atk01",
+    "Aya_Gun_skill01",
+    "Aya_Gun_skill02",
+    "Aya_Gun_skill03",
+    "Aya_Gun_skill04",
+    "Aya_Gun_wait",
+    "Aya_Pistol_Wait",
+    "Aya_Pistol_atk01",
+    "Aya_Pistol_skill01",
+    "Aya_Pistol_skill02_shot",
+    "Aya_Pistol_skill03",
+    "Aya_Pistol_skill04",
+    "Aya_Common_Skill04_Start",
+]
+check(
+    aya,
+    {
+        "idle": "Aya_Gun_wait",
+        "attack": "Aya_Gun_atk01",
+        "q": "Aya_Gun_skill01",
+        "w": "Aya_Gun_skill02",
+        "e": "Aya_Gun_skill03",
+        "r": "Aya_Gun_skill04",
+        "death": "Aya_Common_death",
+    },
+)
+got = dict(pick_actions(aya, "auto", prefer="Pistol"))
+assert got["idle"] == "Aya_Pistol_Wait" and got["w"] == "Aya_Pistol_skill02_shot", got
+emma = [
+    "Emma_Arcana_atk01",
+    "Emma_Arcana_wait",
+    "Emma_Common_death",
+    "Emma_Common_skill01",
+    "Emma_Common_skill02",
+    "Emma_Common_skill03",
+    "Emma_Common_skill04",
+    "Emma_Common_wait",
+    "Emma_Shriken_atk01",
+    "Emma_Shriken_death",
+]
+check(
+    emma,
+    {
+        "idle": "Emma_Arcana_wait",
+        "attack": "Emma_Arcana_atk01",
+        "q": "Emma_Common_skill01",
+        "r": "Emma_Common_skill04",
+        "death": "Emma_Common_death",
+    },
+)
+katja = [
+    "Katja_Snipe_wait",
+    "Katja_Snipe_atk01",
+    "Katja_Snipe_skill01",
+    "Katja_Common_death",
+]
+got = dict(pick_actions(katja, "auto", prefer="SniperRifle"))
+assert got["idle"] == "Katja_Snipe_wait", got
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]

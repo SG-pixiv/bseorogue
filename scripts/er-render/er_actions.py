@@ -80,36 +80,94 @@ SKIP = re.compile(
 )
 
 
-def pick_actions(names, mode):
+# 무기 이름(동작 이름의 <무기> 자리): <실험체>_<무기>_Wait · _Atk01 의 바로 앞 마디
+TOKEN_RX = re.compile(r"(?i)_([a-z0-9]+)_(wait|atk0?1)$")
+# 무기가 아닌 것 (맨손 · 공통 · 숨기 등) 은 진짜 무기가 없을 때만
+NOT_WEAPON = {"common", "barehands", "empty", "passive", "hide", "human", "ghost"}
+
+
+def _slot_hits(names, token):
+    """이 무기 이름으로 찾을 수 있는 자리 수"""
+    mark = f"_{token}_"
+    hits = 0
+    for _slot, patterns in SLOTS:
+        rxs = [re.compile(p, re.IGNORECASE) for p in patterns]
+        if any(
+            mark in n.lower() and not SKIP.search(n) and any(r.search(n) for r in rxs)
+            for n in names
+        ):
+            hits += 1
+    return hits
+
+
+def pick_weapon(names, prefer=None):
+    """동작을 고를 무기 이름 (소문자) 하나. prefer: 손에 붙인 무기 이름 (예: Hammer, SniperRifle)"""
+    tokens = sorted(
+        {
+            m.group(1).lower()
+            for n in names
+            if not SKIP.search(n)
+            for m in [TOKEN_RX.search(n)]
+            if m
+        }
+    )
+    if not tokens:
+        return None
+    if prefer:
+        p = prefer.lower()
+        near = [
+            t
+            for t in tokens
+            if t not in NOT_WEAPON and (t in p or p in t or t[:4] == p[:4])
+        ]
+        if near:
+            return max(near, key=lambda t: (_slot_hits(names, t), -len(t), t))
+    real = [t for t in tokens if t not in NOT_WEAPON] or tokens
+    return max(
+        real, key=lambda t: (_slot_hits(names, t), -len(t), [-ord(c) for c in t])
+    )
+
+
+def pick_actions(names, mode, prefer=None):
+    """[(자리, 동작 이름)]. auto 면 한 무기(prefer 또는 자리를 가장 많이 채우는 무기)로 맞춰 골라요"""
     if mode == "all":
         return [(n, n) for n in names]
     if mode != "auto":
         rx = re.compile(mode, re.IGNORECASE)
         return [(n, n) for n in names if rx.search(n)]
+    weapon = pick_weapon(names, prefer)
+    tiers = [None]
+    if weapon:
+        mark = f"_{weapon}_"
+        tiers = [lambda n: mark in n.lower() or "_common_" in n.lower(), None]
     chosen = []
     used = set()
     for slot, patterns in SLOTS:
         best = None
-        # 로비 · 감정 표현 같은 것은 다른 후보가 하나도 없을 때만
-        for allow_skipped in (False, True):
-            for pat in patterns:
-                rx = re.compile(pat, re.IGNORECASE)
-                cands = [
-                    n
-                    for n in names
-                    if n not in used
-                    and rx.search(n)
-                    and (allow_skipped or not SKIP.search(n))
-                ]
-                if cands:
-                    best = min(
-                        cands,
-                        key=lambda n: (
-                            "_common_" in n.lower() and slot != "death",
-                            len(n),
-                            n,
-                        ),
-                    )
+        for tier in tiers:
+            # 로비 · 감정 표현 같은 것은 다른 후보가 하나도 없을 때만
+            for allow_skipped in (False, True):
+                for pat in patterns:
+                    rx = re.compile(pat, re.IGNORECASE)
+                    cands = [
+                        n
+                        for n in names
+                        if n not in used
+                        and rx.search(n)
+                        and (tier is None or tier(n))
+                        and (allow_skipped or not SKIP.search(n))
+                    ]
+                    if cands:
+                        best = min(
+                            cands,
+                            key=lambda n: (
+                                "_common_" in n.lower() and slot != "death",
+                                len(n),
+                                n,
+                            ),
+                        )
+                        break
+                if best:
                     break
             if best:
                 break

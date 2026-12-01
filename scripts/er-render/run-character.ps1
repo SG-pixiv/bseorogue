@@ -8,6 +8,8 @@
 #   점검만:  run-character.ps1 -CheckOnly        (check.bat)
 #   FBX 도:  run-character.ps1 -Name Eleven -Fbx  (기본은 .glb 만: 빠르고, 렌더는 glb 로 해요)
 #   렌더만:  run-character.ps1 -Name Eleven -RenderOnly  (render-eleven.bat, 이미 꺼낸 export 로 2~5분)
+#   기본 스킨만: run-character.ps1 -Name Jackie -Lean     (run-all.ps1 이 써요: 다른 스킨 · 로비 소품 · 스킬 소품은 안 꺼내서 1분쯤)
+#   모델 이름이 다르면: -Model Debi  (결과 폴더는 -Name, 모델 · 동작 찾기는 -Model. characters.tsv 넷째 칸)
 #
 # 결과: E:\er-render\<이름>\  (names.tsv · export\ · render\ · 결과.txt · done.txt)  기록: E:\er-render\logs\
 
@@ -20,6 +22,8 @@ param(
     [string]$Engine = "EEVEE",
     [switch]$Fbx,
     [switch]$RenderOnly,
+    [switch]$Lean,
+    [string]$Model = "",
     [switch]$CheckOnly
 )
 
@@ -138,7 +142,10 @@ if ($RenderOnly) {
 $env:ER_LAZY = "1"
 $env:ER_RAW = "1"
 $env:ER_DUMP_NAMES = $names
-$env:ER_ANIM_NAMES = "(?i)$Name"
+# 이름 앞뒤가 다른 글자면 안 돼요 (Mai → Main, Rio → Scenario 같은 것 빼기)
+$match = if ($Model) { $Model } else { $Name }
+$nameRx = "(?<![A-Za-z])$match(?![a-z])"
+$env:ER_ANIM_NAMES = "(?i)$nameRx"
 if ($Fbx) { $env:ER_FBX = "1" } else { Remove-Item Env:ER_FBX -ErrorAction SilentlyContinue }
 
 function Export-Animators($pattern, $step) {
@@ -152,12 +159,15 @@ function Export-Animators($pattern, $step) {
     Tail $log 6
 }
 
-if ($RenderOnly) { Say "렌더만: 이미 꺼낸 모델을 써요 ($export)" } else { Export-Animators "(?i)^(?!fx).*$Name" "1" }
+# -Lean: 기본 스킨(S000)만. 다른 스킨(_S001~) · 로비 소품 · 스킬 소품(_ANY_ · _SP01) · 이펙트 · 무덤 등은 안 꺼내요
+$leanRx = "(?i)^(?!fx)(?!.*_S0*[1-9]\d*(_|$| ))(?!.*(lobby|wp_special|wpl_|slayer_|merge_|projectile|craft_|grave_|_any_|_sp\d))(?=.*$nameRx)"
+$exportRx = if ($Lean) { $leanRx } else { "(?i)^(?!fx)(?=.*$nameRx)" }
+if ($RenderOnly) { Say "렌더만: 이미 꺼낸 모델을 써요 ($export)" } else { Export-Animators $exportRx "1" }
 $glbs = @(Get-ChildItem -Path $export -Recurse -Filter *.glb -ErrorAction SilentlyContinue)
 
 if ($glbs.Count -eq 0 -and -not $RenderOnly -and (Test-Path $names)) {
     # 모델 이름에 실험체 이름이 없으면: Resources 경로에 이름이 든 프리팹 이름으로 다시
-    $cands = @(Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$Name" } |
+    $cands = @(Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$match" } |
         ForEach-Object { ($_ -split "`t")[1].Split("/")[-1] } | Where-Object { $_ } | Select-Object -Unique)
     Say ("Resources 경로에서 찾은 이름 {0}개" -f $cands.Count)
     if ($cands.Count -gt 0) {
@@ -195,7 +205,7 @@ function Render-With($engine) {
     $t0 = Get-Date
     Say "블렌더: 렌더 시작 ($engine)"
     $log = Join-Path $logs "blender-$($Name.ToLower())-$engine-$stamp.txt"
-    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $Name, "--skin", "S000", "--out", $render, "--engine", $engine) $log
+    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", "S000", "--out", $render, "--engine", $engine) $log
     $sheet = Join-Path $render "sheet_front.png"
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))
     if (-not (Test-Path $sheet)) { Tail $log 8 }

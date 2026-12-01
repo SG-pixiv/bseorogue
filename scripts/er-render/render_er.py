@@ -520,7 +520,9 @@ def main():
     sc.render.fps = 30
     actions = sorted(bpy.data.actions, key=lambda a: a.name)
     names = [a.name for a in actions]
-    chosen = pick_actions(names, opts["actions"])
+    chosen = pick_actions(
+        names, opts["actions"], prefer=attaches[0][2] if attaches else None
+    )
     if opts["actions"] == "auto" and len(chosen) < 4:
         # 이름 규칙으로 자리를 거의 못 찾으면: 남은 동작을 이름 그대로 최대 24개까지 같이 렌더
         picked = {n for _, n in chosen}

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 SG
 # SPDX-License-Identifier: AGPL-3.0-only
-# ER번호	게임 안 이름(음성 폴더 VOICE/<이름>, run-character.ps1 -Name)	한국어 이름 — scripts/er-render 12-02, er-data.ts + Addressables catalog 13.2.0
+# ER번호	게임 안 이름(음성 폴더 VOICE/<이름>, run-character.ps1 -Name)	한국어 이름	(있으면) 모델 · 동작 이름(-Model) — scripts/er-render 12-02, er-data.ts + Addressables catalog 13.2.0
 1	Jackie	재키
 2	Aya	아야
 3	Fiora	피오라
@@ -65,7 +65,7 @@
 62	Theodore	테오도르
 63	Lyanh	이안
 64	Vanya	바냐
-65	DebiMarlene	데비&마를렌
+65	DebiMarlene	데비&마를렌	Debi
 66	Arda	아르다
 67	Abigail	아비게일
 68	Alonso	알론소
