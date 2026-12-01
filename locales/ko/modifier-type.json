@@ -2,7 +2,7 @@
   "ModifierType": {
     "AddPokeballModifierType": {
       "name": "{{pokeballName}} {{modifierCount}}개",
-      "description": "{{pokeballName}} {{modifierCount}}개 (현재: {{pokeballAmount}}개)를 획득한다.\n포획률: {{catchRate}}"
+      "description": "{{pokeballName}} {{modifierCount}}개 (현재: {{pokeballAmount}}개)를 획득한다.\n영입률: {{catchRate}}"
     },
     "AddVoucherModifierType": {
       "name": "{{voucherTypeName}} {{modifierCount}}장",
@@ -44,7 +44,7 @@
     },
     "PokemonNatureChangeModifierType": {
       "name": "{{natureName}}민트",
-      "description": "실험체의 성향을 {{natureName}}[[로]] 바꾸고 스타팅에도 등록한다."
+      "description": "실험체의 성향을 {{natureName}}[[로]] 바꾸고 시작 실험체에도 등록한다."
     },
     "DoubleBattleChanceBoosterModifierType": {
       "description": "{{battleCount}}번의 전투 동안 2:2 전투가 등장할 확률이 4배가 된다."
@@ -57,7 +57,7 @@
       }
     },
     "AttackTypeBoosterModifierType": {
-      "description": "지니게 하면 {{moveType}}타입 스킬의 위력이 20% 상승한다."
+      "description": "지니게 하면 {{moveType}} 역할군 스킬의 위력이 20% 상승한다."
     },
     "PokemonLevelIncrementModifierType": {
       "description": "실험체 1명의 레벨이 {{levels}}만큼 상승한다."
@@ -116,11 +116,11 @@
       "description": "어느 특정 실험체를 폼 체인지시킨다."
     },
     "FusePokemonModifierType": {
-      "description": "두 실험체를 결합시킨다. (특성 변환, 종족값과 타입 분배, 스킬폭 공유)"
+      "description": "두 실험체를 결합시킨다. (패시브 변환, 종족값과 역할군 분배, 스킬폭 공유)"
     },
     "TerastallizeModifierType": {
       "name": "테라피스 {{teraType}}",
-      "description": "테라스탈타입을 {{teraType}} 타입으로 한다."
+      "description": "테라스탈 역할군을 {{teraType}} 역할군으로 한다."
     },
     "ContactHeldItemTransferChanceModifierType": {
       "description": "공격했을 때, {{chancePercent}}%의 확률로 상대의 도구를 도둑질한다."
@@ -210,7 +210,7 @@
       "name": "포인트맥스"
     },
     "LURE": {
-      "name": "더블배틀코롱"
+      "name": "2:2 전투 향수"
     },
     "SUPER_LURE": {
       "name": "실버코롱"
@@ -244,10 +244,10 @@
       "name": "황금경험부적"
     },
     "LUCKY_EGG": {
-      "name": "행복의알"
+      "name": "학습 일지"
     },
     "GOLDEN_EGG": {
-      "name": "황금의알"
+      "name": "황금 학습 일지"
     },
     "SOOTHE_BELL": {
       "name": "평온의방울"
@@ -350,7 +350,7 @@
     },
     "MYSTICAL_ROCK": {
       "name": "신비한바위",
-      "description": "이 도구를 지닌 실험체의 스킬이나 특성으로 발생한 날씨, 필드 효과의 지속 시간을 스택 당 2턴 연장한다."
+      "description": "이 도구를 지닌 실험체의 스킬이나 패시브로 발생한 날씨, 필드 효과의 지속 시간을 스택 당 2턴 연장한다."
     },
     "EVOLUTION_TRACKER_GIMMIGHOUL": {
       "name": "보물",
@@ -373,12 +373,12 @@
       "description": "적 실험체가 색이 다른 실험체로 등장할 확률을 급격히 높인다."
     },
     "ABILITY_CHARM": {
-      "name": "특성부적",
-      "description": "적 실험체가 숨겨진 특성을 가지고 등장할 확률을 급격히 높인다."
+      "name": "패시브 부적",
+      "description": "적 실험체가 숨겨진 패시브를 가지고 등장할 확률을 급격히 높인다."
     },
     "CATCHING_CHARM": {
       "name": "흔들림없는부적",
-      "description": "실험체를 포획 시, 포획 크리티컬이 나올 확률이 올라간다."
+      "description": "실험체를 영입 시, 영입 크리티컬이 나올 확률이 올라간다."
     },
     "IV_SCANNER": {
       "name": "실험체 분석기",
@@ -448,7 +448,7 @@
     },
     "MYSTERY_ENCOUNTER_GOLDEN_BUG_NET": {
       "name": "황금잠자리채",
-      "description": "벌레 타입 실험체를 더 자주 만날 수 있는 행운을 부여한다. 묘한 무게감이 든다."
+      "description": "벌레 역할군 실험체를 더 자주 만날 수 있는 행운을 부여한다. 묘한 무게감이 든다."
     }
   },
   "SpeciesBoosterItem": {

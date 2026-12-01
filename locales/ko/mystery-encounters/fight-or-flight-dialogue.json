@@ -6,7 +6,7 @@
   "option": {
     "1": {
       "label": "실험체와 싸운다",
-      "tooltip": "(-) 어려운 배틀\n(+) 새 아이템",
+      "tooltip": "(-) 어려운 전투\n(+) 새 아이템",
       "selected": "용감하게 실험체에게 다가갔다.",
       "statBoost": "{{enemyPokemon}}의 잠재력이 능력치 중 하나를 강화했다!"
     },
