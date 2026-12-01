@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # 블서로그: 맵(지역) 조사. 게임 data.unity3d 안에 어떤 파일(장면 · level)이 있고, 그 안에 어떤 물체 · 메시가 있는지
-# 이름 목록만 써요 (그림 · 모델은 안 꺼내요). 3단계 맵 렌더를 어떻게 할지 Claude 가 이 목록으로 정해요.
+# 이름 목록만 써요 (그림 · 모델은 안 꺼내요). 3단계 맵 렌더 · 2단계 공용 무기를 어떻게 할지 Claude 가 이 목록으로 정해요.
 #
 #   map-check.bat 더블클릭. run-all(91명)이 돌고 있으면 끝날 때까지 기다렸다가 시작해요 (같이 돌면 느려서).
 #   20~40분쯤. 결과: E:\er-render\maps\names-all.zip (+ map-check.txt)
@@ -67,6 +67,8 @@ $names = Join-Path $maps "names-all.tsv"
 $env:ER_LAZY = "1"
 $env:ER_DUMP_NAMES = $names
 $env:ER_DUMP_SCENES = "1"
+# 공용 무기 프리팹 이름도 (resources.assets 의 GameObject 중 무기 이름이 든 것 + MeshFilter 전부): 2단계 무기 붙이기용
+$env:ER_DUMP_GO = "(?i)(glove|tonfa|bat|whip|throw|shuriken|bow|crossbow|pistol|rifle|hammer|axe|sword|polearm|spear|nunchaku|rapier|guitar|camera|arcana|vfarm|weapon|wp_)"
 Remove-Item Env:ER_ANIM_NAMES -ErrorAction SilentlyContinue
 $out = Join-Path $maps "export"
 $log = Join-Path $logs "map-check-$stamp.txt"
