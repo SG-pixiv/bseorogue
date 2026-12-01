@@ -9,22 +9,74 @@ import re
 
 # 동작 자리: 이름 규칙(정규식, 대소문자 무시). 위에서부터 먼저 맞는 것.
 SLOTS = [
-    ("idle", [r"(^|_)idle(_?0?1)?$", r"(^|_)idle", r"(^|_)(wait|stand)"]),
+    # 이터널 리턴 이름: <실험체>_<무기>_Wait · _Atk01 · _Skill01~04(…) · <실험체>_Common_Death (12-02 일레븐에서 확인)
+    (
+        "idle",
+        [
+            r"_(?!common_)[a-z]+_wait$",
+            r"_common_wait$",
+            r"(^|_)idle(_?0?1)?$",
+            r"(^|_)idle",
+            r"(^|_)(wait|stand)",
+        ],
+    ),
     (
         "attack",
-        [r"(^|_)(normal_?)?attack_?0?1$", r"(^|_)(normal_?)?attack", r"(^|_)atk"],
+        [
+            r"_atk0?1$",
+            r"(^|_)(normal_?)?attack_?0?1$",
+            r"(^|_)(normal_?)?attack",
+            r"(^|_)atk",
+        ],
     ),
-    ("q", [r"(^|_)skill_?0?1(_|$)", r"(^|_)skill_?q(_|$)", r"(^|_)q(_|$)"]),
-    ("w", [r"(^|_)skill_?0?2(_|$)", r"(^|_)skill_?w(_|$)", r"(^|_)w(_|$)"]),
-    ("e", [r"(^|_)skill_?0?3(_|$)", r"(^|_)skill_?e(_|$)", r"(^|_)e(_|$)"]),
+    (
+        "q",
+        [
+            r"_skill0?1$",
+            r"_skill0?1_charge_atk0?1$",
+            r"_skill0?1_.*atk",
+            r"_skill0?1_",
+            r"(^|_)skill_?q(_|$)",
+            r"(^|_)q(_|$)",
+        ],
+    ),
+    (
+        "w",
+        [
+            r"_skill0?2$",
+            r"_skill0?2_charge_atk0?1$",
+            r"_skill0?2_.*atk",
+            r"_skill0?2_",
+            r"(^|_)skill_?w(_|$)",
+            r"(^|_)w(_|$)",
+        ],
+    ),
+    (
+        "e",
+        [
+            r"_skill0?3$",
+            r"_skill0?3_charge_atk0?1$",
+            r"_skill0?3_.*atk",
+            r"_skill0?3_",
+            r"(^|_)skill_?e(_|$)",
+            r"(^|_)e(_|$)",
+        ],
+    ),
     (
         "r",
-        [r"(^|_)skill_?0?4(_|$)", r"(^|_)skill_?r(_|$)", r"(^|_)(r|ult|ultimate)(_|$)"],
+        [
+            r"_skill0?4$",
+            r"_skill0?4_",
+            r"(^|_)skill_?r(_|$)",
+            r"(^|_)(r|ult|ultimate)(_|$)",
+        ],
     ),
-    ("death", [r"(^|_)(die|death|dead)"]),
+    ("death", [r"_common_death$", r"(^|_)(die|death|dead)"]),
 ]
+# 로비 · 감정 표현 · 채집 같은 것, 블렌더가 같은 이름에 붙인 _1 · _2 (다른 스킨 사본)는 다른 후보가 없을 때만
 SKIP = re.compile(
-    r"(?i)(lobby|emotion|emote|victory|select|ingame_?ui|dance|_(start|end|ready|cancel|loop2))"
+    r"(?i)(lobby|emotion|emote|victory|escape|select|ingame_?ui|dance|collect|craft|fishing|boxopen|operate|install|"
+    r"arrive|resurrect|rest_|down_|jump|_run|_(start|end|ready|cancel|loop2)$|_\d$)"
 )
 
 
@@ -50,7 +102,14 @@ def pick_actions(names, mode):
                     and (allow_skipped or not SKIP.search(n))
                 ]
                 if cands:
-                    best = min(cands, key=lambda n: (len(n), n))
+                    best = min(
+                        cands,
+                        key=lambda n: (
+                            "_common_" in n.lower() and slot != "death",
+                            len(n),
+                            n,
+                        ),
+                    )
                     break
             if best:
                 break

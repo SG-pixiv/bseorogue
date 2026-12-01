@@ -64,6 +64,37 @@ check(
     ["Lobby_Idle", "Idle_02", "Emotion_Attack", "Attack"],
     {"idle": "Idle_02", "attack": "Attack"},
 )
+# 이터널 리턴 진짜 이름 (12-02 일레븐): 무기별 동작을 공통보다, _1 사본 · 로비 · 탈출보다 원본을
+check(
+    [
+        "Eleven_Common_Wait",
+        "Eleven_Hammer_Wait",
+        "Eleven_Hammer_Wait_1",
+        "Eleven_S000_Escape_idle",
+        "Eleven_Lobby_Idle",
+        "Eleven_Hammer_Atk01",
+        "Eleven_Hammer_Atk01_1",
+        "Eleven_Hammer_Skill_1",
+        "Eleven_Common_Skill01_Charge_Atk01",
+        "Eleven_Hammer_Skill01_Charge_Atk01",
+        "Eleven_Hammer_Skill01_Ready",
+        "Eleven_Hammer_Skill02_Charge_Atk01",
+        "Eleven_Hammer_Skill03",
+        "Eleven_Hammer_Skill03_Ready",
+        "Eleven_Hammer_Skill04",
+        "Eleven_Common_Death",
+        "Eleven_Common_Down_Dead",
+    ],
+    {
+        "idle": "Eleven_Hammer_Wait",
+        "attack": "Eleven_Hammer_Atk01",
+        "q": "Eleven_Hammer_Skill01_Charge_Atk01",
+        "w": "Eleven_Hammer_Skill02_Charge_Atk01",
+        "e": "Eleven_Hammer_Skill03",
+        "r": "Eleven_Hammer_Skill04",
+        "death": "Eleven_Common_Death",
+    },
+)
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]

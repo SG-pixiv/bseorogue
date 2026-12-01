@@ -7,6 +7,7 @@
 #   run-eleven.bat 를 더블클릭 (= powershell -File run-character.ps1 -Name Eleven)
 #   점검만:  run-character.ps1 -CheckOnly        (check.bat)
 #   FBX 도:  run-character.ps1 -Name Eleven -Fbx  (기본은 .glb 만: 빠르고, 렌더는 glb 로 해요)
+#   렌더만:  run-character.ps1 -Name Eleven -RenderOnly  (render-eleven.bat, 이미 꺼낸 export 로 2~5분)
 #
 # 결과: E:\er-render\<이름>\  (names.tsv · export\ · render\ · 결과.txt · done.txt)  기록: E:\er-render\logs\
 
@@ -18,6 +19,7 @@ param(
     [string]$Dotnet = "",
     [string]$Engine = "EEVEE",
     [switch]$Fbx,
+    [switch]$RenderOnly,
     [switch]$CheckOnly
 )
 
@@ -80,7 +82,7 @@ foreach ($need in @($cli, $cliDll, $renderPy, $Blender)) {
     if (Test-Path $need) { Say "있음: $need" } else { Say "없음: $need"; $ok = $false }
 }
 $runtimes = @(Get-ChildItem -Path "C:\Program Files\dotnet\shared\Microsoft.NETCore.App" -ErrorAction SilentlyContinue | Where-Object { $_.PSIsContainer -and $_.Name -like "9.*" })
-if ($runtimes.Count -gt 0) { Say ".NET 9 런타임: " + (($runtimes | ForEach-Object { $_.Name }) -join ", ") } else { Say ".NET 9 런타임을 못 찾았어요 (AnimeStudio 가 안 뜰 수 있어요)" }
+if ($runtimes.Count -gt 0) { Say (".NET 9 런타임: " + (($runtimes | ForEach-Object { $_.Name }) -join ", ")) } else { Say ".NET 9 런타임을 못 찾았어요 (AnimeStudio 가 안 뜰 수 있어요)" }
 try {
     $mem = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
     Say ("메모리: {0:N0} GB" -f $mem)
@@ -128,7 +130,11 @@ if ($CheckOnly) { Say "점검 끝: 다 괜찮아요"; Finish 0 "check-ok" }
 $export = Join-Path $work "export"
 $render = Join-Path $work "render"
 $names = Join-Path $work "names.tsv"
-Remove-Item -Recurse -Force -Path $export, $render -ErrorAction SilentlyContinue
+if ($RenderOnly) {
+    Remove-Item -Recurse -Force -Path $render -ErrorAction SilentlyContinue
+} else {
+    Remove-Item -Recurse -Force -Path $export, $render -ErrorAction SilentlyContinue
+}
 $env:ER_LAZY = "1"
 $env:ER_RAW = "1"
 $env:ER_DUMP_NAMES = $names
@@ -146,10 +152,10 @@ function Export-Animators($pattern, $step) {
     Tail $log 6
 }
 
-Export-Animators "(?i)^(?!fx).*$Name" "1"
+if ($RenderOnly) { Say "렌더만: 이미 꺼낸 모델을 써요 ($export)" } else { Export-Animators "(?i)^(?!fx).*$Name" "1" }
 $glbs = @(Get-ChildItem -Path $export -Recurse -Filter *.glb -ErrorAction SilentlyContinue)
 
-if ($glbs.Count -eq 0 -and (Test-Path $names)) {
+if ($glbs.Count -eq 0 -and -not $RenderOnly -and (Test-Path $names)) {
     # 모델 이름에 실험체 이름이 없으면: Resources 경로에 이름이 든 프리팹 이름으로 다시
     $cands = @(Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$Name" } |
         ForEach-Object { ($_ -split "`t")[1].Split("/")[-1] } | Where-Object { $_ } | Select-Object -Unique)
@@ -167,15 +173,15 @@ if ($glbs.Count -eq 0) {
     Finish 2 "no-model"
 }
 
-# 기본 스킨(이름이 딱 맞는 것) → 동작이 가장 많은 것 → 가장 큰 것
+# 몸 · 무기 고르기는 렌더 스크립트가 해요 (er_glb.py: 로비 고화질 몸 + WP_<이름>_S000_R/L 무기를 손에 붙여요)
 function ClipCount($glb) {
     $list = [System.IO.Path]::ChangeExtension($glb.FullName, ".clips.txt")
     if (Test-Path $list) { return @(Get-Content $list -Encoding UTF8).Count } else { return 0 }
 }
-$exact = $glbs | Where-Object { $_.BaseName -match "(?i)^(char_)?$Name(_s0*0)?$" } | Select-Object -First 1
-$main = if ($exact -and (ClipCount $exact) -gt 0) { $exact } else { $glbs | Sort-Object @{ Expression = { ClipCount $_ }; Descending = $true }, @{ Expression = { $_.Length }; Descending = $true } | Select-Object -First 1 }
-Say ("모델 {0}개, 렌더할 것: {1} (동작 {2}개, {3:N1} MB)" -f $glbs.Count, $main.Name, (ClipCount $main), ($main.Length / 1MB))
-$rig = [System.IO.Path]::ChangeExtension($main.FullName, ".rig.txt")
+$modelDir = Split-Path -Parent ($glbs | Select-Object -First 1).FullName
+$biggest = $glbs | Sort-Object Length -Descending | Select-Object -First 1
+Say ("모델 {0}개 (가장 큰 것 {1}, 동작 {2}개)" -f $glbs.Count, $biggest.Name, (ClipCount $biggest))
+$rig = [System.IO.Path]::ChangeExtension($biggest.FullName, ".rig.txt")
 if (Test-Path $rig) {
     $rigLines = Get-Content $rig -Encoding UTF8 -TotalCount 2
     $rigLines | ForEach-Object { Say "리그: $_" }
@@ -189,7 +195,7 @@ function Render-With($engine) {
     $t0 = Get-Date
     Say "블렌더: 렌더 시작 ($engine)"
     $log = Join-Path $logs "blender-$($Name.ToLower())-$engine-$stamp.txt"
-    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model", $main.FullName, "--out", $render, "--engine", $engine) $log
+    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $Name, "--skin", "S000", "--out", $render, "--engine", $engine) $log
     $sheet = Join-Path $render "sheet_front.png"
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))
     if (-not (Test-Path $sheet)) { Tail $log 8 }
@@ -207,8 +213,7 @@ $summary = @()
 $summary += "실험체: $Name"
 $summary += "시간: $([int]((Get-Date) - $started).TotalMinutes)분"
 $summary += "입력: $source"
-$summary += "꺼낸 모델: " + (($glbs | ForEach-Object { "$($_.Name) ($(ClipCount $_)개 동작)" }) -join ", ")
-$summary += "렌더한 모델: $($main.Name)"
+$summary += "꺼낸 모델 $($glbs.Count)개: " + (($glbs | ForEach-Object { $_.Name }) -join ", ")
 $summary += "렌더: " + $(if ($rendered) { "됨" } else { "안 됨" })
 if (Test-Path $rig) { $summary += Get-Content $rig -Encoding UTF8 -TotalCount 2 }
 $actions = Join-Path $render "actions.txt"

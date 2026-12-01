@@ -77,14 +77,17 @@ def cut_sheet(folder, layout, view, pixel=False):
     y = 0
     for row in layout["views"].get(view, []):
         out[row["slot"]] = [
-            sheet.crop((i * (cell + gap), y, i * (cell + gap) + cell, y + cell)) for i in range(row["count"])
+            sheet.crop((i * (cell + gap), y, i * (cell + gap) + cell, y + cell))
+            for i in range(row["count"])
         ]
         y += cell + row_gap
     return out
 
 
 def frame_files(folder, view, slot, prefix, cell):
-    files = sorted(glob.glob(os.path.join(folder, view, slot, prefix + "[0-9][0-9].png")))
+    files = sorted(
+        glob.glob(os.path.join(folder, view, slot, prefix + "[0-9][0-9].png"))
+    )
     files = [p for p in files if os.path.basename(p)[len(prefix) :][:2].isdigit()]
     ims = [Image.open(p).convert("RGBA") for p in files]
     if cell and ims and ims[0].width != cell:
@@ -96,7 +99,10 @@ def row_image(images, gap, scale=1):
     if not images:
         return None
     if scale != 1:
-        images = [im.resize((im.width * scale, im.height * scale), Image.NEAREST) for im in images]
+        images = [
+            im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+            for im in images
+        ]
     h = max(im.height for im in images)
     w = sum(im.width for im in images) + gap * (len(images) - 1)
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -149,40 +155,67 @@ def main():
             im = Image.open(p).convert("RGBA")
             box = im.getbbox()
             if box:
-                im = im.crop((max(0, box[0] - 8), max(0, box[1] - 8), min(im.width, box[2] + 8), min(im.height, box[3] + 8)))
+                im = im.crop(
+                    (
+                        max(0, box[0] - 8),
+                        max(0, box[1] - 8),
+                        min(im.width, box[2] + 8),
+                        min(im.height, box[3] + 8),
+                    )
+                )
             stills.append((view, im))
     if stills:
         row = row_image([im for _, im in stills], 24)
         size = layout.get("size", stills[0][1].height)
-        blocks.append((f"선명도 확인: 서 있기 첫 장, 원래 크기 (한 장 {size}px)", [("", "", row)]))
+        blocks.append(
+            (f"선명도 확인: 서 있기 첫 장, 원래 크기 (한 장 {size}px)", [("", "", row)])
+        )
 
     for view in views:
         from_sheet = cut_sheet(args.render, layout, view)
         rows = []
         for slot, name in picks:
-            ims = frame_files(args.render, view, slot, "", cell) or from_sheet.get(slot, [])
+            ims = frame_files(args.render, view, slot, "", cell) or from_sheet.get(
+                slot, []
+            )
             if ims:
                 rows.append((SLOT_LABEL.get(slot, slot), name, row_image(ims, 4)))
         if rows:
             imgs = crop_rows([r[2] for r in rows])
             title = VIEW_LABEL.get(view, view) + f" · 칸 {cell}px 로 줄임"
-            blocks.append((title, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)]))
+            blocks.append(
+                (title, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)])
+            )
 
     if layout.get("pixel_cell"):
         for view in views[:1]:
             from_sheet = cut_sheet(args.render, layout, view, pixel=True)
             rows = []
             for slot, name in picks:
-                ims = frame_files(args.render, view, slot, "px_", 0) or from_sheet.get(slot, [])
+                ims = frame_files(args.render, view, slot, "px_", 0) or from_sheet.get(
+                    slot, []
+                )
                 if ims:
-                    rows.append((SLOT_LABEL.get(slot, slot), name, row_image(ims, 6, scale=3)))
+                    rows.append(
+                        (SLOT_LABEL.get(slot, slot), name, row_image(ims, 6, scale=3))
+                    )
             if rows:
                 imgs = crop_rows([r[2] for r in rows])
                 title = f"{view} · 도트 판 ({layout['pixel_cell']}px, 3배)"
-                blocks.append((title, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)]))
+                blocks.append(
+                    (
+                        title,
+                        [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)],
+                    )
+                )
 
     label_w = 120
-    width = 16 + label_w + max((im.width for _, rows in blocks for _, _, im in rows), default=200) + 16
+    width = (
+        16
+        + label_w
+        + max((im.width for _, rows in blocks for _, _, im in rows), default=200)
+        + 16
+    )
     height = 16 + (28 if args.title else 0)
     for _, rows in blocks:
         height += 26 + sum(im.height + 10 for _, _, im in rows)
@@ -207,7 +240,9 @@ def main():
         y += 4
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     sheet.save(args.out)
-    print(f"견본: {args.out} ({sheet.width}×{sheet.height}, 자리 {len(picks)}개, 보기 {len(views)}개)")
+    print(
+        f"견본: {args.out} ({sheet.width}×{sheet.height}, 자리 {len(picks)}개, 보기 {len(views)}개)"
+    )
 
 
 if __name__ == "__main__":

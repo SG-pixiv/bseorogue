@@ -3,6 +3,10 @@
 """블서로그: 이터널 리턴 3D 모델(.glb · .fbx)을 전투 화면 각도의 2D 그림으로 렌더해요 (블렌더 5.x).
 
     blender -b -P render_er.py -- --model 모델.glb --out 폴더 [옵션]
+    blender -b -P render_er.py -- --model-dir export\\Animator --name Eleven --out 폴더   (몸 · 무기를 골라 합쳐요)
+
+  --model-dir · --name · --skin S000   AnimeStudio er-fix 가 꺼낸 폴더에서 몸(로비 고화질 우선) + 무기(WP_<이름>_<스킨>_R/L_*)를 골라
+                          무기는 손의 Weapon_R · Weapon_L 에 붙이고 무기 동작(WPA_…)도 같이 (er_glb.py)
 
   --views front,back      front = 상대 자리(왼쪽 아래를 봄), back = 내 자리(오른쪽 위를 봄)
   --actions auto          auto = 서 있기 · 기본 공격 · Q W E R · 쓰러짐 을 이름으로 골라요
@@ -35,6 +39,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
+from er_glb import choose_models, hidden_meshes, prepare
 
 # ---------------------------------------------------------------- 인자
 
@@ -43,6 +48,9 @@ def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     opts = {
         "model": None,
+        "model-dir": "",
+        "name": "",
+        "skin": "S000",
         "out": None,
         "views": "front,back",
         "actions": "auto",
@@ -63,8 +71,8 @@ def parse_args():
             raise SystemExit(f"모르는 옵션: {argv[i]}")
         opts[key] = argv[i + 1]
         i += 2
-    if not opts["model"] or not opts["out"]:
-        raise SystemExit("--model 과 --out 이 필요해요")
+    if not (opts["model"] or (opts["model-dir"] and opts["name"])) or not opts["out"]:
+        raise SystemExit("--model (또는 --model-dir 과 --name) 과 --out 이 필요해요")
     return opts
 
 
@@ -411,29 +419,16 @@ def place_camera(cam, view, lo, hi, height):
 
 # ---------------------------------------------------------------- 보이기 · 숨기기
 # AnimeStudio er-fix 가 .glb 옆에 쓰는 <모델>.active.json: 처음에 꺼져 있는 메시 · 동작 중에 켜고 끄는 오브젝트
-LOD_RX = re.compile(r"(?i)(^|[/_ .-])lod_?[1-9]")
-
-
-def load_sidecar(model):
-    path = os.path.splitext(model)[0] + ".active.json"
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        return {
-            "meshVisible": data.get("meshVisible") or {},
-            "activation": data.get("activation") or {},
-        }
-    return {"meshVisible": {}, "activation": {}}
 
 
 def mesh_path(ob):
     return str(ob.get("erPath") or ob.name.removeprefix("mesh:"))
 
 
-def rest_visible(ob, side):
+def rest_visible(ob, side, hidden):
     path = mesh_path(ob)
-    if LOD_RX.search(path):
-        return False  # LOD1 · LOD2 는 같은 몸의 낮은 품질 판
+    if path in hidden:
+        return False  # 낮은 LOD · 로비 소품
     if ob.get("erVisible") is not None:
         return bool(ob.get("erVisible"))
     return bool(side["meshVisible"].get(path, True))
@@ -490,9 +485,36 @@ def root_pos(rb):
 def main():
     opts = parse_args()
     os.makedirs(opts["out"], exist_ok=True)
-    arms, meshes = import_model(opts["model"])
-    side = load_sidecar(opts["model"])
-    rest = {ob.name: rest_visible(ob, side) for ob in meshes}
+    if opts["model-dir"]:
+        body, attaches = choose_models(opts["model-dir"], opts["name"], opts["skin"])
+        if not body:
+            raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
+    else:
+        body, attaches = opts["model"], []
+    if body.lower().endswith(".glb"):
+        model_path, side, notes = prepare(
+            body, attaches, os.path.join(opts["out"], "_model.glb"), opts["name"] or ""
+        )
+    else:
+        model_path, side, notes = (
+            body,
+            {"meshVisible": {}, "activation": {}},
+            [f"body\t{os.path.basename(body)}"],
+        )
+    for line in notes:
+        print("[er-render] " + line.replace("\t", " "), flush=True)
+    arms, meshes = import_model(model_path)
+    paths = [mesh_path(ob) for ob in meshes]
+    body_root = next(
+        (
+            k.split("/")[0] + "/"
+            for k in side["meshVisible"]
+            if "/" in k and not k.startswith("WP")
+        ),
+        None,
+    )
+    hide = hidden_meshes(paths, body_root)
+    rest = {ob.name: rest_visible(ob, side, hide) for ob in meshes}
     hidden = [mesh_path(ob) for ob in meshes if not rest[ob.name]]
     sc = bpy.context.scene
     sc.render.fps = 30
@@ -506,7 +528,8 @@ def main():
     by_name = {a.name: a for a in actions}
 
     with open(os.path.join(opts["out"], "actions.txt"), "w", encoding="utf-8") as f:
-        f.write(f"model\t{os.path.basename(opts['model'])}\n")
+        f.write(f"model\t{os.path.basename(body)}\n")
+        f.writelines(n + "\n" for n in notes)
         f.write(
             f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
         )

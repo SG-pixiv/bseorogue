@@ -1,4 +1,4 @@
-From dbc2d267c486b50a821c90b826340dac18e9d615 Mon Sep 17 00:00:00 2001
+From b007a075756df9b2dfe4fdd8d6385198199ef9d9 Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -14,7 +14,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  AnimeStudio.GUI/AnimeStudio.GUI.csproj        |   2 +-
  .../AnimeStudio.PInvoke.csproj                |   2 +-
  .../AnimeStudio.Utility.csproj                |   2 +-
- AnimeStudio.Utility/ErGlb.cs                  | 364 ++++++++++++++++++
+ AnimeStudio.Utility/ErGlb.cs                  | 366 ++++++++++++++++++
  AnimeStudio.Utility/ModelConverter.cs         |  59 ++-
  AnimeStudio/AnimeStudio.csproj                |   2 +-
  AnimeStudio/Classes/AnimationClip.cs          |   6 +-
@@ -22,7 +22,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
  AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 17 files changed, 719 insertions(+), 23 deletions(-)
+ 17 files changed, 721 insertions(+), 23 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
@@ -355,10 +355,10 @@ index 6bd5e0f..aa2bdeb 100644
      <FileVersion>1.0.0</FileVersion>
 diff --git a/AnimeStudio.Utility/ErGlb.cs b/AnimeStudio.Utility/ErGlb.cs
 new file mode 100644
-index 0000000..94abf67
+index 0000000..bd07103
 --- /dev/null
 +++ b/AnimeStudio.Utility/ErGlb.cs
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,366 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -586,7 +586,9 @@ index 0000000..94abf67
 +                        var bone = mesh.BoneList[b];
 +                        var f = FindFrame(bone.Path);
 +                        jointNodes.Add(f != null ? frameIndex[f] : rootNode);
-+                        for (int k = 0; k < 16; k++) ibm[b * 16 + k] = bone.Matrix[k];
++                        // AnimeStudio's Matrix4x4 keeps translation in M30..M32 (row vector style); glTF wants
++                        // column-major with translation in elements 12..14, so write the transpose (12-02 fix)
++                        for (int k = 0; k < 16; k++) ibm[b * 16 + k] = bone.Matrix[(k % 4) * 4 + k / 4];
 +                    }
 +                    skins.Add(new JObject { ["name"] = mesh.Path, ["joints"] = jointNodes, ["inverseBindMatrices"] = w.Floats(ibm, 16, "MAT4") });
 +                    meshNode["skin"] = skins.Count - 1;
