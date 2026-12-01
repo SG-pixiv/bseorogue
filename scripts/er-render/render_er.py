@@ -7,8 +7,9 @@
   --views front,back      front = 상대 자리(왼쪽 아래를 봄), back = 내 자리(오른쪽 위를 봄)
   --actions auto          auto = 서 있기 · 기본 공격 · Q W E R · 쓰러짐 을 이름으로 골라요
                           all = 전부, 그 밖에는 정규식
-  --size 160              게임용 도트 크기(정사각형, 서 있을 때 키가 160/1.8 ≈ 89px). 렌더는 --scale 배로 크게 한 뒤 줄여요
-  --scale 3
+  --size 1024             한 장 크기(정사각형). 서 있을 때 키 ≈ 1024/1.8 ≈ 570px = 1080p 화면 1:1 (12-02 SG: 픽셀 제한 없이 선명하게)
+  --thumb 256             확인용 한 장 그림(sheet_*)의 칸 크기
+  --pixel 0               0 = 끄기. 숫자를 주면 그 크기의 도트 판(px_NN.png · sheet_px_*.png)도 만들어요
   --engine EEVEE          EEVEE(툰 셰이딩) · CYCLES · WORKBENCH
   --textures 폴더          .glb 에 그림이 안 들어 있을 때 재질 이름으로 찾을 PNG 폴더
   --min-frames 8 --max-frames 12
@@ -16,10 +17,10 @@
 
 나오는 것 (폴더/):
   actions.txt                      모델에 든 동작 이름 · 길이 · 고른 자리
-  <view>/<자리>/NN.png              고해상도(투명 배경)
-  <view>/<자리>/px_NN.png           게임용 도트 크기
-  sheet_<view>.png                 자리마다 한 줄씩 (도트 크기)
-  sheet_hi_<view>.png              같은 것, 고해상도
+  <view>/<자리>/NN.png              본 그림: 매끈한 고해상도(안티에일리어싱, 투명 배경)
+  still_<view>.png                 서 있기 첫 장 (선명도 확인용, 본 그림과 같은 크기)
+  sheet_<view>.png                 자리마다 한 줄씩 줄인 확인용 (칸 = --thumb)
+  frames.json                      sheet 배치 (make_preview.py 가 다시 나눌 때)
 """
 
 import json
@@ -45,8 +46,9 @@ def parse_args():
         "out": None,
         "views": "front,back",
         "actions": "auto",
-        "size": "160",
-        "scale": "3",
+        "size": "1024",
+        "thumb": "256",
+        "pixel": "0",
         "engine": "EEVEE",
         "textures": "",
         "min-frames": "8",
@@ -86,6 +88,23 @@ def save_png(arr, path):
     img.file_format = "PNG"
     img.save()
     bpy.data.images.remove(img)
+
+
+def shrink(arr, factor):
+    """확인용으로 줄이기: factor×factor 칸을 알파 곱해서 평균 (가장자리 색이 번지지 않게)."""
+    if factor <= 1:
+        return arr
+    h, w = arr.shape[:2]
+    h2, w2 = h // factor, w // factor
+    a = arr[: h2 * factor, : w2 * factor].reshape(h2, factor, w2, factor, 4)
+    alpha = a[..., 3]
+    out = np.zeros((h2, w2, 4), dtype=np.float32)
+    asum = alpha.sum(axis=(1, 3))
+    out[..., :3] = (a[..., :3] * alpha[..., None]).sum(axis=(1, 3)) / np.maximum(
+        asum, 1e-6
+    )[..., None]
+    out[..., 3] = alpha.mean(axis=(1, 3))
+    return out
 
 
 def to_pixel(arr, scale):
@@ -335,13 +354,16 @@ def setup_scene(opts, lo, hi):
         "WORKBENCH": "BLENDER_WORKBENCH",
     }[engine]
     if engine == "CYCLES":
-        sc.cycles.samples = 16
+        sc.cycles.samples = 48
         sc.cycles.use_denoising = False
-    size = int(opts["size"]) * int(opts["scale"])
+    elif engine == "EEVEE":
+        sc.eevee.taa_render_samples = 32  # 가장자리 매끈하게
+    size = int(opts["size"])
     sc.render.resolution_x = size
     sc.render.resolution_y = size
+    sc.render.resolution_percentage = 100
     sc.render.film_transparent = True
-    sc.render.filter_size = 0.5
+    sc.render.filter_size = 1.5
     sc.view_settings.view_transform = "Standard"
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.color_mode = "RGBA"
@@ -508,7 +530,10 @@ def main():
     height = hi.z - lo.z
     add_outline(meshes, height * float(opts["outline"]))
     cam, height = setup_scene(opts, lo, hi)
-    scale = int(opts["scale"])
+    size = int(opts["size"])
+    thumb_factor = max(1, size // max(1, int(opts["thumb"])))
+    pixel = int(opts["pixel"])
+    pixel_factor = max(1, size // pixel) if pixel else 0
     mn, mx = int(opts["min-frames"]), int(opts["max-frames"])
 
     rb = root_bone(arms) if opts["follow-root"] != "0" else None
@@ -518,12 +543,13 @@ def main():
         root_rest = root_pos(rb)
 
     layout = {
-        "size": int(opts["size"]),
-        "scale": scale,
+        "size": size,
+        "cell": size // thumb_factor,
+        "gap": 8,
+        "row_gap": 16,
+        "pixel_cell": (size // pixel_factor) if pixel else 0,
         "gap_px": 2,
         "row_gap_px": 4,
-        "gap_hi": 8,
-        "row_gap_hi": 16,
         "views": {},
     }
     for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
@@ -531,7 +557,7 @@ def main():
         place_camera(cam, view, lo, hi, height)
         cam_home = cam.location.copy()
         right = cam.matrix_world.to_3x3().col[0].normalized()
-        rows_px, rows_hi = [], []
+        rows_px, rows_thumb = [], []
         for slot, name in chosen:
             action = by_name[name]
             set_action(arms, action)
@@ -554,7 +580,7 @@ def main():
                     shifts[i] = (root_pos(rb) - root_rest).dot(right)
                 if max(abs(x) for x in shifts) < 0.25 * height:
                     shifts = [0.0] * len(frames)
-            imgs_px, imgs_hi = [], []
+            imgs_px, imgs_thumb = [], []
             for i, fr in enumerate(frames):
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                 cam.location = cam_home + right * shifts[i]
@@ -562,24 +588,29 @@ def main():
                 path = os.path.join(folder, f"{i:02d}.png")
                 sc.render.filepath = path
                 bpy.ops.render.render(write_still=True)
-                hi_img = load_png(path)
-                px = to_pixel(hi_img, scale)
-                save_png(px, os.path.join(folder, f"px_{i:02d}.png"))
-                imgs_px.append(px)
-                imgs_hi.append(hi_img)
+                full = load_png(path)
+                if slot == chosen[0][0] and i == 0:
+                    save_png(full, os.path.join(opts["out"], f"still_{view}.png"))
+                imgs_thumb.append(shrink(full, thumb_factor))
+                if pixel:
+                    px = to_pixel(full, pixel_factor)
+                    save_png(px, os.path.join(folder, f"px_{i:02d}.png"))
+                    imgs_px.append(px)
             layout["views"][view].append(
                 {"slot": slot, "name": name, "count": len(frames)}
             )
-            rows_px.append(strip(imgs_px))
-            rows_hi.append(strip(imgs_hi, gap=8))
+            rows_thumb.append(strip(imgs_thumb, gap=layout["gap"]))
+            if pixel:
+                rows_px.append(strip(imgs_px, gap=layout["gap_px"]))
             print(f"[er-render] {view} {slot} {name}: {count}장", flush=True)
         cam.location = cam_home
-        sheet = stack(rows_px)
+        sheet = stack(rows_thumb, gap=layout["row_gap"])
         if sheet is not None:
             save_png(sheet, os.path.join(opts["out"], f"sheet_{view}.png"))
-        sheet = stack(rows_hi, gap=16)
-        if sheet is not None:
-            save_png(sheet, os.path.join(opts["out"], f"sheet_hi_{view}.png"))
+        if pixel:
+            sheet = stack(rows_px, gap=layout["row_gap_px"])
+            if sheet is not None:
+                save_png(sheet, os.path.join(opts["out"], f"sheet_px_{view}.png"))
     # 한 장 그림(sheet_*)을 다시 칸으로 나눌 때 쓰는 배치 (make_preview.py)
     with open(os.path.join(opts["out"], "frames.json"), "w", encoding="utf-8") as f:
         json.dump(layout, f, ensure_ascii=False, indent=1)

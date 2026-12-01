@@ -4,8 +4,10 @@
 
     python3 -I -B scripts/er-render/make_preview.py <렌더 폴더> <나올 PNG> [--title 일레븐] [--font Galmuri11.ttf]
 
-렌더 폴더 = PC 의 E:\\er-render\\<이름>\\render 를 그대로 가져온 것 (actions.txt · <view>/<자리>/NN.png · px_NN.png).
-위: front · back 고해상도(자리마다 한 줄), 아래: 게임용 도트(3배로 키워서).
+렌더 폴더 = PC 의 E:\\er-render\\<이름>\\render 를 그대로 가져온 것. 필요한 파일은
+actions.txt · frames.json · sheet_front.png · sheet_back.png · still_front.png · still_back.png 뿐이에요
+(칸 파일 <view>/<자리>/NN.png 가 있으면 그것을 써요).
+위: 선명도 확인(서 있기 첫 장 원래 크기), 아래: front · back 동작 줄(줄인 칸), 도트 판이 있으면 그것도.
 글꼴은 npm 갈무리(`npm pack galmuri`, /tmp/galmuri/package/dist)를 찾고, 없으면 기본 글꼴.
 """
 
@@ -25,6 +27,7 @@ SLOT_LABEL = {
     "r": "R",
     "death": "쓰러짐",
 }
+VIEW_LABEL = {"front": "front · 상대 자리 (앞모습)", "back": "back · 내 자리 (뒷모습)"}
 BG = (36, 40, 58, 255)
 TEXT = (240, 228, 196, 255)
 DIM = (150, 156, 180, 255)
@@ -40,63 +43,60 @@ def load_font(path, size):
     return ImageFont.load_default()
 
 
-def read_actions(folder):
+def read_picks(folder):
     picks = []
-    names = {}
     path = os.path.join(folder, "actions.txt")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                cols = line.rstrip("\n").split("\t")
+                if cols[0] == "pick" and len(cols) >= 3:
+                    picks.append((cols[1], cols[2]))
+    return picks
+
+
+def read_layout(folder):
+    path = os.path.join(folder, "frames.json")
     if not os.path.exists(path):
-        return picks, names
+        return None
     with open(path, encoding="utf-8") as f:
-        for line in f:
-            cols = line.rstrip("\n").split("\t")
-            if cols[0] == "pick" and len(cols) >= 3:
-                picks.append((cols[1], cols[2]))
-                names[cols[1]] = cols[2]
-    return picks, names
+        return json.load(f)
 
 
-def frames(folder, prefix):
-    files = sorted(
-        p
-        for p in glob.glob(os.path.join(folder, prefix + "[0-9][0-9].png"))
-        if os.path.basename(p)[len(prefix) :][:2].isdigit()
-    )
-    return [Image.open(p).convert("RGBA") for p in files]
-
-
-def sheet_frames(render, view, hi):
-    """per-frame 파일이 없을 때: sheet_hi_<view>.png / sheet_<view>.png 를 frames.json 배치대로 잘라요."""
-    layout_path = os.path.join(render, "frames.json")
-    sheet_path = os.path.join(
-        render, f"sheet_hi_{view}.png" if hi else f"sheet_{view}.png"
-    )
-    if not (os.path.exists(layout_path) and os.path.exists(sheet_path)):
+def cut_sheet(folder, layout, view, pixel=False):
+    """sheet_<view>.png (또는 sheet_px_<view>.png) 를 frames.json 배치대로 칸으로 나눠요."""
+    name = f"sheet_px_{view}.png" if pixel else f"sheet_{view}.png"
+    path = os.path.join(folder, name)
+    cell = layout.get("pixel_cell" if pixel else "cell") or 0
+    if not (cell and os.path.exists(path)):
         return {}
-    with open(layout_path, encoding="utf-8") as f:
-        layout = json.load(f)
-    sheet = Image.open(sheet_path).convert("RGBA")
-    cell = layout["size"] * (layout["scale"] if hi else 1)
-    gap = layout["gap_hi"] if hi else layout["gap_px"]
-    row_gap = layout["row_gap_hi"] if hi else layout["row_gap_px"]
+    gap = layout["gap_px"] if pixel else layout["gap"]
+    row_gap = layout["row_gap_px"] if pixel else layout["row_gap"]
+    sheet = Image.open(path).convert("RGBA")
     out = {}
     y = 0
     for row in layout["views"].get(view, []):
         out[row["slot"]] = [
-            sheet.crop((i * (cell + gap), y, i * (cell + gap) + cell, y + cell))
-            for i in range(row["count"])
+            sheet.crop((i * (cell + gap), y, i * (cell + gap) + cell, y + cell)) for i in range(row["count"])
         ]
         y += cell + row_gap
     return out
+
+
+def frame_files(folder, view, slot, prefix, cell):
+    files = sorted(glob.glob(os.path.join(folder, view, slot, prefix + "[0-9][0-9].png")))
+    files = [p for p in files if os.path.basename(p)[len(prefix) :][:2].isdigit()]
+    ims = [Image.open(p).convert("RGBA") for p in files]
+    if cell and ims and ims[0].width != cell:
+        ims = [im.resize((cell, cell), Image.LANCZOS) for im in ims]
+    return ims
 
 
 def row_image(images, gap, scale=1):
     if not images:
         return None
     if scale != 1:
-        images = [
-            im.resize((im.width * scale, im.height * scale), Image.NEAREST)
-            for im in images
-        ]
+        images = [im.resize((im.width * scale, im.height * scale), Image.NEAREST) for im in images]
     h = max(im.height for im in images)
     w = sum(im.width for im in images) + gap * (len(images) - 1)
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -127,79 +127,62 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--title", default="")
     ap.add_argument("--font", default="")
-    ap.add_argument(
-        "--hi-scale",
-        type=float,
-        default=0.5,
-        help="고해상도 줄 크기 (0.5 = 384px → 192px)",
-    )
     args = ap.parse_args()
 
-    picks, _ = read_actions(args.render)
+    picks = read_picks(args.render)
+    layout = read_layout(args.render) or {"cell": 256, "views": {}}
+    cell = layout.get("cell", 256)
     views = [
         v
         for v in ("front", "back")
         if os.path.isdir(os.path.join(args.render, v))
-        or os.path.exists(os.path.join(args.render, f"sheet_hi_{v}.png"))
+        or os.path.exists(os.path.join(args.render, f"sheet_{v}.png"))
     ]
     font = load_font(args.font, 12)
     big = load_font(args.font, 16)
 
     blocks = []  # (title, [(label, sub, image)])
+    stills = []
     for view in views:
+        p = os.path.join(args.render, f"still_{view}.png")
+        if os.path.exists(p):
+            im = Image.open(p).convert("RGBA")
+            box = im.getbbox()
+            if box:
+                im = im.crop((max(0, box[0] - 8), max(0, box[1] - 8), min(im.width, box[2] + 8), min(im.height, box[3] + 8)))
+            stills.append((view, im))
+    if stills:
+        row = row_image([im for _, im in stills], 24)
+        size = layout.get("size", stills[0][1].height)
+        blocks.append((f"선명도 확인: 서 있기 첫 장, 원래 크기 (한 장 {size}px)", [("", "", row)]))
+
+    for view in views:
+        from_sheet = cut_sheet(args.render, layout, view)
         rows = []
-        from_sheet = sheet_frames(args.render, view, True)
         for slot, name in picks:
-            folder = os.path.join(args.render, view, slot)
-            hi = frames(folder, "") or from_sheet.get(slot, [])
-            if not hi:
-                continue
-            if args.hi_scale != 1:
-                hi = [
-                    im.resize(
-                        (int(im.width * args.hi_scale), int(im.height * args.hi_scale)),
-                        Image.LANCZOS,
-                    )
-                    for im in hi
-                ]
-            rows.append((SLOT_LABEL.get(slot, slot), name, row_image(hi, 4)))
+            ims = frame_files(args.render, view, slot, "", cell) or from_sheet.get(slot, [])
+            if ims:
+                rows.append((SLOT_LABEL.get(slot, slot), name, row_image(ims, 4)))
         if rows:
             imgs = crop_rows([r[2] for r in rows])
-            label = (
-                "front · 상대 자리 (앞모습)"
-                if view == "front"
-                else "back · 내 자리 (뒷모습)"
-            )
-            blocks.append(
-                (label, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)])
-            )
-    for view in views[:1]:
-        rows = []
-        from_sheet = sheet_frames(args.render, view, False)
-        for slot, name in picks:
-            px = frames(os.path.join(args.render, view, slot), "px_") or from_sheet.get(
-                slot, []
-            )
-            if px:
-                rows.append(
-                    (SLOT_LABEL.get(slot, slot), name, row_image(px, 6, scale=3))
-                )
-        if rows:
-            imgs = crop_rows([r[2] for r in rows])
-            blocks.append(
-                (
-                    f"{view} · 게임용 도트 ({rows[0][2].height // 3}px 높이를 3배로)",
-                    [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)],
-                )
-            )
+            title = VIEW_LABEL.get(view, view) + f" · 칸 {cell}px 로 줄임"
+            blocks.append((title, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)]))
+
+    if layout.get("pixel_cell"):
+        for view in views[:1]:
+            from_sheet = cut_sheet(args.render, layout, view, pixel=True)
+            rows = []
+            for slot, name in picks:
+                ims = frame_files(args.render, view, slot, "px_", 0) or from_sheet.get(slot, [])
+                if ims:
+                    rows.append((SLOT_LABEL.get(slot, slot), name, row_image(ims, 6, scale=3)))
+            if rows:
+                imgs = crop_rows([r[2] for r in rows])
+                title = f"{view} · 도트 판 ({layout['pixel_cell']}px, 3배)"
+                blocks.append((title, [(a, b, im) for (a, b, _), im in zip(rows, imgs, strict=True)]))
 
     label_w = 120
-    width = (
-        16
-        + label_w
-        + max((im.width for _, rows in blocks for _, _, im in rows), default=200)
-        + 16
-    )
+    width = 16 + label_w + max((im.width for _, rows in blocks for _, _, im in rows), default=200) + 16
     height = 16 + (28 if args.title else 0)
     for _, rows in blocks:
         height += 26 + sum(im.height + 10 for _, _, im in rows)
@@ -213,8 +196,9 @@ def main():
         d.text((16, y), title, fill=TEXT, font=font)
         y += 22
         for label, name, im in rows:
-            d.text((16, y + 2), label[:12], fill=TEXT, font=font)
-            if name != label:
+            if label:
+                d.text((16, y + 2), label[:12], fill=TEXT, font=font)
+            if name and name != label:
                 d.text((16, y + 18), name[:16], fill=DIM, font=font)
                 if len(name) > 16:
                     d.text((16, y + 32), name[16:32], fill=DIM, font=font)
@@ -223,9 +207,7 @@ def main():
         y += 4
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     sheet.save(args.out)
-    print(
-        f"견본: {args.out} ({sheet.width}×{sheet.height}, 자리 {len(picks)}개, 보기 {len(views)}개)"
-    )
+    print(f"견본: {args.out} ({sheet.width}×{sheet.height}, 자리 {len(picks)}개, 보기 {len(views)}개)")
 
 
 if __name__ == "__main__":
