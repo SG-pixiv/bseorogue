@@ -1,4 +1,4 @@
-From b007a075756df9b2dfe4fdd8d6385198199ef9d9 Mon Sep 17 00:00:00 2001
+From f04c05c5ed50e2547bcbd83436813654b953f700 Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -6,7 +6,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
 
 ---
  AnimeStudio.CLI/AnimeStudio.CLI.csproj        |   2 +-
- AnimeStudio.CLI/ErFix.cs                      | 173 +++++++++
+ AnimeStudio.CLI/ErFix.cs                      | 223 +++++++++++
  AnimeStudio.CLI/Exporter.cs                   |  15 +-
  AnimeStudio.CLI/Program.cs                    |   3 +-
  AnimeStudio.CLI/Studio.cs                     |  11 +-
@@ -22,7 +22,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
  AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 17 files changed, 721 insertions(+), 23 deletions(-)
+ 17 files changed, 771 insertions(+), 23 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
@@ -42,10 +42,10 @@ index e7edc4a..dd19ee0 100644
  	<RuntimeIdentifier>win-x64</RuntimeIdentifier>
 diff --git a/AnimeStudio.CLI/ErFix.cs b/AnimeStudio.CLI/ErFix.cs
 new file mode 100644
-index 0000000..8ca1c5a
+index 0000000..3102af7
 --- /dev/null
 +++ b/AnimeStudio.CLI/ErFix.cs
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,223 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -58,6 +58,7 @@ index 0000000..8ca1c5a
 +    // er-fix (bseorogue): helpers driven by environment variables so the command line stays the same.
 +    //   ER_DUMP_NAMES=<file>   write a list of animation clips, animators, avatars, meshes, textures and Resources paths
 +    //   ER_ANIM_NAMES=<regex>  add every animation clip whose name matches to each exported model
++    //   ER_DUMP_SCENES=1       with ER_DUMP_NAMES: File lines, and GameObject · Transform · MeshFilter lines of scene files
 +    public static class ErFix
 +    {
 +        public static void AfterLoad(AssetsManager assetsManager)
@@ -70,11 +71,18 @@ index 0000000..8ca1c5a
 +            using var writer = string.IsNullOrEmpty(dumpPath) ? null : new StreamWriter(dumpPath, false, new UTF8Encoding(false));
 +            var picked = new List<AnimationClip>();
 +            var counts = new Dictionary<ClassIDType, int>();
++            // ER_DUMP_SCENES=1: also GameObject names, Transform parents and MeshFilter meshes of every file
++            // except resources.assets (scene/level files), and one File line per serialized file
++            var scenes = Environment.GetEnvironmentVariable("ER_DUMP_SCENES") == "1";
 +            foreach (var assetsFile in assetsManager.assetsFileList)
 +            {
++                writer?.WriteLine($"File\t{assetsFile.fileName}\t{assetsFile.Objects.Count}\t{assetsFile.originalPath}\t{assetsFile.fullName}");
++                var sceneFile = scenes && !assetsFile.fileName.StartsWith("resources", StringComparison.OrdinalIgnoreCase);
 +                foreach (var obj in assetsFile.Objects.ToArray())
 +                {
 +                    counts[obj.type] = counts.TryGetValue(obj.type, out var n) ? n + 1 : 1;
++                    if (sceneFile && writer != null)
++                        DumpScene(writer, assetsFile, obj);
 +                    switch (obj.type)
 +                    {
 +                        case ClassIDType.AnimationClip:
@@ -114,6 +122,48 @@ index 0000000..8ca1c5a
 +            ModelConverter.ExtraClips.Clear();
 +            ModelConverter.ExtraClips.AddRange(picked);
 +            Logger.Info($"[er-fix] lazy={LazyObjects.Enabled} picked {picked.Count} animation clips by name ({animPattern})");
++        }
++
++        private static void DumpScene(StreamWriter writer, SerializedFile file, Object obj)
++        {
++            try
++            {
++                switch (obj.type)
++                {
++                    case ClassIDType.GameObject:
++                        {
++                            var parsed = obj.GetType() == typeof(Object) ? LazyObjects.Upgrade(file, obj) : obj;
++                            if (parsed is GameObject go)
++                                writer.WriteLine($"GameObject\t{go.m_Name}\t{obj.m_PathID}\t{go.m_IsActive}\t{file.fileName}");
++                            break;
++                        }
++                    case ClassIDType.Transform:
++                    case ClassIDType.RectTransform:
++                        {
++                            var parsed = obj.GetType() == typeof(Object) ? LazyObjects.Upgrade(file, obj) : obj;
++                            if (parsed is Transform t)
++                                writer.WriteLine($"Transform\t{t.m_GameObject.m_PathID}\t{obj.m_PathID}\t{t.m_Father.m_PathID}\t{file.fileName}\t{t.m_LocalPosition.X:0.##},{t.m_LocalPosition.Y:0.##},{t.m_LocalPosition.Z:0.##}");
++                            break;
++                        }
++                    case ClassIDType.MeshFilter:
++                        {
++                            var parsed = obj.GetType() == typeof(Object) ? LazyObjects.Upgrade(file, obj) : obj;
++                            if (parsed is MeshFilter mf)
++                                writer.WriteLine($"MeshFilter\t{mf.m_GameObject.m_PathID}\t{mf.m_Mesh.m_PathID}\t{mf.m_Mesh.m_FileID}\t{file.fileName}");
++                            break;
++                        }
++                    case ClassIDType.SkinnedMeshRenderer:
++                    case ClassIDType.MeshRenderer:
++                    case ClassIDType.Terrain:
++                    case ClassIDType.LightmapSettings:
++                        writer.WriteLine($"Has\t{obj.type}\t{obj.m_PathID}\t{obj.byteSize}\t{file.fileName}");
++                        break;
++                }
++            }
++            catch (Exception e)
++            {
++                writer.WriteLine($"Error\t{obj.type}\t{obj.m_PathID}\t{e.Message}\t{file.fileName}");
++            }
 +        }
 +
 +        public static void WriteGlb(ModelConverter convert, string fbxPath)
