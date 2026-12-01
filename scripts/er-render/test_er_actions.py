@@ -160,6 +160,24 @@ katja = [
 got = dict(pick_actions(katja, "auto", prefer="SniperRifle"))
 assert got["idle"] == "Katja_Snipe_wait", got
 
+# 재키 R 은 시작 · 끝 조각만: 시작을 골라요
+jackie = [
+    "Jackie_Axe_wait",
+    "Jackie_Axe_atk01",
+    "Jackie_Axe_skill01",
+    "Jackie_Common_skill04_end",
+    "Jackie_Common_skill04_start",
+    "Jackie_Common_death",
+]
+check(
+    jackie,
+    {
+        "idle": "Jackie_Axe_wait",
+        "r": "Jackie_Common_skill04_start",
+        "death": "Jackie_Common_death",
+    },
+)
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]

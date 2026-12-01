@@ -128,6 +128,16 @@ def pick_weapon(names, prefer=None):
     )
 
 
+# 여러 조각으로 나뉜 동작 (재키 R: skill04_start · skill04_end 만 있음): 시작 > 반복 > 끝
+def _part_rank(n):
+    low = n.lower()
+    if re.search(r"_end\d*$|_cancel$", low):
+        return 2
+    if re.search(r"_loop\d*$|_wait$", low) and not re.search(r"_[a-z]+_wait$", low):
+        return 1
+    return 0
+
+
 def pick_actions(names, mode, prefer=None):
     """[(자리, 동작 이름)]. auto 면 한 무기(prefer 또는 자리를 가장 많이 채우는 무기)로 맞춰 골라요"""
     if mode == "all":
@@ -162,6 +172,7 @@ def pick_actions(names, mode, prefer=None):
                             cands,
                             key=lambda n: (
                                 "_common_" in n.lower() and slot != "death",
+                                _part_rank(n),
                                 len(n),
                                 n,
                             ),
