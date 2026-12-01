@@ -7,11 +7,12 @@
   --views front,back      front = 상대 자리(왼쪽 아래를 봄), back = 내 자리(오른쪽 위를 봄)
   --actions auto          auto = 서 있기 · 기본 공격 · Q W E R · 쓰러짐 을 이름으로 골라요
                           all = 전부, 그 밖에는 정규식
-  --size 96               게임용 도트 크기(정사각형). 렌더는 --scale 배로 크게 한 뒤 줄여요
-  --scale 4
+  --size 160              게임용 도트 크기(정사각형, 서 있을 때 키가 160/1.8 ≈ 89px). 렌더는 --scale 배로 크게 한 뒤 줄여요
+  --scale 3
   --engine EEVEE          EEVEE(툰 셰이딩) · CYCLES · WORKBENCH
   --textures 폴더          .glb 에 그림이 안 들어 있을 때 재질 이름으로 찾을 PNG 폴더
   --min-frames 8 --max-frames 12
+  --follow-root 1          대시처럼 크게 움직이는 동작은 골반을 따라 카메라를 옆으로 옮겨 제자리처럼 (0 = 끄기)
 
 나오는 것 (폴더/):
   actions.txt                      모델에 든 동작 이름 · 길이 · 고른 자리
@@ -21,8 +22,10 @@
   sheet_hi_<view>.png              같은 것, 고해상도
 """
 
+import json
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -42,13 +45,14 @@ def parse_args():
         "out": None,
         "views": "front,back",
         "actions": "auto",
-        "size": "96",
-        "scale": "4",
+        "size": "160",
+        "scale": "3",
         "engine": "EEVEE",
         "textures": "",
         "min-frames": "8",
         "max-frames": "12",
         "outline": "0.006",
+        "follow-root": "1",
     }
     i = 0
     while i < len(argv):
@@ -230,9 +234,16 @@ def make_materials(meshes, engine, tex_folder):
                 nt.links.new(mul.outputs["Result"], emit.inputs["Color"])
                 shader = emit.outputs[0]
             else:
+                # CYCLES · WORKBENCH: 툰 노드가 없어서 "그림색 그대로(빛) + 확산" 을 더해 어둡지 않게
                 bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
                 nt.links.new(color, bsdf.inputs["Color"])
-                shader = bsdf.outputs[0]
+                emit = nt.nodes.new("ShaderNodeEmission")
+                emit.inputs["Strength"].default_value = 0.6
+                nt.links.new(color, emit.inputs["Color"])
+                add = nt.nodes.new("ShaderNodeAddShader")
+                nt.links.new(emit.outputs[0], add.inputs[0])
+                nt.links.new(bsdf.outputs[0], add.inputs[1])
+                shader = add.outputs[0]
             if (
                 alpha is not None
                 and img is not None
@@ -376,10 +387,91 @@ def place_camera(cam, view, lo, hi, height):
     cam.data.clip_end = dist * 3
 
 
+# ---------------------------------------------------------------- 보이기 · 숨기기
+# AnimeStudio er-fix 가 .glb 옆에 쓰는 <모델>.active.json: 처음에 꺼져 있는 메시 · 동작 중에 켜고 끄는 오브젝트
+LOD_RX = re.compile(r"(?i)(^|[/_ .-])lod_?[1-9]")
+
+
+def load_sidecar(model):
+    path = os.path.splitext(model)[0] + ".active.json"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return {
+            "meshVisible": data.get("meshVisible") or {},
+            "activation": data.get("activation") or {},
+        }
+    return {"meshVisible": {}, "activation": {}}
+
+
+def mesh_path(ob):
+    return str(ob.get("erPath") or ob.name.removeprefix("mesh:"))
+
+
+def rest_visible(ob, side):
+    path = mesh_path(ob)
+    if LOD_RX.search(path):
+        return False  # LOD1 · LOD2 는 같은 몸의 낮은 품질 판
+    if ob.get("erVisible") is not None:
+        return bool(ob.get("erVisible"))
+    return bool(side["meshVisible"].get(path, True))
+
+
+def visible_at(ob, side, base, action_name, t):
+    """동작의 GameObject 켜기/끄기 곡선(그 메시나 위 오브젝트) 중 하나라도 꺼져 있으면 숨겨요."""
+    acts = side["activation"].get(action_name) or {}
+    path = mesh_path(ob)
+    values = []
+    for go_path, keys in acts.items():
+        if keys and (path == go_path or path.startswith(go_path + "/")):
+            value = keys[0][1]
+            for kt, kv in keys:
+                if kt <= t + 1e-4:
+                    value = kv
+                else:
+                    break
+            values.append(value)
+    if not values:
+        return base
+    return all(v >= 0.5 for v in values)
+
+
+def apply_visibility(meshes, side, rest, action_name, t):
+    for ob in meshes:
+        ob.hide_render = not visible_at(ob, side, rest[ob.name], action_name, t)
+
+
+# ---------------------------------------------------------------- 골반 따라가기
+def root_bone(arms):
+    best = None
+    for arm in arms:
+        for pb in arm.pose.bones:
+            name = pb.name.lower()
+            rank = (
+                0
+                if ("pelvis" in name or "hips" in name)
+                else 1
+                if re.search(r"bip0*1$|^root$|cog", name)
+                else 2
+            )
+            key = (rank, -len(pb.bone.children_recursive))
+            if best is None or key < best[0]:
+                best = (key, arm, pb)
+    return (best[1], best[2]) if best else None
+
+
+def root_pos(rb):
+    arm, pb = rb
+    return arm.matrix_world @ pb.head
+
+
 def main():
     opts = parse_args()
     os.makedirs(opts["out"], exist_ok=True)
     arms, meshes = import_model(opts["model"])
+    side = load_sidecar(opts["model"])
+    rest = {ob.name: rest_visible(ob, side) for ob in meshes}
+    hidden = [mesh_path(ob) for ob in meshes if not rest[ob.name]]
     sc = bpy.context.scene
     sc.render.fps = 30
     actions = sorted(bpy.data.actions, key=lambda a: a.name)
@@ -397,6 +489,7 @@ def main():
             f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
         )
         f.writelines(f"pick\t{slot}\t{name}\n" for slot, name in chosen)
+        f.writelines(f"hidden\t{p}\n" for p in hidden)
         for a in actions:
             s, e = a.frame_range
             f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
@@ -409,15 +502,35 @@ def main():
     if idle and arms:
         set_action(arms, idle)
         sc.frame_set(int(idle.frame_range[0]))
-    lo, hi = world_bbox(meshes)
+    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    shown = [ob for ob in meshes if not ob.hide_render] or meshes
+    lo, hi = world_bbox(shown)
     height = hi.z - lo.z
     add_outline(meshes, height * float(opts["outline"]))
     cam, height = setup_scene(opts, lo, hi)
     scale = int(opts["scale"])
     mn, mx = int(opts["min-frames"]), int(opts["max-frames"])
 
+    rb = root_bone(arms) if opts["follow-root"] != "0" else None
+    if idle and rb:
+        set_action(arms, idle)
+        sc.frame_set(int(idle.frame_range[0]))
+        root_rest = root_pos(rb)
+
+    layout = {
+        "size": int(opts["size"]),
+        "scale": scale,
+        "gap_px": 2,
+        "row_gap_px": 4,
+        "gap_hi": 8,
+        "row_gap_hi": 16,
+        "views": {},
+    }
     for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
+        layout["views"][view] = []
         place_camera(cam, view, lo, hi, height)
+        cam_home = cam.location.copy()
+        right = cam.matrix_world.to_3x3().col[0].normalized()
         rows_px, rows_hi = [], []
         for slot, name in chosen:
             action = by_name[name]
@@ -433,9 +546,19 @@ def main():
             ]
             folder = os.path.join(opts["out"], view, slot)
             os.makedirs(folder, exist_ok=True)
+            # 골반이 키의 25% 넘게 옆으로 가는 동작(대시 등)만 카메라가 따라가요. 작은 흔들림은 그대로
+            shifts = [0.0] * len(frames)
+            if rb and idle:
+                for i, fr in enumerate(frames):
+                    sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                    shifts[i] = (root_pos(rb) - root_rest).dot(right)
+                if max(abs(x) for x in shifts) < 0.25 * height:
+                    shifts = [0.0] * len(frames)
             imgs_px, imgs_hi = [], []
             for i, fr in enumerate(frames):
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                cam.location = cam_home + right * shifts[i]
+                apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
                 path = os.path.join(folder, f"{i:02d}.png")
                 sc.render.filepath = path
                 bpy.ops.render.render(write_still=True)
@@ -444,15 +567,22 @@ def main():
                 save_png(px, os.path.join(folder, f"px_{i:02d}.png"))
                 imgs_px.append(px)
                 imgs_hi.append(hi_img)
+            layout["views"][view].append(
+                {"slot": slot, "name": name, "count": len(frames)}
+            )
             rows_px.append(strip(imgs_px))
             rows_hi.append(strip(imgs_hi, gap=8))
             print(f"[er-render] {view} {slot} {name}: {count}장", flush=True)
+        cam.location = cam_home
         sheet = stack(rows_px)
         if sheet is not None:
             save_png(sheet, os.path.join(opts["out"], f"sheet_{view}.png"))
         sheet = stack(rows_hi, gap=16)
         if sheet is not None:
             save_png(sheet, os.path.join(opts["out"], f"sheet_hi_{view}.png"))
+    # 한 장 그림(sheet_*)을 다시 칸으로 나눌 때 쓰는 배치 (make_preview.py)
+    with open(os.path.join(opts["out"], "frames.json"), "w", encoding="utf-8") as f:
+        json.dump(layout, f, ensure_ascii=False, indent=1)
     print("[er-render] 끝", flush=True)
 
 

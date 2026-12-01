@@ -5,15 +5,20 @@
 # 블렌더로 전투 화면 각도 2D 그림을 렌더해요. 모든 파일은 E:\er-render 아래에만 써요.
 #
 #   run-eleven.bat 를 더블클릭 (= powershell -File run-character.ps1 -Name Eleven)
+#   점검만:  run-character.ps1 -CheckOnly        (check.bat)
+#   FBX 도:  run-character.ps1 -Name Eleven -Fbx  (기본은 .glb 만: 빠르고, 렌더는 glb 로 해요)
 #
-# 결과: E:\er-render\<이름>\  (names.tsv · export\ · render\ · 결과.txt)  기록: E:\er-render\logs\
+# 결과: E:\er-render\<이름>\  (names.tsv · export\ · render\ · 결과.txt · done.txt)  기록: E:\er-render\logs\
 
 param(
     [string]$Name = "Eleven",
     [string]$Root = "E:\er-render",
     [string]$Game = "E:\Program Files (x86)\steam\steamapps\common\Eternal Return\EternalReturn_Data",
     [string]$Blender = "E:\Program Files\Brender\blender.exe",
-    [string]$Engine = "EEVEE"
+    [string]$Dotnet = "",
+    [string]$Engine = "EEVEE",
+    [switch]$Fbx,
+    [switch]$CheckOnly
 )
 
 $ErrorActionPreference = "Continue"
@@ -23,56 +28,122 @@ $logs = Join-Path $Root "logs"
 $tmp = Join-Path $Root "tmp"
 New-Item -ItemType Directory -Force -Path $work, $logs, $tmp | Out-Null
 $stamp = $started.ToString("MMdd-HHmm")
-Start-Transcript -Path (Join-Path $logs "run-$($Name.ToLower())-$stamp.txt") | Out-Null
+$tag = if ($CheckOnly) { "check" } else { $Name.ToLower() }
+Start-Transcript -Path (Join-Path $logs "run-$tag-$stamp.txt") | Out-Null
 
 # 임시 파일도 C 드라이브 말고 E:\er-render\tmp 로
 $env:TEMP = $tmp
 $env:TMP = $tmp
 
+$progress = if ($CheckOnly) { Join-Path $Root "check.txt" } else { Join-Path $work "progress.txt" }
+Remove-Item -Path $progress, (Join-Path $work "done.txt") -ErrorAction SilentlyContinue
+
 function Say($msg) {
     $line = "[{0}] {1}" -f (Get-Date).ToString("HH:mm:ss"), $msg
     Write-Host $line
-    Add-Content -Path (Join-Path $work "progress.txt") -Value $line -Encoding UTF8
+    Add-Content -Path $progress -Value $line -Encoding UTF8
+}
+
+function Finish($code, $state) {
+    if (-not $CheckOnly) { Set-Content -Path (Join-Path $work "done.txt") -Value $state -Encoding UTF8 }
+    Stop-Transcript | Out-Null
+    exit $code
 }
 
 function Run($exe, [string[]]$argList, $outFile) {
     $quoted = $argList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
-    $p = Start-Process -FilePath $exe -ArgumentList $quoted -WorkingDirectory $work -NoNewWindow -Wait -PassThru `
-        -RedirectStandardOutput $outFile -RedirectStandardError ($outFile + ".err.txt")
-    return $p.ExitCode
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList $quoted -WorkingDirectory $work -NoNewWindow -Wait -PassThru `
+            -RedirectStandardOutput $outFile -RedirectStandardError ($outFile + ".err.txt")
+        return $p.ExitCode
+    } catch {
+        Say "실행 실패: $exe ($($_.Exception.Message))"
+        return -1
+    }
 }
 
-Remove-Item -Path (Join-Path $work "progress.txt"), (Join-Path $work "done.txt") -ErrorAction SilentlyContinue
-Say "시작: $Name"
+function Tail($file, $n) {
+    if (Test-Path $file) { Get-Content -Path $file -Tail $n -Encoding UTF8 | ForEach-Object { Say "   | $_" } }
+}
 
+# ---------------------------------------------------------------- 점검
+Say ("시작: {0}{1}" -f $Name, $(if ($CheckOnly) { " (점검만)" } else { "" }))
+$ok = $true
 $cli = Join-Path $Root "tools\AnimeStudio-er\AnimeStudio.CLI.exe"
+$cliDll = Join-Path $Root "tools\AnimeStudio-er\AnimeStudio.CLI.dll"
 $renderPy = Join-Path $Root "scripts\render_er.py"
-if (-not (Test-Path $cli)) { Say "AnimeStudio 고친 판이 없어요: $cli"; Stop-Transcript | Out-Null; exit 1 }
-if (-not (Test-Path $Blender)) { Say "블렌더가 없어요: $Blender"; Stop-Transcript | Out-Null; exit 1 }
-
-$drive = Get-PSDrive -Name ($Root.Substring(0, 1))
-Say ("E 드라이브 남은 공간: {0:N1} GB" -f ($drive.Free / 1GB))
+if (-not $Dotnet) {
+    $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    $Dotnet = if ($cmd) { $cmd.Source } else { "C:\Program Files\dotnet\dotnet.exe" }
+}
+foreach ($need in @($cli, $cliDll, $renderPy, $Blender)) {
+    if (Test-Path $need) { Say "있음: $need" } else { Say "없음: $need"; $ok = $false }
+}
+$runtimes = @(Get-ChildItem -Path "C:\Program Files\dotnet\shared\Microsoft.NETCore.App" -ErrorAction SilentlyContinue | Where-Object { $_.PSIsContainer -and $_.Name -like "9.*" })
+if ($runtimes.Count -gt 0) { Say ".NET 9 런타임: " + (($runtimes | ForEach-Object { $_.Name }) -join ", ") } else { Say ".NET 9 런타임을 못 찾았어요 (AnimeStudio 가 안 뜰 수 있어요)" }
+try {
+    $mem = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+    Say ("메모리: {0:N0} GB" -f $mem)
+} catch { }
+$drive = Get-PSDrive -Name ($Root.Substring(0, 1)) -ErrorAction SilentlyContinue
+if ($drive) {
+    Say ("{0} 드라이브 남은 공간: {1:N1} GB" -f $Root.Substring(0, 1), ($drive.Free / 1GB))
+    if ($drive.Free -lt 3GB) { Say "남은 공간이 3GB 보다 적어요"; $ok = $false }
+}
 
 # 게임 데이터: 이미 풀려 있는 resources.assets 가 있으면 그것(빠르고 임시 파일 없음), 없으면 data.unity3d
 $unpacked = Join-Path $Game "data.unity3d_unpacked\resources.assets"
+$packed = Join-Path $Game "data.unity3d"
 if (Test-Path $unpacked) {
     $source = $unpacked
-    Say "입력: data.unity3d_unpacked\resources.assets ($((Get-Item $unpacked).LastWriteTime.ToString('yyyy-MM-dd')) 에 풀린 것)"
-} else {
-    $source = Join-Path $Game "data.unity3d"
+    $item = Get-Item $unpacked
+    Say ("입력: data.unity3d_unpacked\resources.assets ({0:N1} GB, {1} 에 풀린 것)" -f ($item.Length / 1GB), $item.LastWriteTime.ToString("yyyy-MM-dd"))
+    if (-not (Test-Path ($unpacked + ".resS"))) { Say "resources.assets.resS 가 없어요 (그림 · 메시를 못 읽어요)"; $ok = $false }
+} elseif (Test-Path $packed) {
+    $source = $packed
     Say "입력: data.unity3d (게임 폴더에 임시로 30GB 넘게 풀어요)"
+    if ($drive -and $drive.Free -lt 35GB) { Say "data.unity3d 를 풀기엔 공간이 모자라요"; $ok = $false }
+} else {
+    Say "게임 파일을 못 찾았어요: $Game"; $ok = $false
 }
+if (Test-Path $Blender) {
+    $bv = Join-Path $logs "blender-version-$stamp.txt"
+    $null = Run $Blender @("-b", "--factory-startup", "--version") $bv
+    $first = Get-Content -Path $bv -TotalCount 1 -ErrorAction SilentlyContinue
+    Say "블렌더: $first"
+}
+if (Test-Path $cli) {
+    $hv = Join-Path $logs "animestudio-help-$stamp.txt"
+    $code = Run $cli @("--help") $hv
+    if ($code -ne 0 -or -not (Select-String -Path $hv -Pattern "map_op" -Quiet)) {
+        Say "AnimeStudio.CLI.exe 가 안 떠요 (코드 $code) → dotnet 으로 시험"
+        $code = Run $Dotnet @($cliDll, "--help") $hv
+        if ($code -eq 0) { Say "dotnet 으로는 떠요. 이번엔 dotnet 으로 돌려요"; $cli = $Dotnet; $useDll = $true } else { Say "dotnet 으로도 안 떠요 (코드 $code)"; Tail ($hv + ".err.txt") 5; $ok = $false }
+    } else { Say "AnimeStudio.CLI 실행 됨" }
+}
+if (-not $ok) { Say "점검 실패: 위의 '없음' · '못' 줄을 Claude 에게 보여 주세요"; Finish 1 "check-failed" }
+if ($CheckOnly) { Say "점검 끝: 다 괜찮아요"; Finish 0 "check-ok" }
 
+# ---------------------------------------------------------------- 꺼내기
 $export = Join-Path $work "export"
+$render = Join-Path $work "render"
 $names = Join-Path $work "names.tsv"
+Remove-Item -Recurse -Force -Path $export, $render -ErrorAction SilentlyContinue
 $env:ER_LAZY = "1"
+$env:ER_RAW = "1"
 $env:ER_DUMP_NAMES = $names
 $env:ER_ANIM_NAMES = "(?i)$Name"
+if ($Fbx) { $env:ER_FBX = "1" } else { Remove-Item Env:ER_FBX -ErrorAction SilentlyContinue }
 
-function Export-Animators($pattern, $tag) {
+function Export-Animators($pattern, $step) {
+    $t0 = Get-Date
     Say "AnimeStudio: 모델 찾기 · 꺼내기 ($pattern)"
-    $code = Run $cli @($source, $export, "--game", "Normal", "--types", "Animator", "--names", $pattern) (Join-Path $logs "animestudio-$($Name.ToLower())-$tag-$stamp.txt")
-    Say "AnimeStudio 끝 (코드 $code)"
+    $log = Join-Path $logs "animestudio-$($Name.ToLower())-$step-$stamp.txt"
+    $argList = @($source, $export, "--game", "Normal", "--types", "Animator", "--names", $pattern)
+    if ($useDll) { $argList = @($cliDll) + $argList }
+    $code = Run $cli $argList $log
+    Say ("AnimeStudio 끝 (코드 {0}, {1:N1}분)" -f $code, ((Get-Date) - $t0).TotalMinutes)
+    Tail $log 6
 }
 
 Export-Animators "(?i)^(?!fx).*$Name" "1"
@@ -80,8 +151,9 @@ $glbs = @(Get-ChildItem -Path $export -Recurse -Filter *.glb -ErrorAction Silent
 
 if ($glbs.Count -eq 0 -and (Test-Path $names)) {
     # 모델 이름에 실험체 이름이 없으면: Resources 경로에 이름이 든 프리팹 이름으로 다시
-    $cands = Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$Name" } |
-        ForEach-Object { ($_ -split "`t")[1].Split("/")[-1] } | Where-Object { $_ } | Select-Object -Unique
+    $cands = @(Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$Name" } |
+        ForEach-Object { ($_ -split "`t")[1].Split("/")[-1] } | Where-Object { $_ } | Select-Object -Unique)
+    Say ("Resources 경로에서 찾은 이름 {0}개" -f $cands.Count)
     if ($cands.Count -gt 0) {
         # Resources 경로는 소문자라서 대소문자 무시
         $pattern = "(?i)^(" + (($cands | ForEach-Object { [regex]::Escape($_) }) -join "|") + ")$"
@@ -91,10 +163,8 @@ if ($glbs.Count -eq 0 -and (Test-Path $names)) {
 }
 
 if ($glbs.Count -eq 0) {
-    Say "모델을 못 찾았어요. names.tsv 를 Claude 에게 보여 주세요."
-    Set-Content -Path (Join-Path $work "done.txt") -Value "no-model" -Encoding UTF8
-    Stop-Transcript | Out-Null
-    exit 2
+    Say "모델을 못 찾았어요. Claude 에게 '모델 못 찾았대' 라고 말해 주세요 (names.tsv · logs 를 봐요)"
+    Finish 2 "no-model"
 }
 
 # 기본 스킨(이름이 딱 맞는 것) → 동작이 가장 많은 것 → 가장 큰 것
@@ -103,22 +173,46 @@ function ClipCount($glb) {
     if (Test-Path $list) { return @(Get-Content $list -Encoding UTF8).Count } else { return 0 }
 }
 $exact = $glbs | Where-Object { $_.BaseName -match "(?i)^(char_)?$Name(_s0*0)?$" } | Select-Object -First 1
-$main = if ($exact) { $exact } else { $glbs | Sort-Object @{ Expression = { ClipCount $_ } ; Descending = $true }, @{ Expression = { $_.Length } ; Descending = $true } | Select-Object -First 1 }
+$main = if ($exact -and (ClipCount $exact) -gt 0) { $exact } else { $glbs | Sort-Object @{ Expression = { ClipCount $_ }; Descending = $true }, @{ Expression = { $_.Length }; Descending = $true } | Select-Object -First 1 }
 Say ("모델 {0}개, 렌더할 것: {1} (동작 {2}개, {3:N1} MB)" -f $glbs.Count, $main.Name, (ClipCount $main), ($main.Length / 1MB))
+$rig = [System.IO.Path]::ChangeExtension($main.FullName, ".rig.txt")
+if (Test-Path $rig) {
+    $rigLines = Get-Content $rig -Encoding UTF8 -TotalCount 2
+    $rigLines | ForEach-Object { Say "리그: $_" }
+    if (($rigLines -join " ") -match "muscle\(humanoid\)Clips=([1-9]\d*)") {
+        Say "동작이 휴머노이드(근육) 방식이에요 → 이번 렌더는 자세가 안 움직일 수 있어요. Claude 가 _raw 폴더로 바꿔요"
+    }
+}
 
-$render = Join-Path $work "render"
-Say "블렌더: 렌더 시작 ($Engine)"
-$code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model", $main.FullName, "--out", $render, "--engine", $Engine) (Join-Path $logs "blender-$($Name.ToLower())-$stamp.txt")
-Say "블렌더 끝 (코드 $code)"
+# ---------------------------------------------------------------- 렌더
+function Render-With($engine) {
+    $t0 = Get-Date
+    Say "블렌더: 렌더 시작 ($engine)"
+    $log = Join-Path $logs "blender-$($Name.ToLower())-$engine-$stamp.txt"
+    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model", $main.FullName, "--out", $render, "--engine", $engine) $log
+    $sheet = Join-Path $render "sheet_front.png"
+    Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))
+    if (-not (Test-Path $sheet)) { Tail $log 8 }
+    return (Test-Path $sheet)
+}
+
+$rendered = Render-With $Engine
+if (-not $rendered -and $Engine -ne "CYCLES") {
+    Say "EEVEE 로 안 돼서 CYCLES 로 다시 해요 (조금 느려요)"
+    Remove-Item -Recurse -Force -Path $render -ErrorAction SilentlyContinue
+    $rendered = Render-With "CYCLES"
+}
 
 $summary = @()
 $summary += "실험체: $Name"
 $summary += "시간: $([int]((Get-Date) - $started).TotalMinutes)분"
+$summary += "입력: $source"
 $summary += "꺼낸 모델: " + (($glbs | ForEach-Object { "$($_.Name) ($(ClipCount $_)개 동작)" }) -join ", ")
 $summary += "렌더한 모델: $($main.Name)"
+$summary += "렌더: " + $(if ($rendered) { "됨" } else { "안 됨" })
+if (Test-Path $rig) { $summary += Get-Content $rig -Encoding UTF8 -TotalCount 2 }
 $actions = Join-Path $render "actions.txt"
 if (Test-Path $actions) { $summary += Get-Content $actions -Encoding UTF8 }
 Set-Content -Path (Join-Path $work "결과.txt") -Value $summary -Encoding UTF8
-Set-Content -Path (Join-Path $work "done.txt") -Value "ok" -Encoding UTF8
 Say "끝. 결과: $work"
-Stop-Transcript | Out-Null
+if ($rendered) { Finish 0 "ok" } else { Finish 3 "render-failed" }

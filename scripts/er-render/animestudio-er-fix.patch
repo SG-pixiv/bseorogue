@@ -1,4 +1,4 @@
-From b200435c978b0981663e0082a9f210d911374180 Mon Sep 17 00:00:00 2001
+From dbc2d267c486b50a821c90b826340dac18e9d615 Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -6,21 +6,23 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
 
 ---
  AnimeStudio.CLI/AnimeStudio.CLI.csproj        |   2 +-
- AnimeStudio.CLI/ErFix.cs                      | 105 ++++++
- AnimeStudio.CLI/Exporter.cs                   |  13 +-
+ AnimeStudio.CLI/ErFix.cs                      | 173 +++++++++
+ AnimeStudio.CLI/Exporter.cs                   |  15 +-
  AnimeStudio.CLI/Program.cs                    |   3 +-
  AnimeStudio.CLI/Studio.cs                     |  11 +-
  .../AnimeStudio.FBXWrapper.csproj             |   2 +-
  AnimeStudio.GUI/AnimeStudio.GUI.csproj        |   2 +-
  .../AnimeStudio.PInvoke.csproj                |   2 +-
  .../AnimeStudio.Utility.csproj                |   2 +-
- AnimeStudio.Utility/ErGlb.cs                  | 334 ++++++++++++++++++
- AnimeStudio.Utility/ModelConverter.cs         |  30 +-
+ AnimeStudio.Utility/ErGlb.cs                  | 364 ++++++++++++++++++
+ AnimeStudio.Utility/ModelConverter.cs         |  59 ++-
  AnimeStudio/AnimeStudio.csproj                |   2 +-
  AnimeStudio/Classes/AnimationClip.cs          |   6 +-
+ AnimeStudio/Classes/GameObject.cs             |   9 +-
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
+ AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 15 files changed, 577 insertions(+), 18 deletions(-)
+ 17 files changed, 719 insertions(+), 23 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
@@ -40,10 +42,10 @@ index e7edc4a..dd19ee0 100644
  	<RuntimeIdentifier>win-x64</RuntimeIdentifier>
 diff --git a/AnimeStudio.CLI/ErFix.cs b/AnimeStudio.CLI/ErFix.cs
 new file mode 100644
-index 0000000..f96e76c
+index 0000000..8ca1c5a
 --- /dev/null
 +++ b/AnimeStudio.CLI/ErFix.cs
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,173 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -123,6 +125,14 @@ index 0000000..f96e76c
 +                var glbPath = fbxPath + ".glb";
 +                for (int i = 1; File.Exists(glbPath); i++) glbPath = $"{fbxPath} ({i}).glb";
 +                ErGlb.Write(convert, glbPath);
++                var sidecar = new Newtonsoft.Json.Linq.JObject
++                {
++                    ["meshVisible"] = Newtonsoft.Json.Linq.JObject.FromObject(convert.MeshVisible),
++                    ["activation"] = Newtonsoft.Json.Linq.JObject.FromObject(convert.Activation.ToDictionary(
++                        a => a.Key, a => a.Value.ToDictionary(b => b.Key, b => b.Value.OrderBy(k => k[0]).ToList()))),
++                };
++                File.WriteAllText(Path.ChangeExtension(glbPath, ".active.json"), sidecar.ToString(Newtonsoft.Json.Formatting.None), new UTF8Encoding(false));
++                WriteRigReport(convert, Path.Combine(Path.GetDirectoryName(glbPath) ?? "", Path.GetFileNameWithoutExtension(glbPath)));
 +                File.WriteAllLines(Path.ChangeExtension(glbPath, ".clips.txt"), convert.AnimationList.Select(x => x.Name), new UTF8Encoding(false));
 +                Logger.Info($"[er-fix] wrote {Path.GetFileName(fbxPath)}.glb");
 +            }
@@ -130,6 +140,66 @@ index 0000000..f96e76c
 +            {
 +                Logger.Error($"[er-fix] glb: {e}");
 +            }
++        }
++
++        // Rig report: are the clips driving bones (Transform curves) or humanoid muscles (Animator curves)?
++        // ER_RAW=1 also keeps the avatar and clip bytes, so a humanoid rig can be converted later without another run.
++        public static void WriteRigReport(ModelConverter convert, string fbxPath)
++        {
++            try
++            {
++                var lines = new List<string>();
++                var avatar = convert.SourceAvatar;
++                int humanNodes = avatar?.m_Avatar?.m_Human?.m_Skeleton?.m_Node?.Count ?? -1;
++                int humanBones = avatar?.m_Avatar?.m_Human?.m_HumanBoneIndex?.Count(x => x >= 0) ?? -1;
++                lines.Add($"avatar\t{avatar?.m_Name}\thumanSkeletonNodes={humanNodes}\thumanBones={humanBones}\tunity={string.Join(".", convert.SourceClips.FirstOrDefault()?.version ?? Array.Empty<int>())}");
++                int transformClips = 0, muscleClips = 0;
++                foreach (var clip in convert.SourceClips.OrderBy(x => x.m_Name))
++                {
++                    var bindings = clip.m_ClipBindingConstant?.genericBindings ?? new List<GenericBinding>();
++                    int tr = bindings.Count(b => b.typeID == ClassIDType.Transform);
++                    int mus = bindings.Count(b => b.typeID == ClassIDType.Animator);
++                    int other = bindings.Count - tr - mus;
++                    if (mus > 0) muscleClips++; else if (tr > 0) transformClips++;
++                    var len = clip.m_MuscleClip?.m_StopTime - clip.m_MuscleClip?.m_StartTime;
++                    lines.Add($"clip\t{clip.m_Name}\tseconds={len:0.###}\ttransform={tr}\tmuscle={mus}\tother={other}");
++                }
++                lines.Insert(1, $"summary\tclips={convert.SourceClips.Count}\tbone(transform)Clips={transformClips}\tmuscle(humanoid)Clips={muscleClips}");
++                var dir = Path.GetDirectoryName(fbxPath);
++                File.WriteAllLines(fbxPath + ".rig.txt", lines, new UTF8Encoding(false));
++                Logger.Info($"[er-fix] rig: humanoid nodes {humanNodes}, bone clips {transformClips}, muscle clips {muscleClips}");
++
++                if (Environment.GetEnvironmentVariable("ER_RAW") == "1")
++                {
++                    var raw = fbxPath + "_raw";
++                    Directory.CreateDirectory(Path.Combine(raw, "clips"));
++                    if (avatar != null) File.WriteAllBytes(Path.Combine(raw, "avatar.bin"), RawBytes(avatar));
++                    var info = new List<string> { $"unity\t{string.Join(".", avatar?.version ?? Array.Empty<int>())}", $"avatar\t{avatar?.m_Name}\t{avatar?.m_PathID}" };
++                    foreach (var clip in convert.SourceClips)
++                    {
++                        var file = FixName(clip.m_Name) + ".bin";
++                        File.WriteAllBytes(Path.Combine(raw, "clips", file), RawBytes(clip));
++                        info.Add($"clip\t{clip.m_Name}\t{clip.m_PathID}\t{file}");
++                    }
++                    File.WriteAllLines(Path.Combine(raw, "info.txt"), info, new UTF8Encoding(false));
++                }
++            }
++            catch (Exception e)
++            {
++                Logger.Warning($"[er-fix] rig report: {e.Message}");
++            }
++        }
++
++        private static byte[] RawBytes(Object obj)
++        {
++            obj.reader.Reset();
++            return obj.reader.ReadBytes((int)obj.byteSize);
++        }
++
++        private static string FixName(string name)
++        {
++            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
++            return name;
 +        }
 +
 +        public static void WriteClipList(ModelConverter convert, string fbxPath)
@@ -150,7 +220,7 @@ index 0000000..f96e76c
 +    }
 +}
 diff --git a/AnimeStudio.CLI/Exporter.cs b/AnimeStudio.CLI/Exporter.cs
-index 24ad48c..acfb1fb 100644
+index 24ad48c..6266f38 100644
 --- a/AnimeStudio.CLI/Exporter.cs
 +++ b/AnimeStudio.CLI/Exporter.cs
 @@ -1,4 +1,4 @@
@@ -159,13 +229,15 @@ index 24ad48c..acfb1fb 100644
  using Newtonsoft.Json.Converters;
  using System.Buffers.Binary;
  using System;
-@@ -481,7 +481,16 @@ namespace AnimeStudio.CLI
+@@ -481,7 +481,18 @@ namespace AnimeStudio.CLI
                      ExportJSONFile(matItem, materialExportPath);
                  }
              }
 -            ExportFbx(convert, exportFullPath);
 +            ErFix.WriteClipList(convert, exportFullPath);
 +            ErFix.WriteGlb(convert, exportFullPath);
++            // er-fix: FBX only when asked (ER_FBX=1); the .glb has the same model and is what the renderer uses
++            if (Environment.GetEnvironmentVariable("ER_FBX") == "1" || Environment.GetEnvironmentVariable("ER_LAZY") != "1")
 +            try
 +            {
 +                ExportFbx(convert, exportFullPath + ".fbx");
@@ -283,10 +355,10 @@ index 6bd5e0f..aa2bdeb 100644
      <FileVersion>1.0.0</FileVersion>
 diff --git a/AnimeStudio.Utility/ErGlb.cs b/AnimeStudio.Utility/ErGlb.cs
 new file mode 100644
-index 0000000..5eddd02
+index 0000000..94abf67
 --- /dev/null
 +++ b/AnimeStudio.Utility/ErGlb.cs
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,364 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -502,6 +574,10 @@ index 0000000..5eddd02
 +                if (prims.Count == 0) continue;
 +                meshes.Add(new JObject { ["name"] = mesh.Path, ["primitives"] = prims });
 +                var meshNode = new JObject { ["name"] = "mesh:" + mesh.Path, ["mesh"] = meshes.Count - 1 };
++                // full GameObject path (Blender cuts object names at 63 bytes); visibility at rest when known
++                var extras = new JObject { ["erPath"] = mesh.Path };
++                if (model is ModelConverter mc && mesh.Path != null && mc.MeshVisible.TryGetValue(mesh.Path, out var shown)) extras["erVisible"] = shown ? 1 : 0;
++                meshNode["extras"] = extras;
 +                if (skinned)
 +                {
 +                    var jointNodes = new JArray(); var ibm = new float[mesh.BoneList.Count * 16];
@@ -560,6 +636,17 @@ index 0000000..5eddd02
 +                        prev = q; first = false;
 +                        rot.Add((k.time, new[] { q.X, q.Y, q.Z, q.W }));
 +                    }
++                    if (rot.Count == 0 && track.EulerRotations.Count > 0)
++                    {
++                        // Unity euler curves: degrees, ZXY order (q = qY * qX * qZ); values are already mirrored like the quaternions
++                        foreach (var k in track.EulerRotations)
++                        {
++                            var q = Norm(Euler(k.value));
++                            if (!first && q.X * prev.X + q.Y * prev.Y + q.Z * prev.Z + q.W * prev.W < 0) q = new Quaternion(-q.X, -q.Y, -q.Z, -q.W);
++                            prev = q; first = false;
++                            rot.Add((k.time, new[] { q.X, q.Y, q.Z, q.W }));
++                        }
++                    }
 +                    var rk = Dedup(rot);
 +                    Channel("rotation", rk.times, rk.values, 4, "VEC4");
 +                }
@@ -598,6 +685,21 @@ index 0000000..5eddd02
 +            bw.Write((uint)bin.Length); bw.Write(0x004E4942u); bw.Write(bin);
 +        }
 +
++        private static Quaternion Mul(Quaternion a, Quaternion b) => new Quaternion(
++            a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
++            a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
++            a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,
++            a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z);
++
++        public static Quaternion Euler(Vector3 degrees)
++        {
++            float d = (float)(Math.PI / 360.0);
++            var qx = new Quaternion((float)Math.Sin(degrees.X * d), 0, 0, (float)Math.Cos(degrees.X * d));
++            var qy = new Quaternion(0, (float)Math.Sin(degrees.Y * d), 0, (float)Math.Cos(degrees.Y * d));
++            var qz = new Quaternion(0, 0, (float)Math.Sin(degrees.Z * d), (float)Math.Cos(degrees.Z * d));
++            return Mul(Mul(qy, qx), qz);
++        }
++
 +        private static Quaternion Norm(Quaternion q)
 +        {
 +            float l = (float)Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z + q.W * q.W);
@@ -622,7 +724,7 @@ index 0000000..5eddd02
 +    }
 +}
 diff --git a/AnimeStudio.Utility/ModelConverter.cs b/AnimeStudio.Utility/ModelConverter.cs
-index 3abcfdc..5dfd4e6 100644
+index 3abcfdc..4653f45 100644
 --- a/AnimeStudio.Utility/ModelConverter.cs
 +++ b/AnimeStudio.Utility/ModelConverter.cs
 @@ -1,6 +1,7 @@
@@ -634,7 +736,21 @@ index 3abcfdc..5dfd4e6 100644
  using System.Linq;
  using System.Text;
  
-@@ -81,11 +82,18 @@ namespace AnimeStudio
+@@ -18,6 +19,13 @@ namespace AnimeStudio
+         private Options options;
+         private Avatar avatar;
+         private HashSet<AnimationClip> animationClipHashSet = new HashSet<AnimationClip>();
++        // er-fix: what went into this model, for the rig report and raw dumps
++        public IReadOnlyCollection<AnimationClip> SourceClips => animationClipHashSet;
++        // er-fix: mesh path -> shown at rest (renderer enabled and every GameObject up the chain active)
++        public Dictionary<string, bool> MeshVisible = new Dictionary<string, bool>();
++        // er-fix: animation name -> GameObject path -> (time, 1 = active / 0 = inactive)
++        public Dictionary<string, Dictionary<string, List<float[]>>> Activation = new Dictionary<string, Dictionary<string, List<float[]>>>();
++        public Avatar SourceAvatar => avatar;
+         private Dictionary<AnimationClip, string> boundAnimationPathDic = new Dictionary<AnimationClip, string>();
+         private Dictionary<uint, string> bonePathHash = new Dictionary<uint, string>();
+         private Dictionary<Texture2D, string> textureNameDictionary = new Dictionary<Texture2D, string>();
+@@ -81,11 +89,18 @@ namespace AnimeStudio
              ConvertAnimations();
          }
  
@@ -653,7 +769,7 @@ index 3abcfdc..5dfd4e6 100644
              if (animationList == null && this.options.collectAnimations)
              {
                  CollectAnimationClip(m_Animator);
-@@ -196,6 +204,14 @@ namespace AnimeStudio
+@@ -196,6 +211,14 @@ namespace AnimeStudio
                  {
                      case AnimatorOverrideController m_AnimatorOverrideController:
                          {
@@ -668,7 +784,24 @@ index 3abcfdc..5dfd4e6 100644
                              if (m_AnimatorOverrideController.m_Controller.TryGet<AnimatorController>(out var m_AnimatorController))
                              {
                                  foreach (var pptr in m_AnimatorController.m_AnimationClips)
-@@ -776,7 +792,17 @@ namespace AnimeStudio
+@@ -275,6 +298,16 @@ namespace AnimeStudio
+             var iMesh = new ImportedMesh();
+             meshR.m_GameObject.TryGet(out var m_GameObject2);
+             iMesh.Path = GetTransformPath(m_GameObject2.m_Transform);
++            {
++                var shown = meshR.m_Enabled;
++                var t = m_GameObject2.m_Transform;
++                while (shown && t != null)
++                {
++                    if (t.m_GameObject.TryGet(out var go) && !go.m_IsActive) shown = false;
++                    t = t.m_Father.TryGet(out var father) ? father : null;
++                }
++                if (iMesh.Path != null) MeshVisible[iMesh.Path] = shown;
++            }
+             iMesh.SubmeshList = new List<ImportedSubmesh>();
+             var subHashSet = new HashSet<int>();
+             var combine = false;
+@@ -776,7 +809,17 @@ namespace AnimeStudio
                  return;
              }
  
@@ -687,6 +820,25 @@ index 3abcfdc..5dfd4e6 100644
              if (stream != null)
              {
                  using (stream)
+@@ -1010,6 +1053,18 @@ namespace AnimeStudio
+                 }
+                 track.BlendShape.Keyframes.Add(new ImportedKeyframe<float>(time, data[curveIndex++ + offset]));
+             }
++            else if (binding.typeID == ClassIDType.GameObject)
++            {
++                // er-fix: the only animatable GameObject property is m_IsActive (props shown only during a skill)
++                var goPath = FixBonePath(GetPathFromHash(binding.path));
++                var value = data[curveIndex++ + offset];
++                if (goPath != null)
++                {
++                    if (!Activation.TryGetValue(iAnim.Name, out var byPath)) Activation[iAnim.Name] = byPath = new Dictionary<string, List<float[]>>();
++                    if (!byPath.TryGetValue(goPath, out var keys)) byPath[goPath] = keys = new List<float[]>();
++                    keys.Add(new[] { time, value });
++                }
++            }
+             else if (binding.typeID == ClassIDType.Transform)
+             {
+                 var path = FixBonePath(GetPathFromHash(binding.path));
 diff --git a/AnimeStudio/AnimeStudio.csproj b/AnimeStudio/AnimeStudio.csproj
 index 8d476f2..e6b3a5a 100644
 --- a/AnimeStudio/AnimeStudio.csproj
@@ -728,6 +880,37 @@ index 867123b..6a66045 100644
              {
                  flags = reader.ReadInt32();
              }
+diff --git a/AnimeStudio/Classes/GameObject.cs b/AnimeStudio/Classes/GameObject.cs
+index 3446bcc..efe229f 100644
+--- a/AnimeStudio/Classes/GameObject.cs
++++ b/AnimeStudio/Classes/GameObject.cs
+@@ -1,4 +1,4 @@
+-﻿using AnimeStudio;
++using AnimeStudio;
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics.Metrics;
+@@ -11,6 +11,7 @@ namespace AnimeStudio
+     {
+         public List<PPtr<Component>> m_Components;
+         public string m_Name;
++        public bool m_IsActive = true;
+ 
+         public Transform m_Transform;
+         public MeshRenderer m_MeshRenderer;
+@@ -35,6 +36,12 @@ namespace AnimeStudio
+ 
+             var m_Layer = reader.ReadInt32();
+             m_Name = reader.ReadAlignedString();
++            // er-fix: m_Tag (UInt16) + m_IsActive (bool) follow the name
++            if (reader.Position + 3 <= reader.byteStart + reader.byteSize)
++            {
++                reader.ReadUInt16();
++                m_IsActive = reader.ReadBoolean();
++            }
+         }
+ 
+         public bool HasModel() => HasMesh(m_Transform, new List<bool>());
 diff --git a/AnimeStudio/Classes/PPtr.cs b/AnimeStudio/Classes/PPtr.cs
 index e72a246..a6ab1f0 100644
 --- a/AnimeStudio/Classes/PPtr.cs
@@ -756,6 +939,51 @@ index e72a246..a6ab1f0 100644
                      if (obj is T2 variable)
                      {
                          result = variable;
+diff --git a/AnimeStudio/Classes/Renderer.cs b/AnimeStudio/Classes/Renderer.cs
+index 8d01b5d..fc15535 100644
+--- a/AnimeStudio/Classes/Renderer.cs
++++ b/AnimeStudio/Classes/Renderer.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Linq;
+ using System.Text;
+@@ -19,6 +19,7 @@ namespace AnimeStudio
+ 
+     public abstract class Renderer : Component
+     {
++        public bool m_Enabled = true; // er-fix: kept so hidden renderers stay hidden
+         public List<PPtr<Material>> m_Materials;
+         public StaticBatchInfo m_StaticBatchInfo;
+         public uint[] m_SubsetIndices;
+@@ -32,7 +33,7 @@ namespace AnimeStudio
+         {
+             if (version[0] < 5) //5.0 down
+             {
+-                var m_Enabled = reader.ReadBoolean();
++                m_Enabled = reader.ReadBoolean();
+                 var m_CastShadows = reader.ReadBoolean();
+                 var m_ReceiveShadows = reader.ReadBoolean();
+                 var m_LightmapIndex = reader.ReadByte();
+@@ -49,7 +50,7 @@ namespace AnimeStudio
+                     {
+                         CheckHeader(reader, 0x12);
+                     }
+-                    var m_Enabled = reader.ReadBoolean();
++                    m_Enabled = reader.ReadBoolean();
+                     var m_CastShadows = reader.ReadByte();
+                     var m_ReceiveShadows = reader.ReadByte();
+                     if (version[0] > 2017 || (version[0] == 2017 && version[1] >= 2)) //2017.2 and up
+@@ -152,7 +153,7 @@ namespace AnimeStudio
+                 }
+                 else
+                 {
+-                    var m_Enabled = reader.ReadBoolean();
++                    m_Enabled = reader.ReadBoolean();
+                     reader.AlignStream();
+                     var m_CastShadows = reader.ReadByte();
+                     var m_ReceiveShadows = reader.ReadBoolean();
 diff --git a/AnimeStudio/LazyObjects.cs b/AnimeStudio/LazyObjects.cs
 new file mode 100644
 index 0000000..dbaf5df

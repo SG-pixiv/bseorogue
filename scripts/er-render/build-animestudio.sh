@@ -19,8 +19,9 @@ if [ ! -d "$SRC" ]; then
   git clone -q https://github.com/Escartem/AnimeStudio.git "$SRC"
 fi
 cd "$SRC"
-git checkout -q 76234e9
-git am -q "$HERE/animestudio-er-fix.patch"   # .NET 10 대상 빼기 포함
+git am --abort 2>/dev/null || true
+git checkout -q -f 76234e9
+git -c user.name=er-fix -c user.email=er-fix@localhost am -q "$HERE/animestudio-er-fix.patch"   # .NET 10 대상 빼기 포함
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 "$DOTNET" build AnimeStudio.CLI/AnimeStudio.CLI.csproj -c Release -p:EnableWindowsTargeting=true -o "$OUT"
 rm -f "$OUT"/log.txt "$OUT"/log_prev.txt
