@@ -62,6 +62,15 @@ def read_sidecar(glb_path):
     return {"meshVisible": {}, "activation": {}}
 
 
+BODY_MESH_RX = re.compile(r"(?i)(^|_)(body|face|hair|head)(_?\d+)?$|_lod\d+$")
+
+
+def looks_like_body(glb_path):
+    """곁 파일(.active.json)의 메시 이름에 몸(Body · Face · Hair · LOD) 이 있는 모델인지 (찻잔 · 물고기 · 칼만 든 모델은 아님, 12-02 밤 설린)"""
+    keys = read_sidecar(glb_path)["meshVisible"]
+    return any(BODY_MESH_RX.search(k.split("/")[-1]) for k in keys)
+
+
 # ---------------------------------------------------------------- 뼈 기준 행렬 바로잡기
 
 

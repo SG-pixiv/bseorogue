@@ -54,6 +54,36 @@ def read_source(src: Path) -> dict[str, bytes]:
     return files
 
 
+MAX_SIDE = 4096
+PAD = 2
+WEBP_QUALITY = 75
+
+
+def repack(data: dict, sheet: Image.Image) -> tuple[dict, Image.Image]:
+    """묶음이 4096 픽셀(그래픽 카드 한계)보다 길면 폭을 넓혀 다시 놓아요 (조각 픽셀 그대로, 12-02 밤 아비게일 · 데비 · 유민 뒤)"""
+    keys = sorted({tuple(p[:4]) for ps in data["slots"].values() for p in ps if p[2] > 1 or p[3] > 1}, key=lambda b: -b[3])
+    for width in (2560, 3072, 3584, MAX_SIDE):
+        spots, x, y, row_h = {}, PAD, PAD, 0
+        for b in keys:
+            if x + b[2] + PAD > width:
+                x, y, row_h = PAD, y + row_h + PAD, 0
+            spots[b] = (x, y)
+            x += b[2] + PAD
+            row_h = max(row_h, b[3])
+        height = y + row_h + PAD
+        if height <= MAX_SIDE:
+            break
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    for b, (nx, ny) in spots.items():
+        out.paste(sheet.crop((b[0], b[1], b[0] + b[2], b[1] + b[3])), (nx, ny))
+    slots = {
+        slot: [[*spots[tuple(p[:4])], p[2], p[3], p[4], p[5]] if tuple(p[:4]) in spots else p for p in ps]
+        for slot, ps in data["slots"].items()
+    }
+    used_w = max((nx + b[2] for b, (nx, _) in spots.items()), default=1) + PAD
+    return {**data, "slots": slots}, out.crop((0, 0, min(width, used_w), height))
+
+
 def check(name: str, data: dict, sheet: Image.Image) -> list[str]:
     errors = []
     slots = data.get("slots", {})
@@ -118,6 +148,13 @@ def main() -> None:
         if errs:
             errors.extend(errs)
             continue
+        if max(sheet.size) > MAX_SIDE:
+            old_size = sheet.size
+            data, sheet = repack(data, sheet)
+            buf = io.BytesIO()
+            sheet.save(buf, "WEBP", quality=WEBP_QUALITY, method=6, alpha_quality=90)
+            files[webp] = buf.getvalue()
+            print(f"{stem}: {old_size[0]}x{old_size[1]} → {sheet.width}x{sheet.height} (4096 안으로 다시 놓음)")
         (OUT / webp).write_bytes(files[webp])
         (OUT / fname).write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
         if not form:

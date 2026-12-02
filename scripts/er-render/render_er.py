@@ -39,7 +39,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
-from er_glb import JUNK_RX, choose_models, hidden_meshes, prepare
+from er_glb import JUNK_RX, choose_models, hidden_meshes, looks_like_body, prepare
 
 # ---------------------------------------------------------------- 인자
 
@@ -918,7 +918,8 @@ def main():
     # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).
     # 다 모자라면 가장 많이 움직이는 것 (12-02 미르카 L_Mirka · 블레어 V_Blair 팔다리 0개 → Mirka.glb · Blair.glb)
     tried = []
-    cands = [body] + others[:4]
+    # 다음 후보는 몸이 든 모델만 (설린: 찻잔만 든 모델이 동작은 붙어서 뽑혔는데 그림이 비었어요)
+    cands = [body] + [o for o in others if looks_like_body(o)][:4]
     best = None
     for n, cand in enumerate(cands):
         if best is not None and n > 0:

@@ -40,6 +40,7 @@ PAD = 2
 SHADOW_ALPHA = 0.3
 SHADOW_H = 6  # 칸
 ATLAS_W = 2048
+MAX_SIDE = 4096
 
 
 def load_codes(root: Path) -> dict[str, int]:
@@ -136,8 +137,12 @@ def pack_view(render: Path, view: str, slots: list[tuple[str, int]], k: float) -
             x0, y0, x1, y1 = box
             pieces.append(im.crop((max(0, x0 - 1), max(0, y0 - 1), min(im.width, x1 + 1), min(im.height, y1 + 1))))
             offsets.append((max(0, x0 - 1) - ax, max(0, y0 - 1) - ay))
-    spots, height = pack(pieces)
-    sheet = Image.new("RGBA", (ATLAS_W, height), (0, 0, 0, 0))
+    # 그래픽 카드 한계 4096: 키가 넘으면 폭을 넓혀서 다시 (12-02 밤 아비게일 · 데비 · 유민 뒤 4222~4454)
+    for width in (ATLAS_W, 2560, 3072, 3584, MAX_SIDE):
+        spots, height = pack(pieces, width)
+        if height <= MAX_SIDE:
+            break
+    sheet = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     out: dict[str, list[list[int]]] = {}
     for (slot, _), p, spot, (dx, dy) in zip(names, pieces, spots, offsets, strict=True):
         if p is not None:
@@ -146,7 +151,7 @@ def pack_view(render: Path, view: str, slots: list[tuple[str, int]], k: float) -
         else:
             out.setdefault(slot, []).append([0, 0, 1, 1, 0, 0])
     used_w = max((s[0] + s[2] for s in spots), default=1) + PAD
-    sheet = sheet.crop((0, 0, min(ATLAS_W, used_w), height))
+    sheet = sheet.crop((0, 0, min(width, used_w), height))
     return sheet, {"v": 1, "k": k, "slots": out}
 
 
