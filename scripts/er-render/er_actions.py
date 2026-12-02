@@ -35,10 +35,10 @@ SLOTS = [
     (
         "q",
         [
-            r"_skill0?1$",
-            r"_skill0?1_charge_atk0?1$",
-            r"_skill0?1_.*atk",
-            r"_skill0?1_",
+            r"_skill(?:_?0)?1[a-d]?$",
+            r"_skill(?:_?0)?1[a-d]?_charge_atk0?1$",
+            r"_skill(?:_?0)?1[a-d]?_.*atk",
+            r"_skill(?:_?0)?1[a-d]?_",
             r"(^|_)skill_?q(_|$)",
             r"(^|_)q(_|$)",
         ],
@@ -46,10 +46,10 @@ SLOTS = [
     (
         "w",
         [
-            r"_skill0?2$",
-            r"_skill0?2_charge_atk0?1$",
-            r"_skill0?2_.*atk",
-            r"_skill0?2_",
+            r"_skill(?:_?0)?2[a-d]?$",
+            r"_skill(?:_?0)?2[a-d]?_charge_atk0?1$",
+            r"_skill(?:_?0)?2[a-d]?_.*atk",
+            r"_skill(?:_?0)?2[a-d]?_",
             r"(^|_)skill_?w(_|$)",
             r"(^|_)w(_|$)",
         ],
@@ -57,10 +57,10 @@ SLOTS = [
     (
         "e",
         [
-            r"_skill0?3$",
-            r"_skill0?3_charge_atk0?1$",
-            r"_skill0?3_.*atk",
-            r"_skill0?3_",
+            r"_skill(?:_?0)?3[a-d]?$",
+            r"_skill(?:_?0)?3[a-d]?_charge_atk0?1$",
+            r"_skill(?:_?0)?3[a-d]?_.*atk",
+            r"_skill(?:_?0)?3[a-d]?_",
             r"(^|_)skill_?e(_|$)",
             r"(^|_)e(_|$)",
         ],
@@ -68,25 +68,52 @@ SLOTS = [
     (
         "r",
         [
-            r"_skill0?4$",
-            r"_skill0?4_",
+            r"_skill(?:_?0)?4[a-d]?$",
+            r"_skill(?:_?0)?4[a-d]?_",
             r"(^|_)skill_?r(_|$)",
             r"(^|_)(r|ult|ultimate)(_|$)",
         ],
     ),
     ("death", [r"_common_death$", r"(^|_)(die|death|dead)"]),
 ]
+# Q W E R 중 이름으로 못 찾은 자리는 무기 스킬 동작으로 (12-02 현우 W · 케네스 W · 티아 W · 니아 E · 츠바메 E ·
+# 셀린 R · 클로에 R · 수아 R · 에키온 W). 에키온은 이름이 waeponskill 이에요
+WEAPON_SKILL = [r"_w[ae]{2}pon_?skill(_?0?1)?$", r"_w[ae]{2}pon_?skill"]
+FALLBACK = {
+    "q": WEAPON_SKILL,
+    "w": WEAPON_SKILL,
+    "e": WEAPON_SKILL,
+    # 아디나: R 자리에 번호 없는 <무기>_Skill 하나 (Skill01~03 은 따로 있음)
+    "r": [r"^[a-z]+_[a-z0-9]+_skill$", *WEAPON_SKILL],
+}
+
 # 로비 · 감정 표현 · 채집 같은 것, 블렌더가 같은 이름에 붙인 _1 · _2 (다른 스킨 사본)는 다른 후보가 없을 때만
 SKIP = re.compile(
     r"(?i)(^wpa_|lobby|emotion|emote|victory|escape|select|ingame_?ui|dance|collect|craft|fishing|boxopen|operate|install|"
     r"arrive|resurrect|rest_|down_|jump|_run|_(start|end|ready|cancel|loop2)$|_\d$)"
 )
+# 그중 덜 나쁜 것 (같은 동작의 사본 _1 · 조각 _start · _end · 달리기): 고른 무기 것이면 다른 무기 것보다 먼저
+# (12-02 카밀로 R: Rapier_skill04_1 이 DualSword_Skill04_Wait 보다 먼저)
+SOFT_SKIP = re.compile(r"(?i)(_run|_(start|end|ready|cancel|loop2)$|_\d$)")
+HARD_SKIP = re.compile(
+    r"(?i)(^wpa_|lobby|emotion|emote|victory|escape|select|ingame_?ui|dance|collect|craft|fishing|boxopen|operate|install|"
+    r"arrive|resurrect|rest_|down_|jump)"
+)
+
+
+def _skip_level(n):
+    """0 = 좋음, 1 = 사본 · 조각 · 달리기, 2 = 로비 · 감정 표현 · 스킨 전용(WPA_) 등"""
+    if HARD_SKIP.search(n):
+        return 2
+    return 1 if SOFT_SKIP.search(n) else 0
 
 
 # 무기 이름(동작 이름의 <무기> 자리): <실험체>_<무기>_Wait · _Atk01 의 바로 앞 마디
 TOKEN_RX = re.compile(r"(?i)_([a-z0-9]+)_(wait|atk0?1)$")
 # 무기가 아닌 것 (맨손 · 공통 · 숨기 등) 은 진짜 무기가 없을 때만
 NOT_WEAPON = {"common", "barehands", "empty", "passive", "hide", "human", "ghost"}
+# 무기 자리에 온 스킬 이름 (에키온 Vfarms_skill04_atk01 → skill04 를 무기로 잘못 골랐어요, 12-02)
+NOT_WEAPON_RX = re.compile(r"(?i)^(skill|passive|charge|reinforce|start|end|loop)")
 
 
 def _slot_hits(names, token):
@@ -148,7 +175,7 @@ def _weapon_tokens(names):
     }
     real = {}
     for t in tokens:
-        if t in NOT_WEAPON:
+        if t in NOT_WEAPON or NOT_WEAPON_RX.match(t):
             continue
         idle = any(re.search(rf"(?i)_{re.escape(t)}_wait$", n) for n in names)
         atk = any(re.search(rf"(?i)_{re.escape(t)}_atk0?1$", n) for n in names)
@@ -168,7 +195,11 @@ def pick_weapon(names, prefer=None, weapon=None):
         if w in tokens:
             return w
         prefer = prefer or weapon
-    pool = real or {t: _slot_hits(names, t) for t in tokens if t not in NOT_WEAPON}
+    pool = real or {
+        t: _slot_hits(names, t)
+        for t in tokens
+        if t not in NOT_WEAPON and not NOT_WEAPON_RX.match(t)
+    }
     if not pool:
         return tokens[0] if tokens else None
     if prefer:
@@ -206,38 +237,49 @@ def pick_actions(names, mode, prefer=None, weapon=None):
     chosen = []
     used = set()
     for slot, patterns in SLOTS:
-        best = None
-        for tier in tiers:
-            # 로비 · 감정 표현 같은 것은 다른 후보가 하나도 없을 때만
-            for allow_skipped in (False, True):
-                for pat in patterns:
-                    rx = re.compile(pat, re.IGNORECASE)
-                    cands = [
-                        n
-                        for n in names
-                        if n not in used
-                        and rx.search(n)
-                        and (tier is None or tier(n))
-                        and (allow_skipped or not SKIP.search(n))
-                    ]
-                    if cands:
-                        best = min(
-                            cands,
-                            key=lambda n: (
-                                "_common_" in n.lower() and slot != "death",
-                                _part_rank(n),
-                                # 바뀐 모습(리안 Ghost · 이렘 Cat)보다 기본 모습
-                                bool(re.search(r"(?i)_(ghost|cat)_", n)),
-                                len(n),
-                                n,
-                            ),
-                        )
-                        break
-                if best:
-                    break
-            if best:
-                break
+        best = _best(names, patterns, tiers, used, slot)
         if best:
             chosen.append((slot, best))
             used.add(best)
+    have = {s for s, _ in chosen}
+    for slot, patterns in FALLBACK.items():
+        if slot in have:
+            continue
+        best = _best(names, patterns, tiers, used, slot)
+        if best:
+            chosen.append((slot, best))
+            used.add(best)
+    order = [s for s, _ in SLOTS]
+    chosen.sort(key=lambda x: order.index(x[0]))
     return chosen
+
+
+def _best(names, patterns, tiers, used, slot):
+    # 순서: 고른 무기 좋은 것 > 고른 무기 사본 · 조각 > 아무 무기 좋은 것 > 아무 무기 사본 · 조각
+    # > 로비 · 감정 표현 · 스킨 전용(WPA_) (다른 후보가 하나도 없을 때만)
+    steps = [(t, lv) for t in tiers for lv in (0, 1)] + [(t, 2) for t in tiers]
+    for tier, level in steps:
+        for pat in patterns:
+            rx = re.compile(pat, re.IGNORECASE)
+            cands = [
+                n
+                for n in names
+                if n not in used
+                and rx.search(n)
+                and (tier is None or tier(n))
+                and _skip_level(n) <= level
+            ]
+            if cands:
+                return min(
+                    cands,
+                    key=lambda n: (
+                        "_common_" in n.lower() and slot != "death",
+                        _skip_level(n),
+                        _part_rank(n),
+                        # 바뀐 모습(리안 Ghost · 이렘 Cat)보다 기본 모습
+                        bool(re.search(r"(?i)_(ghost|cat)_", n)),
+                        len(n),
+                        n,
+                    ),
+                )
+    return None

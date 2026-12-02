@@ -102,8 +102,9 @@ WEAPON_RX = re.compile(
 DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
 
-def choose_models(folder, name, skin="S000"):
-    """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]"""
+def choose_models(folder, name, skin="S000", others=None):
+    """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]. others 에 리스트를 주면 다음 후보 몸 모델들을 순서대로 넣어요
+    (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka)"""
     # 번호 붙은 것(Debi (3))도 후보: 이름이 같은 다른 모델일 수 있어요 (데비 기본 스킨이 Debi (3))
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
@@ -140,7 +141,8 @@ def choose_models(folder, name, skin="S000"):
                 f,
             )
         )
-    body = max(bodies)[-1] if bodies else None
+    ranked = [b[-1] for b in sorted(bodies, reverse=True)]
+    body = ranked[0] if ranked else None
     weapons = {}
     for f in files:
         m = WEAPON_RX.match(f)
@@ -159,6 +161,8 @@ def choose_models(folder, name, skin="S000"):
         (os.path.join(folder, f), "Weapon_" + side, weapon, side)
         for side, (_, f, weapon) in sorted(weapons.items())
     ]
+    if others is not None:
+        others.extend(os.path.join(folder, f) for f in ranked[1:])
     return (os.path.join(folder, body) if body else None), attach
 
 
@@ -339,6 +343,10 @@ LOD_RX = re.compile(r"(?i)_?lod_?(\d+)$")
 LOBBY_RX = re.compile(r"(?i)(_lobby|wp_special|/weapon_[lr]/)")
 
 
+# 렌더에 안 넣는 것: 승리 연출 카메라 · 이펙트 · 배경 소품 · 후처리 (12-02 펜리르 가로등 · 승리 글자판)
+JUNK_RX = re.compile(r"(?i)(^|/)(fx_|e_camera|bg_)|post_?process")
+
+
 def hidden_meshes(paths, body_root=None):
     """LOD 는 같은 이름 중 가장 낮은 번호만, 로비 소품은 숨김. paths: 메시 전체 경로들. 숨길 경로 set."""
     hide = set()
@@ -355,6 +363,6 @@ def hidden_meshes(paths, body_root=None):
     for p in paths:
         if body_root and not p.startswith(body_root):
             continue  # 붙인 무기는 그대로
-        if LOBBY_RX.search(p):
+        if LOBBY_RX.search(p) or JUNK_RX.search(p):
             hide.add(p)
     return hide

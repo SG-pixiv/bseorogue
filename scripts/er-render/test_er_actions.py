@@ -247,6 +247,84 @@ lyanh = [
 ]
 assert dict(pick_actions(lyanh, "auto"))["idle"] == "Lyanh_Human_OneHandSword_wait"
 
+
+# 12-02 저녁: 스킬 이름 모양 · 빈 자리 채우기
+def base(who, weapon):
+    return [f"{who}_{weapon}_wait", f"{who}_{weapon}_atk01", f"{who}_Common_death"]
+
+
+# 마이 W: Skill_02 (밑줄), 데비 W: Skill02A
+check(
+    base("Mai", "Whip")
+    + ["Mai_Whip_Skill01", "Mai_Whip_Skill_02", "Mai_Whip_Skill_02_end_run"],
+    {"q": "Mai_Whip_Skill01", "w": "Mai_Whip_Skill_02"},
+)
+check(
+    base("Debi", "TwoHandSword")
+    + [
+        "Debi_TwoHandSword_Skill02A",
+        "Debi_TwoHandSword_Skill02B",
+        "Debi_TwoHandSword_Skill04A",
+    ],
+    {"w": "Debi_TwoHandSword_Skill02A", "r": "Debi_TwoHandSword_Skill04A"},
+)
+# 블렌더 사본 Skill_1 · Skill_2 를 Q · W 로 고르지 않아요 (아디나)
+adina = base("Adina", "Arcana") + [
+    "Adina_Arcana_Skill",
+    "Adina_Arcana_Skill_1",
+    "Adina_Arcana_Skill01",
+    "Adina_Arcana_Skill02",
+    "Adina_Arcana_Skill03",
+]
+check(
+    adina,
+    {
+        "q": "Adina_Arcana_Skill01",
+        "w": "Adina_Arcana_Skill02",
+        "e": "Adina_Arcana_Skill03",
+        "r": "Adina_Arcana_Skill",
+    },
+)
+# 이름으로 못 찾은 자리는 무기 스킬 (현우 W, 에키온 waeponskill, 셀린 weapon_skill)
+check(
+    base("Hyunwoo", "Glove")
+    + [
+        "Hyunwoo_Glove_skill01",
+        "Hyunwoo_Glove_skill03_start",
+        "Hyunwoo_Glove_Weaponskill",
+    ],
+    {"w": "Hyunwoo_Glove_Weaponskill"},
+)
+echion = base("Echion", "Vfarms") + [
+    "Echion_Vfarms_skill01_01",
+    "Echion_Vfarms_skill03",
+    "Echion_Vfarms_skill04_01",
+    "Echion_Vfarms_skill04_atk01",
+    "Echion_Vfarms_waeponskill_01",
+]
+# 무기 자리에 skill04 가 오는 이름(skill04_atk01)이 있어도 무기는 Vfarms
+check(echion, {"attack": "Echion_Vfarms_atk01", "w": "Echion_Vfarms_waeponskill_01"})
+check(
+    base("Celine", "Throw")
+    + [
+        "Celine_Throw_skill01",
+        "Celine_Throw_skill02",
+        "Celine_Throw_skill03_shot",
+        "Celine_Throw_weapon_skill",
+    ],
+    {"r": "Celine_Throw_weapon_skill"},
+)
+# 고른 무기의 사본(_1)이 다른 무기 것보다 먼저 (카밀로), 다른 무기 것이 스킨 전용 WPA_ 보다 먼저 (리오)
+check(
+    base("Camilo", "Rapier")
+    + ["Camilo_Rapier_skill04_1", "Camilo_DualSword_Skill04_Wait"],
+    {"r": "Camilo_Rapier_skill04_1"},
+)
+check(
+    base("Rio", "Bow_rong") + ["Rio_Bow_skill04", "WPA_Rio_SP02_Bow_rong_skill04"],
+    {"r": "Rio_Bow_skill04"},
+)
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]
