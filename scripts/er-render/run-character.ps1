@@ -10,6 +10,8 @@
 #   렌더만:  run-character.ps1 -Name Eleven -RenderOnly  (render-eleven.bat, 이미 꺼낸 export 로 2~5분)
 #   기본 스킨만: run-character.ps1 -Name Jackie -Lean     (run-all.ps1 이 써요: 다른 스킨 · 로비 소품 · 스킬 소품은 안 꺼내서 1분쯤)
 #   모델 이름이 다르면: -Model Debi  (결과 폴더는 -Name, 모델 · 동작 찾기는 -Model. characters.tsv 넷째 칸)
+#   무기 정하기: -Weapon Snipe  (동작 이름의 무기 마디. + 로 여럿이면 첫째가 기본, 나머지는 render\forms\<무기>\ 에 따로
+#                — 스킬에 따라 무기가 바뀌는 실험체: 알렉스 · 리오 · 헤이즈. characters.tsv 다섯째 칸)
 #
 # 결과: E:\er-render\<이름>\  (names.tsv · export\ · render\ · 결과.txt · done.txt)  기록: E:\er-render\logs\
 
@@ -24,6 +26,7 @@ param(
     [switch]$RenderOnly,
     [switch]$Lean,
     [string]$Model = "",
+    [string]$Weapon = "",
     [switch]$CheckOnly
 )
 
@@ -201,22 +204,38 @@ if (Test-Path $rig) {
 }
 
 # ---------------------------------------------------------------- 렌더
-function Render-With($engine) {
+$weapons = @($Weapon -split "\+" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
+function Render-With($engine, $out, $w) {
     $t0 = Get-Date
-    Say "블렌더: 렌더 시작 ($engine)"
-    $log = Join-Path $logs "blender-$($Name.ToLower())-$engine-$stamp.txt"
-    $code = Run $Blender @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", "S000", "--out", $render, "--engine", $engine) $log
-    $sheet = Join-Path $render "sheet_front.png"
+    Say ("블렌더: 렌더 시작 ({0}{1})" -f $engine, $(if ($w) { ", 무기 $w" } else { "" }))
+    $tag = if ($w) { "-$w" } else { "" }
+    $log = Join-Path $logs "blender-$($Name.ToLower())$tag-$engine-$stamp.txt"
+    $argList = @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", "S000", "--out", $out, "--engine", $engine)
+    if ($w) { $argList += @("--weapon", $w) }
+    $code = Run $Blender $argList $log
+    $sheet = Join-Path $out "sheet_front.png"
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))
-    if (-not (Test-Path $sheet)) { Tail $log 8 }
+    if (-not (Test-Path $sheet)) { Tail $log 8; Tail ($log + ".err.txt") 8 }
     return (Test-Path $sheet)
 }
 
-$rendered = Render-With $Engine
+$first = if ($weapons.Count -gt 0) { $weapons[0] } else { "" }
+$rendered = Render-With $Engine $render $first
+$usedEngine = $Engine
 if (-not $rendered -and $Engine -ne "CYCLES") {
     Say "EEVEE 로 안 돼서 CYCLES 로 다시 해요 (조금 느려요)"
     Remove-Item -Recurse -Force -Path $render -ErrorAction SilentlyContinue
-    $rendered = Render-With "CYCLES"
+    $rendered = Render-With "CYCLES" $render $first
+    $usedEngine = "CYCLES"
+}
+# 스킬에 따라 바뀌는 다른 무기 (알렉스 · 리오 · 헤이즈): render\forms\<무기>\ — 안 돼도 이 실험체는 ok
+if ($rendered -and $weapons.Count -gt 1) {
+    foreach ($w in $weapons[1..($weapons.Count - 1)]) {
+        $formOut = Join-Path $render ("forms\" + $w)
+        Remove-Item -Recurse -Force -Path $formOut -ErrorAction SilentlyContinue
+        if (-not (Render-With $usedEngine $formOut $w)) { Say "무기 $w 렌더는 안 됐어요 (기본 무기 렌더는 그대로)" }
+    }
 }
 
 $summary = @()

@@ -51,6 +51,7 @@ def parse_args():
         "model-dir": "",
         "name": "",
         "skin": "S000",
+        "weapon": "",
         "out": None,
         "views": "front,back",
         "actions": "auto",
@@ -521,7 +522,10 @@ def main():
     actions = sorted(bpy.data.actions, key=lambda a: a.name)
     names = [a.name for a in actions]
     chosen = pick_actions(
-        names, opts["actions"], prefer=attaches[0][2] if attaches else None
+        names,
+        opts["actions"],
+        prefer=attaches[0][2] if attaches else None,
+        weapon=opts["weapon"] or None,
     )
     if opts["actions"] == "auto" and len(chosen) < 4:
         # 이름 규칙으로 자리를 거의 못 찾으면: 남은 동작을 이름 그대로 최대 24개까지 같이 렌더

@@ -1,47 +1,47 @@
 # SPDX-FileCopyrightText: 2026 SG
 # SPDX-License-Identifier: AGPL-3.0-only
-# ER번호	게임 안 이름(음성 폴더 VOICE/<이름>, run-character.ps1 -Name)	한국어 이름	(있으면) 모델 · 동작 이름(-Model) — scripts/er-render 12-02, er-data.ts + Addressables catalog 13.2.0
-1	Jackie	재키
-2	Aya	아야
-3	Fiora	피오라
-4	Magnus	매그너스
-5	Zahir	자히르
-6	Nadine	나딘
-7	Hyunwoo	현우
+# ER번호	게임 안 이름(음성 폴더 VOICE/<이름>, run-character.ps1 -Name)	한국어 이름	(있으면) 모델 · 동작 이름(-Model)	(있으면) 무기 = 동작 이름의 무기 마디(-Weapon, SG 12-02 11:17) — scripts/er-render 12-02, er-data.ts + Addressables catalog 13.2.0
+1	Jackie	재키		Axe
+2	Aya	아야		Snipe
+3	Fiora	피오라		Rapier
+4	Magnus	매그너스		Hammer
+5	Zahir	자히르		Throw
+6	Nadine	나딘		CrossBow
+7	Hyunwoo	현우		Glove
 8	Hart	하트
-9	Isol	아이솔
-10	LiDailin	리 다이린
-11	Yuki	유키
-12	Hyejin	혜진
-13	Xiukai	쇼우
+9	Isol	아이솔		Gun
+10	LiDailin	리 다이린		Glove
+11	Yuki	유키		2Hand
+12	Hyejin	혜진		Bow
+13	Xiukai	쇼우		Spear
 14	Chiara	키아라
 15	Sissela	시셀라
-16	Silvia	실비아
+16	Silvia	실비아		Pistol
 17	Adriana	아드리아나
 18	Shoichi	쇼이치
 19	Emma	엠마
-20	Lenox	레녹스
+20	Lenox	레녹스		Whip
 21	Rozzi	로지
 22	Luke	루크
-23	Cathy	캐시
-24	Adela	아델라
+23	Cathy	캐시		OneHandSword
+24	Adela	아델라		Bat
 25	Bernice	버니스
 26	Barbara	바바라
-27	Alex	알렉스
-28	Sua	수아
-29	Leon	레온
+27	Alex	알렉스		Pistol+Shriken+Tonfa+TwoHandSword
+28	Sua	수아		Hammer
+29	Leon	레온		Glove
 30	Eleven	일레븐
-31	Rio	리오
+31	Rio	리오		rong+short
 32	William	윌리엄
 33	Nicky	니키
 34	Nathapon	나타폰
-35	Jan	얀
+35	Jan	얀		Tonfa
 36	Eva	이바
 37	Daniel	다니엘
 38	Jenny	제니
-39	Camilo	카밀로
+39	Camilo	카밀로		Rapier
 40	Chloe	클로에
-41	Johann	요한
+41	Johann	요한		Arcana
 42	Bianca	비앙카
 43	Celine	셀린
 44	Echion	에키온
@@ -58,7 +58,7 @@
 55	Estelle	에스텔
 56	Piolo	피올로
 57	Martina	마르티나
-58	Haze	헤이즈
+58	Haze	헤이즈		Gun+SMG+RL
 59	Isaac	아이작
 60	Tazia	타지아
 61	Irem	이렘

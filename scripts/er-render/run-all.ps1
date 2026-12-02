@@ -59,7 +59,7 @@ function Write-Result($rows) {
 
 $all = @(Get-Content $tsv -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith("#") } | ForEach-Object {
         $c = $_ -split "`t"
-        [pscustomobject]@{ No = $c[0]; Name = $c[1]; Ko = $c[2]; Model = $(if ($c.Count -gt 3) { $c[3].Trim() } else { "" }) }
+        [pscustomobject]@{ No = $c[0]; Name = $c[1]; Ko = $c[2]; Model = $(if ($c.Count -gt 3) { $c[3].Trim() } else { "" }); Weapon = $(if ($c.Count -gt 4) { $c[4].Trim() } else { "" }) }
     })
 $rows = $all
 if ($Only) {
@@ -87,6 +87,7 @@ foreach ($r in $rows) {
     Remove-Item -Path $mark -ErrorAction SilentlyContinue
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runner, "-Name", $r.Name, "-Lean", "-Engine", $Engine)
     if ($r.Model) { $argList += @("-Model", $r.Model) }
+    if ($r.Weapon) { $argList += @("-Weapon", $r.Weapon) }
     if ($RenderOnly) { $argList += "-RenderOnly" }
     & powershell @argList
     $state = if (Test-Path (Join-Path $work "done.txt")) { (Get-Content (Join-Path $work "done.txt") -TotalCount 1 -Encoding UTF8).Trim() } else { "no-done" }

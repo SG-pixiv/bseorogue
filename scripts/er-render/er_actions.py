@@ -13,6 +13,9 @@ SLOTS = [
     (
         "idle",
         [
+            # 딱 <실험체>_<무기>_Wait · <실험체>_Common_Wait 를 먼저 (유키 2Hand_skill02_upper_wait 같은 스킬 중 대기 뒤로)
+            r"^[a-z]+_(?!common_)[a-z0-9]+_wait$",
+            r"^[a-z]+_common_wait$",
             r"_(?!common_)[a-z]+_wait$",
             r"_common_wait$",
             r"(^|_)idle(_?0?1)?$",
@@ -75,7 +78,7 @@ SLOTS = [
 ]
 # 로비 · 감정 표현 · 채집 같은 것, 블렌더가 같은 이름에 붙인 _1 · _2 (다른 스킨 사본)는 다른 후보가 없을 때만
 SKIP = re.compile(
-    r"(?i)(lobby|emotion|emote|victory|escape|select|ingame_?ui|dance|collect|craft|fishing|boxopen|operate|install|"
+    r"(?i)(^wpa_|lobby|emotion|emote|victory|escape|select|ingame_?ui|dance|collect|craft|fishing|boxopen|operate|install|"
     r"arrive|resurrect|rest_|down_|jump|_run|_(start|end|ready|cancel|loop2)$|_\d$)"
 )
 
@@ -100,31 +103,81 @@ def _slot_hits(names, token):
     return hits
 
 
-def pick_weapon(names, prefer=None):
-    """동작을 고를 무기 이름 (소문자) 하나. prefer: 손에 붙인 무기 이름 (예: Hammer, SniperRifle)"""
-    tokens = sorted(
-        {
-            m.group(1).lower()
-            for n in names
-            if not SKIP.search(n)
-            for m in [TOKEN_RX.search(n)]
-            if m
-        }
-    )
-    if not tokens:
-        return None
+# 이터널 리턴 무기 종류가 동작 이름에 쓰이는 모양 (같은 자리 수면 이 이름들을 먼저: 요한 L · R, 레녹스 SP01, 루크 LOD1 같은 것 뒤로)
+KNOWN_WEAPONS = {
+    "glove",
+    "tonfa",
+    "bat",
+    "whip",
+    "throw",
+    "shriken",
+    "shuriken",
+    "bow",
+    "crossbow",
+    "pistol",
+    "gun",
+    "snipe",
+    "sniperrifle",
+    "hammer",
+    "axe",
+    "onehandsword",
+    "1hand",
+    "twohandsword",
+    "2hand",
+    "dual",
+    "dualsword",
+    "twinblade",
+    "spear",
+    "nunchaku",
+    "rapier",
+    "guitar",
+    "camera",
+    "arcana",
+    "vfarms",
+}
+
+
+def _weapon_tokens(names):
+    """진짜 무기 이름: <무기>_wait 와 <무기>_atk01 이 둘 다 있고 자리를 3개 넘게 채우는 것 → {소문자: 자리 수}"""
+    tokens = {
+        m.group(1).lower()
+        for n in names
+        if not SKIP.search(n)
+        for m in [TOKEN_RX.search(n)]
+        if m
+    }
+    real = {}
+    for t in tokens:
+        if t in NOT_WEAPON:
+            continue
+        idle = any(re.search(rf"(?i)_{re.escape(t)}_wait$", n) for n in names)
+        atk = any(re.search(rf"(?i)_{re.escape(t)}_atk0?1$", n) for n in names)
+        hits = _slot_hits(names, t)
+        if idle and atk and hits >= 3:
+            real[t] = hits
+    return real, sorted(tokens)
+
+
+def pick_weapon(names, prefer=None, weapon=None):
+    """동작을 고를 무기 이름 (소문자) 하나.
+    weapon: SG 가 정한 무기 (characters.tsv 다섯째 칸, 예: Snipe) — 동작 이름에 그대로 있으면 그것
+    prefer: 손에 붙인 무기 이름 (예: Hammer, SniperRifle) — 가까운 이름을 먼저"""
+    real, tokens = _weapon_tokens(names)
+    if weapon:
+        w = weapon.lower()
+        if w in tokens:
+            return w
+        prefer = prefer or weapon
+    pool = real or {t: _slot_hits(names, t) for t in tokens if t not in NOT_WEAPON}
+    if not pool:
+        return tokens[0] if tokens else None
     if prefer:
         p = prefer.lower()
-        near = [
-            t
-            for t in tokens
-            if t not in NOT_WEAPON and (t in p or p in t or t[:4] == p[:4])
-        ]
+        near = [t for t in pool if t in p or p in t or t[:4] == p[:4]]
         if near:
-            return max(near, key=lambda t: (_slot_hits(names, t), -len(t), t))
-    real = [t for t in tokens if t not in NOT_WEAPON] or tokens
+            return max(near, key=lambda t: (pool[t], -len(t), t))
     return max(
-        real, key=lambda t: (_slot_hits(names, t), -len(t), [-ord(c) for c in t])
+        pool, key=lambda t: (t in KNOWN_WEAPONS, pool[t], -len(t), [-ord(c) for c in t])
     )
 
 
@@ -138,17 +191,17 @@ def _part_rank(n):
     return 0
 
 
-def pick_actions(names, mode, prefer=None):
-    """[(자리, 동작 이름)]. auto 면 한 무기(prefer 또는 자리를 가장 많이 채우는 무기)로 맞춰 골라요"""
+def pick_actions(names, mode, prefer=None, weapon=None):
+    """[(자리, 동작 이름)]. auto 면 한 무기(weapon > prefer > 자리를 가장 많이 채우는 무기)로 맞춰 골라요"""
     if mode == "all":
         return [(n, n) for n in names]
     if mode != "auto":
         rx = re.compile(mode, re.IGNORECASE)
         return [(n, n) for n in names if rx.search(n)]
-    weapon = pick_weapon(names, prefer)
+    chosen_weapon = pick_weapon(names, prefer, weapon)
     tiers = [None]
-    if weapon:
-        mark = f"_{weapon}_"
+    if chosen_weapon:
+        mark = f"_{chosen_weapon}_"
         tiers = [lambda n: mark in n.lower() or "_common_" in n.lower(), None]
     chosen = []
     used = set()
@@ -173,6 +226,8 @@ def pick_actions(names, mode, prefer=None):
                             key=lambda n: (
                                 "_common_" in n.lower() and slot != "death",
                                 _part_rank(n),
+                                # 바뀐 모습(리안 Ghost · 이렘 Cat)보다 기본 모습
+                                bool(re.search(r"(?i)_(ghost|cat)_", n)),
                                 len(n),
                                 n,
                             ),

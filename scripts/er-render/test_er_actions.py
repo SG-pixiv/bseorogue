@@ -178,6 +178,75 @@ check(
     },
 )
 
+# SG 가 정한 무기 (12-02 11:17): 아야 저격총
+got = dict(
+    pick_actions(
+        aya
+        + [
+            "Aya_Snipe_wait",
+            "Aya_Snipe_atk01",
+            "Aya_Snipe_skill01",
+            "Aya_Snipe_skill03",
+        ],
+        "auto",
+        weapon="Snipe",
+    )
+)
+assert (
+    got["idle"] == "Aya_Snipe_wait"
+    and got["attack"] == "Aya_Snipe_atk01"
+    and got["q"] == "Aya_Snipe_skill01"
+), got
+# 저절로: 무기 이름(Arcana · Whip · Pistol)을 L · SP01 · Bike 보다 먼저
+johann = [
+    f"Johann_{w}_{s}"
+    for w in ("Arcana", "L", "R")
+    for s in ("wait", "atk01", "skill01", "skill02", "skill03")
+]
+assert dict(pick_actions(johann, "auto"))["idle"] == "Johann_Arcana_wait"
+lenox = [
+    f"Lenox_{w}_{s}"
+    for w in ("SP01", "Whip")
+    for s in ("wait", "atk01", "skill01", "skill02", "skill03", "skill04")
+]
+assert dict(pick_actions(lenox, "auto"))["idle"] == "Lenox_Whip_wait"
+silvia = [
+    "Silvia_Bike_wait",
+    "Silvia_Bike_skill01",
+    "Silvia_Pistol_wait",
+    "Silvia_Pistol_atk01",
+    "Silvia_Pistol_skill01",
+    "Silvia_Pistol_skill02",
+    "Silvia_Common_death",
+]
+assert dict(pick_actions(silvia, "auto"))["idle"] == "Silvia_Pistol_wait"
+
+# 서 있기는 딱 <실험체>_<무기>_Wait, 없으면 <실험체>_Common_Wait (스킬 중 대기 X)
+yuki = [
+    "Yuki_2Hand_skill02_upper_wait",
+    "Yuki_Common_wait",
+    "Yuki_2Hand_atk01",
+    "Yuki_2Hand_skill01",
+    "Yuki_Dual_wait",
+    "Yuki_Dual_atk01",
+]
+assert dict(pick_actions(yuki, "auto", weapon="2Hand"))["idle"] == "Yuki_Common_wait"
+
+# 무기 동작(WPA_)은 몸 동작으로 안 골라요 · 바뀐 모습보다 기본 모습
+hisui = [
+    "WPA_Hisui_2Hand_Sword03_Ult_Wait",
+    "Hisui_2Hand_Sword03_wait",
+    "Hisui_2Hand_Sword03_atk01",
+    "Hisui_Common_death",
+]
+assert dict(pick_actions(hisui, "auto"))["idle"] == "Hisui_2Hand_Sword03_wait"
+lyanh = [
+    "Lyanh_Ghost_OneHandSword_wait",
+    "Lyanh_Human_OneHandSword_wait",
+    "Lyanh_Human_OneHandSword_atk01",
+]
+assert dict(pick_actions(lyanh, "auto"))["idle"] == "Lyanh_Human_OneHandSword_wait"
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]

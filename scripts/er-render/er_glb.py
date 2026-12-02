@@ -104,28 +104,43 @@ DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
 def choose_models(folder, name, skin="S000"):
     """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]"""
-    files = sorted(
-        f
-        for f in os.listdir(folder)
-        if f.lower().endswith(".glb") and not DUP_RX.search(f)
-    )
+    # 번호 붙은 것(Debi (3))도 후보: 이름이 같은 다른 모델일 수 있어요 (데비 기본 스킨이 Debi (3))
+    files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
     for f in files:
         if re.match(r"(?i)^(wp|wpl|wpa|wp_special)_", f):
             continue
         keys = list(read_sidecar(os.path.join(folder, f))["meshVisible"].keys())
-        if len(keys) < 2:
-            continue  # 몸 · 얼굴 · 머리 한 조각만 든 것
+        if not keys:
+            continue
         text = f + " " + " ".join(keys)
         if skin == "S000":
-            if re.search(r"_S00[1-9]", text):
-                continue
-        elif skin not in text:
-            continue
-        lobby = any(k.startswith("L_") for k in keys)
+            right_skin = not re.search(r"_S00[1-9]", text)
+        else:
+            right_skin = skin in text
+        whole = len(keys) >= 2  # 몸 · 얼굴 · 머리가 같이 든 것
+        # 한 덩어리 몸(아이작 Isaac_S000_LOD1)은 되지만 부위만 든 것(_Body · _Face · _Hair · _Chair)은 맨 뒤
+        part = not whole and re.search(
+            r"(?i)_(body|face|hair|chair|eye)(\s*\(\d+\))?\.glb$", f
+        )
+        lobby = any(k.startswith("L_") or "/L_" in k for k in keys)
         size = os.path.getsize(os.path.join(folder, f))
-        bodies.append((lobby, len(keys), size, f))
-    body = max(bodies)[3] if bodies else None
+        dup = bool(DUP_RX.search(f))
+        # 순서: 맞는 스킨 · 통째 > (기본 스킨이 없으면, 실비아) 다른 스킨 · 통째 > 맞는 스킨 한 덩어리 > 부위
+        bodies.append(
+            (
+                not part,
+                whole and right_skin,
+                whole,
+                right_skin,
+                lobby,
+                len(keys),
+                not dup,
+                size,
+                f,
+            )
+        )
+    body = max(bodies)[-1] if bodies else None
     weapons = {}
     for f in files:
         m = WEAPON_RX.match(f)
