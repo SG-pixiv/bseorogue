@@ -25,9 +25,8 @@ import { describe, expect, it } from "vitest";
 
 const ASSETS = join(__dirname, "../../../assets");
 
-/** 렌더가 잘못돼서 뺀 실험체 (docs 4-33) · 모델이 없는 실험체 */
-const SKIPPED = [8, 17, 77, 82, 83, 85, 86];
-const NO_MODEL = [87, 89];
+/** 아직 다시 렌더를 기다리는 실험체 (docs 4-34 fix-1202b: 설린 82 · 미르카 85) */
+const SKIPPED = [82, 85];
 
 describe("블서로그 3D 렌더 그림 (12-02)", () => {
   it("발 기준점은 팬키트 그림과 같은 자리 (96칸, 아래에서 3칸 위)", () => {
@@ -44,10 +43,10 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     expect(low.y + low.h).toBeGreaterThan(RENDER_FOOT_Y);
   });
 
-  it("목록: 82명 · 앞뒤 모두, 뺀 7명 · 모델 없는 2명은 없음", () => {
+  it("목록: 91명 중 기다리는 실험체 빼고 모두 · 앞뒤 모두", () => {
     const codes = Object.keys(BSEO_RENDER).map(Number);
-    expect(codes).toHaveLength(82);
-    for (const code of [...SKIPPED, ...NO_MODEL]) {
+    expect(codes).toHaveLength(91 - SKIPPED.length);
+    for (const code of SKIPPED) {
       expect(BSEO_RENDER[code], `${code}`).toBeUndefined();
     }
     for (const code of codes) {
@@ -64,7 +63,10 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
       expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBe(code);
       expect(bseoRenderCode(bseoSpeciesId(code, 1), "back")).toBe(code);
     }
-    expect(bseoRenderCode(bseoSpeciesId(8), "front")).toBeNull();
+    // 기다리는 실험체는 그림이 없어요 (팬키트 · 카드 그림으로)
+    for (const code of SKIPPED) {
+      expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBeNull();
+    }
   });
 
   it("파일: 묶음 · JSON · 서 있기 첫 장이 다 있고, 조각이 묶음 안에 · 서 있기 첫 장 크기가 목록과 같아요", () => {
@@ -106,7 +108,8 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
       const h = buf.readUIntLE(27, 3) + 1;
       expect(Math.max(w, h), f).toBeLessThanOrEqual(4096);
     }
-    expect(total / 1024 / 1024).toBeLessThan(130);
+    // 91명 + 무기 모습(블레어 · 리오 · 알렉스) 에 맞춰 160MB (12-02 밤, 130 → 160)
+    expect(total / 1024 / 1024).toBeLessThan(160);
   });
 
   it("동작 열쇠는 실험체 · 방향 · 자리 · 무기 모습마다 달라요", () => {
