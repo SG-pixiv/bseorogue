@@ -10,11 +10,13 @@ import {
   bseoRenderAnimKey,
   bseoRenderCode,
   bseoRenderFile,
+  bseoRenderForms,
+  bseoRenderNextForm,
   hiResTrim,
   RENDER_CELL,
   RENDER_FOOT_Y,
 } from "#data/bseorogue/render-art";
-import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
+import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BSEO_CHARACTERS, bseoSpeciesId } from "#data/bseorogue/roster";
 // 3D 렌더 그림 (12-02, docs 4-33): 묶음 파일 · 목록 · 칸 좌표 · 동작 고르기
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -107,8 +109,36 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     expect(total / 1024 / 1024).toBeLessThan(130);
   });
 
-  it("동작 열쇠는 실험체 · 방향 · 자리마다 달라요", () => {
+  it("동작 열쇠는 실험체 · 방향 · 자리 · 무기 모습마다 달라요", () => {
     expect(bseoRenderAnimKey(30, "front", "idle")).toBe("bseo_render_30_front_idle");
     expect(bseoRenderAnimKey(30, "back", "q")).not.toBe(bseoRenderAnimKey(30, "front", "q"));
+    expect(bseoRenderAnimKey(84, "front", "q", "twinblade")).toBe("bseo_render_84_front_twinblade_q");
+    expect(bseoRenderFile(84, "back", "sheet", "twinblade")).toBe("er/render/char/84_back_twinblade.webp");
+    // 서 있기 첫 장은 기본 모습 한 장
+    expect(bseoRenderFile(84, "back", "still", "twinblade")).toBe("er/render/char/84_back_still.webp");
+  });
+
+  it("스킬에 따라 바뀌는 무기 모습: 파일이 앞뒤 다 있고, 블레어는 Q W E 를 쓸 때마다 모습이 바뀌어요", () => {
+    for (const [codeS, forms] of Object.entries(BSEO_RENDER_FORMS)) {
+      const code = Number(codeS);
+      expect(BSEO_RENDER[code], `${code}`).toBeDefined();
+      for (const form of forms) {
+        for (const view of ["front", "back"] as const) {
+          const json = join(ASSETS, bseoRenderFile(code, view, "json", form));
+          expect(statSync(join(ASSETS, bseoRenderFile(code, view, "sheet", form))).size).toBeGreaterThan(0);
+          const data = JSON.parse(readFileSync(json, "utf8")) as BseoRenderData;
+          expect(data.slots.idle?.length, `${code} ${view} ${form}`).toBeGreaterThan(0);
+        }
+      }
+    }
+    const forms = bseoRenderForms(84);
+    if (forms.length > 0) {
+      expect(bseoRenderNextForm(84, undefined, "q")).toBe(forms[0]);
+      expect(bseoRenderNextForm(84, forms.at(-1), "e")).toBeUndefined();
+    }
+    // R · 기본 공격은 그대로, 규칙이 없는 실험체도 그대로
+    expect(bseoRenderNextForm(84, undefined, "r")).toBeUndefined();
+    expect(bseoRenderNextForm(84, undefined, "attack")).toBeUndefined();
+    expect(bseoRenderNextForm(1, undefined, "q")).toBeUndefined();
   });
 });

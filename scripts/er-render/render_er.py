@@ -711,6 +711,20 @@ def set_action(arms, action):
         ad.action_slot = slot
 
 
+# 팔다리 뼈: 이게 안 움직이면 동작이 몸에 안 붙은 것 (블레어 V_Blair 는 머리 · 척추 6개만 → 팔을 벌린 채 서 있었어요)
+LIMB_RX = re.compile(r"^Bip0*1 [LR] (UpperArm|Forearm|Thigh|Calf)$")
+
+
+def body_ratio(arm, action):
+    """팔다리 뼈(Bip001 L/R UpperArm · Forearm · Thigh · Calf) 중 그 동작에 키가 있는 비율.
+    팔다리 뼈가 없는 뼈대면 뼈 곡선이 하나라도 있으면 1"""
+    limbs = [b.name for b in arm.data.bones if LIMB_RX.match(b.name)]
+    if not limbs:
+        return 1.0 if bone_curves(arm, action) else 0.0
+    keyed = keyed_bones(arm, action)
+    return sum(1 for n in limbs if n in keyed) / len(limbs)
+
+
 def bone_curves(arm, action):
     """그 뼈대 칸에 든 뼈(pose.bones) 곡선 수"""
     for layer in getattr(action, "layers", None) or []:
@@ -901,26 +915,38 @@ def main():
             raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
     else:
         body, attaches = opts["model"], []
-    # 고른 몸 모델의 서 있기 동작이 몸 뼈를 하나도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개)
+    # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).
+    # 다 모자라면 가장 많이 움직이는 것 (12-02 미르카 L_Mirka · 블레어 V_Blair 팔다리 0개 → Mirka.glb · Blair.glb)
     tried = []
-    for cand in [body] + others[:4]:
-        arms, meshes, side, notes = load_body(opts, cand, attaches)
+    cands = [body] + others[:4]
+    best = None
+    for n, cand in enumerate(cands):
+        if best is not None and n > 0:
+            print(
+                f"[er-render] {os.path.basename(tried[-1][0])}: 서 있기 동작이 팔다리 뼈를 {tried[-1][1]:.0%} 만 움직여요 → 다음 몸 모델",
+                flush=True,
+            )
+        loaded = load_body(opts, cand, attaches)
+        arms, meshes, side, notes = loaded
         actions, chosen = pick_for(arms, opts, attaches)
-        idle_name = next((n for s, n in chosen if s == "idle"), None)
+        idle_name = next((n2 for s2, n2 in chosen if s2 == "idle"), None)
         arm = main_arm(arms)
-        curves = (
-            bone_curves(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1
-        )
-        tried.append(f"{os.path.basename(cand)}:{curves}")
-        body = cand
-        if curves:
+        ratio = body_ratio(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1.0
+        tried.append((cand, ratio))
+        if best is None or ratio > best[1]:
+            best = (cand, ratio)
+        if ratio >= 0.5:
             break
-        print(
-            f"[er-render] {os.path.basename(cand)}: 서 있기 동작이 몸 뼈를 안 움직여요 → 다음 몸 모델",
-            flush=True,
-        )
+    body = tried[-1][0]
+    if tried[-1][1] < 0.5 and best[0] != body:
+        body = best[0]
+        arms, meshes, side, notes = load_body(opts, body, attaches)
+        actions, chosen = pick_for(arms, opts, attaches)
     if len(tried) > 1:
-        notes.append("body-tried\t" + " ".join(tried))
+        notes.append(
+            "body-tried\t"
+            + " ".join(f"{os.path.basename(c)}:{r:.2f}" for c, r in tried)
+        )
     for line in notes:
         print("[er-render] " + line.replace("\t", " "), flush=True)
     loose = anchor_loose_bones(arms, meshes)
@@ -936,7 +962,7 @@ def main():
         ),
         None,
     )
-    hide = hidden_meshes(paths, body_root)
+    hide = hidden_meshes(paths, body_root, opts["name"] or "")
     FORCE_HIDE.clear()
     FORCE_HIDE.update(
         ob.name

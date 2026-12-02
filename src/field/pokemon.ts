@@ -1241,7 +1241,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
   playAnim(): void {
     // 블서로그 12-02: 3D 렌더 서 있기 동작이 있으면 그것 (그림 자체가 숨쉬어서 숨쉬기 트윈은 안 해요)
-    const renderIdle = bseoRenderIdleKey(this.getSpeciesForm().speciesId, this.isPlayer());
+    const renderIdle = bseoRenderIdleKey(this.getSpeciesForm().speciesId, this.isPlayer(), this);
     if (renderIdle) {
       this.stopIdleBreath();
       for (const s of [this.getSprite(), this.getTintSprite()]) {

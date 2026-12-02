@@ -95,3 +95,6 @@ export const BSEO_RENDER: Readonly<
   90: { front: [-172, -252, 236, 263], back: [-90, -246, 265, 256] },
   91: { front: [-69, -250, 187, 260], back: [-97, -262, 216, 272] },
 };
+
+/** ER 번호 → 스킬에 따라 바뀌는 다른 무기 모습 (앞 · 뒤 둘 다 있는 것만, 규칙은 render-art.ts BSEO_RENDER_FORM_RULES) */
+export const BSEO_RENDER_FORMS: Readonly<Record<number, readonly string[]>> = {};

@@ -347,8 +347,14 @@ LOBBY_RX = re.compile(r"(?i)(_lobby|wp_special|/weapon_[lr]/)")
 JUNK_RX = re.compile(r"(?i)(^|/)(fx_|e_camera|bg_)|post_?process")
 
 
-def hidden_meshes(paths, body_root=None):
-    """LOD 는 같은 이름 중 가장 낮은 번호만, 로비 소품은 숨김. paths: 메시 전체 경로들. 숨길 경로 set."""
+# 몸 모델 안에 든 Wp_Special 이 진짜 무기인 실험체 (블레어 쌍검 · 양날검 = Wp_Special_Blair_B_L/R + Pin). 모델 이름 소문자 → 메시 끝 이름 정규식
+KEEP_SPECIAL = {"blair": r"(?i)^wp_special_blair"}
+
+
+def hidden_meshes(paths, body_root=None, name=""):
+    """LOD 는 같은 이름 중 가장 낮은 번호만, 로비 소품은 숨김. paths: 메시 전체 경로들. 숨길 경로 set.
+    name: 모델 이름 (KEEP_SPECIAL 에 있으면 그 Wp_Special 은 보여요)"""
+    keep = KEEP_SPECIAL.get((name or "").lower())
     hide = set()
     groups = {}
     for p in paths:
@@ -363,6 +369,8 @@ def hidden_meshes(paths, body_root=None):
     for p in paths:
         if body_root and not p.startswith(body_root):
             continue  # 붙인 무기는 그대로
+        if keep and re.search(keep, p.split("/")[-1]):
+            continue
         if LOBBY_RX.search(p) or JUNK_RX.search(p):
             hide.add(p)
     return hide

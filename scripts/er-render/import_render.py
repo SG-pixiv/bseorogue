@@ -7,6 +7,8 @@ pack_render.py 결과(폴더 또는 pack.zip)를 저장소에 넣어요
 
 - <ER번호>_<front|back>.webp · .json → assets/er/render/char/ (더하기 방식: 있는 실험체는 새것으로 바꾸고, 없는 건 그대로)
 - 서 있기 첫 장만 따로 <ER번호>_<방향>_still.webp (고르기 · 정보 화면 · 묶음을 받기 전 그림)
+- 스킬에 따라 바뀌는 다른 무기 모습 <ER번호>_<방향>_<무기 소문자>.webp · .json (블레어 twinblade 등, 서 있기 첫 장은 안 만들어요)
+  --forms 84 (기본): 게임에 모습 규칙(render-art.ts BSEO_RENDER_FORM_RULES)이 있는 실험체 것만 넣어요 (리오 · 헤이즈 · 알렉스 모습은 규칙을 정할 때)
 - 목록 src/data/bseorogue/render-manifest.ts (자동 생성, 손으로 고치지 않아요): 실험체 · 방향마다 still 자리
 - 출처 assets/er/render/char/sources.json (pack-result.tsv 의 게임 안 이름 · 장 수)
 - 검사: JSON 자리 7개 중 idle 필수, 조각이 그림 밖으로 안 나가는지, k 가 모두 같은지
@@ -18,6 +20,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -30,6 +33,8 @@ OUT = ROOT / "assets" / "er" / "render" / "char"
 MANIFEST = ROOT / "src" / "data" / "bseorogue" / "render-manifest.ts"
 SLOTS = ("idle", "attack", "q", "w", "e", "r", "death")
 VIEWS = ("front", "back")
+# <번호>_<방향>[_<다른 무기 모습>]
+STEM_RX = re.compile(r"^(\d+)_(front|back)(?:_([a-z0-9]+))?$")
 STILL_QUALITY = 82
 
 
@@ -72,9 +77,11 @@ def main() -> None:
     ap.add_argument("src", type=Path)
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="")
+    ap.add_argument("--forms", default="84")
     args = ap.parse_args()
     only = {int(s) for s in args.only.split(",") if s.strip()}
     skip = {int(s) for s in args.skip.split(",") if s.strip()}
+    form_codes = {int(s) for s in args.forms.split(",") if s.strip()}
     files = read_source(args.src)
     OUT.mkdir(parents=True, exist_ok=True)
     sources_path = OUT / "sources.json"
@@ -88,15 +95,15 @@ def main() -> None:
     errors: list[str] = []
     added = 0
     for fname in sorted(files):
-        if not fname.endswith(".json") or fname.count("_") != 1:
+        m = STEM_RX.match(fname[:-5]) if fname.endswith(".json") else None
+        if not m or m[3] == "still":
             continue
         stem = fname[:-5]
-        code_s, view = stem.split("_")
-        if not code_s.isdigit() or view not in VIEWS:
+        code, view, form = int(m[1]), m[2], m[3]
+        if form and code not in form_codes:
             continue
-        code = int(code_s)
         if (only and code not in only) or code in skip:
-            for old in OUT.glob(f"{stem}*"):
+            for old in OUT.glob(f"{code}_{view}*"):
                 if code in skip:
                     old.unlink()
             sources.pop(stem, None) if code in skip else None
@@ -113,9 +120,11 @@ def main() -> None:
             continue
         (OUT / webp).write_bytes(files[webp])
         (OUT / fname).write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-        x, y, w, h, _, _ = data["slots"]["idle"][0]
-        sheet.crop((x, y, x + w, y + h)).save(OUT / f"{stem}_still.webp", "WEBP", quality=STILL_QUALITY, method=6)
-        game_name, count = names.get((code, view), (data.get("name", ""), sum(len(v) for v in data["slots"].values())))
+        if not form:
+            x, y, w, h, _, _ = data["slots"]["idle"][0]
+            sheet.crop((x, y, x + w, y + h)).save(OUT / f"{stem}_still.webp", "WEBP", quality=STILL_QUALITY, method=6)
+        tsv_view = f"{view}_{form}" if form else view
+        game_name, count = names.get((code, tsv_view), (data.get("name", ""), sum(len(v) for v in data["slots"].values())))
         sources[stem] = {"name": game_name, "frames": count, "k": data["k"], "from": "E:/er-render/<이름>/render (render_er.py)"}
         added += 1
     if errors:
@@ -129,15 +138,20 @@ def main() -> None:
 def write_manifest() -> None:
     """assets/er/render/char 에 있는 것 전부로 목록을 다시 써요"""
     entries: dict[int, dict[str, list[int]]] = {}
+    forms: dict[int, dict[str, set[str]]] = {}
     ks = set()
     for j in sorted(OUT.glob("*_*.json")):
-        code_s, view = j.stem.split("_")
-        if not code_s.isdigit() or view not in VIEWS or not (OUT / f"{j.stem}.webp").exists():
+        m = STEM_RX.match(j.stem)
+        if not m or m[3] == "still" or not (OUT / f"{j.stem}.webp").exists():
             continue
+        code, view, form = int(m[1]), m[2], m[3]
         data = json.loads(j.read_text(encoding="utf-8"))
         ks.add(data["k"])
+        if form:
+            forms.setdefault(code, {}).setdefault(form, set()).add(view)
+            continue
         _, _, w, h, dx, dy = data["slots"]["idle"][0]
-        entries.setdefault(int(code_s), {})[view] = [dx, dy, w, h]
+        entries.setdefault(code, {})[view] = [dx, dy, w, h]
     if len(ks) > 1:
         raise SystemExit(f"k 가 섞였어요: {sorted(ks)} (pack_render.py 를 같은 --k 로 다시)")
     k = ks.pop() if ks else 3
@@ -161,6 +175,20 @@ def write_manifest() -> None:
         views = ", ".join(f"{v}: [{', '.join(str(n) for n in entries[code][v])}]" for v in VIEWS if v in entries[code])
         lines.append(f"  {code}: {{ {views} }},")
     lines.append("};")
+    lines += [
+        "",
+        "/** ER 번호 → 스킬에 따라 바뀌는 다른 무기 모습 (앞 · 뒤 둘 다 있는 것만, 규칙은 render-art.ts BSEO_RENDER_FORM_RULES) */",
+        "export const BSEO_RENDER_FORMS: Readonly<Record<number, readonly string[]>> = {",
+    ]
+    form_lines = []
+    for code in sorted(forms):
+        names_ = sorted(f for f, vs in forms[code].items() if set(VIEWS) <= vs and code in entries)
+        if names_:
+            form_lines.append(f"  {code}: [{', '.join(json.dumps(n) for n in names_)}],")
+    if form_lines:
+        lines += [*form_lines, "};"]
+    else:
+        lines[-1] += "};"
     MANIFEST.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

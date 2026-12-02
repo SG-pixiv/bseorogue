@@ -10,13 +10,14 @@
  * pack_render.py 가 실험체 · 방향마다 한 장(WebP) + JSON 으로 묶고, import_render.py 가 저장소에 넣어요.
  *   assets/er/render/char/<ER번호>_<front|back>.webp · .json   전투 자리 동작 묶음 (서 있기 · 공격 · Q W E R · 쓰러짐)
  *   assets/er/render/char/<ER번호>_<front|back>_still.webp      서 있기 첫 장 (고르기 · 정보 화면 · 묶음을 받기 전)
+ *   assets/er/render/char/<ER번호>_<front|back>_<무기>.webp · .json  스킬에 따라 바뀌는 다른 무기 모습 (블레어 양날검 등, 12-02 밤)
  *
  * 그림은 게임 칸 1 = k 픽셀(지금 3)로 크게 들어 있고, 프레임 크기만 칸 단위로 바꿔서
  * (텍스처 resolution + trim) 예전 96칸 그림과 같은 자리 · 크기로 선명하게 그려요.
  * 기본 스킨 모델만 렌더해서, 스킨 진화한 모습도 같은 그림이에요.
  */
 import { globalScene } from "#app/global-scene";
-import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
+import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
 import type { MoveId } from "#enums/move-id";
@@ -38,6 +39,18 @@ const MAX_LOADED = 10;
 /** 쓰러짐 동작이 끝나기를 기다리는 가장 긴 시간 */
 const DEATH_WAIT_MS = 2500;
 
+/**
+ * 스킬에 따라 무기 모습이 바뀌는 실험체 (ER 번호 → 규칙). 모습 이름은 렌더한 무기 이름 소문자 (BSEO_RENDER_FORMS)
+ * - toggle: 이 자리 동작을 쓰고 나면 다음 모습으로 (기본 → 첫째 → … → 기본)
+ *
+ * 블레어 84 (SG 12-02 19:03 "블레어 무기도 스킬따라 달라지게"): 게임에선 D(시프트 러시)로 쌍검 ↔ 양날검을 바꾸고
+ * Q W E 가 모습마다 달라요. 블서로그엔 D 가 없어서 Q W E 를 쓸 때마다 모습이 바뀌어요 (스킬 → 시프트 → 다음 스킬 순서).
+ * R · 기본 공격은 지금 모습 그대로.
+ */
+export const BSEO_RENDER_FORM_RULES: Readonly<Record<number, { readonly toggle: readonly BseoRenderSlot[] }>> = {
+  84: { toggle: ["q", "w", "e"] },
+};
+
 /** 묶음 JSON: 자리마다 [x, y, w, h, dx, dy] (묶음 픽셀, dx · dy = 조각 왼쪽 위가 발 기준점에서 떨어진 거리) */
 export interface BseoRenderData {
   v: number;
@@ -58,18 +71,43 @@ export function bseoRenderCode(speciesId: SpeciesId, view: BseoRenderView): numb
   return code != null && BSEO_RENDER[code]?.[view] ? code : null;
 }
 
-export function bseoRenderFile(code: number, view: BseoRenderView, kind: "sheet" | "json" | "still"): string {
-  const base = `er/render/char/${code}_${view}`;
+/** 렌더 그림 파일 (form: 다른 무기 모습, 서 있기 첫 장은 기본 모습만) */
+export function bseoRenderFile(
+  code: number,
+  view: BseoRenderView,
+  kind: "sheet" | "json" | "still",
+  form?: string,
+): string {
+  const base = `er/render/char/${code}_${view}${form && kind !== "still" ? `_${form}` : ""}`;
   const ends = { sheet: ".webp", json: ".json", still: "_still.webp" } as const;
   return base + ends[kind];
 }
 
-export function bseoRenderTextureKey(code: number, view: BseoRenderView): string {
-  return `bseo_render_${code}_${view}`;
+export function bseoRenderTextureKey(code: number, view: BseoRenderView, form?: string): string {
+  return `bseo_render_${code}_${view}${form ? `_${form}` : ""}`;
 }
 
-export function bseoRenderAnimKey(code: number, view: BseoRenderView, slot: BseoRenderSlot): string {
-  return `${bseoRenderTextureKey(code, view)}_${slot}`;
+export function bseoRenderAnimKey(code: number, view: BseoRenderView, slot: BseoRenderSlot, form?: string): string {
+  return `${bseoRenderTextureKey(code, view, form)}_${slot}`;
+}
+
+/** 이 실험체의 다른 무기 모습들 (모습 규칙이 있는 실험체만, 없으면 []) */
+export function bseoRenderForms(code: number): readonly string[] {
+  return BSEO_RENDER_FORM_RULES[code] ? (BSEO_RENDER_FORMS[code] ?? []) : [];
+}
+
+/** 실험체마다 지금 무기 모습 (undefined = 기본) */
+const currentForm = new WeakMap<object, string | undefined>();
+
+/** 스킬 자리를 쓴 뒤의 모습 (규칙이 없거나 그 자리가 아니면 그대로) */
+export function bseoRenderNextForm(code: number, form: string | undefined, slot: BseoRenderSlot): string | undefined {
+  const rule = BSEO_RENDER_FORM_RULES[code];
+  const forms = bseoRenderForms(code);
+  if (!rule?.toggle.includes(slot) || forms.length === 0) {
+    return form;
+  }
+  const cycle: (string | undefined)[] = [undefined, ...forms];
+  return cycle[(cycle.indexOf(form) + 1) % cycle.length];
 }
 
 /**
@@ -143,6 +181,9 @@ function keysInUse(): Set<string> {
         const code = bseoRenderCode(p.getSpeciesForm().speciesId, view);
         if (code != null) {
           keys.add(bseoRenderTextureKey(code, view));
+          for (const form of bseoRenderForms(code)) {
+            keys.add(bseoRenderTextureKey(code, view, form));
+          }
         }
       }
     }
@@ -175,8 +216,8 @@ function evictOld(): void {
 }
 
 /** 받은 묶음으로 프레임 · 동작을 만들어요 */
-export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: BseoRenderData): boolean {
-  const key = bseoRenderTextureKey(code, view);
+export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: BseoRenderData, form?: string): boolean {
+  const key = bseoRenderTextureKey(code, view, form);
   if (!globalScene.textures.exists(key) || !data?.slots) {
     return false;
   }
@@ -185,7 +226,7 @@ export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: B
   setHiRes(tex, k);
   for (const slot of BSEO_RENDER_SLOTS) {
     const pieces = data.slots[slot];
-    const animKey = bseoRenderAnimKey(code, view, slot);
+    const animKey = bseoRenderAnimKey(code, view, slot, form);
     if (!pieces?.length || globalScene.anims.exists(animKey)) {
       continue;
     }
@@ -199,18 +240,24 @@ export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: B
     globalScene.anims.create({ key: animKey, frames, frameRate: FRAME_RATE, repeat: slot === "idle" ? -1 : 0 });
   }
   touch(key);
-  return globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle"));
+  return globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form));
 }
 
-/** 전투 자리 동작 묶음을 받아요 (받는 중 · 받았으면 아무것도 안 해요). 로더는 부른 쪽이 시작해요 */
+/** 전투 자리 동작 묶음을 받아요 (다른 무기 모습도 같이. 받는 중 · 받았으면 아무것도 안 해요). 로더는 부른 쪽이 시작해요 */
 export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void {
   const code = bseoRenderCode(speciesId, view);
   if (code == null || !canLoad()) {
     return;
   }
-  const key = bseoRenderTextureKey(code, view);
+  for (const form of [undefined, ...bseoRenderForms(code)]) {
+    loadOne(code, view, form);
+  }
+}
+
+function loadOne(code: number, view: BseoRenderView, form: string | undefined): void {
+  const key = bseoRenderTextureKey(code, view, form);
   const jsonKey = `${key}_json`;
-  if (globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle"))) {
+  if (globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form))) {
     touch(key);
     return;
   }
@@ -221,7 +268,7 @@ export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void
     const data = globalScene.cache.json.get(jsonKey) as BseoRenderData | undefined;
     if (globalScene.textures.exists(key) && data) {
       pending.delete(key);
-      buildBseoRenderAnims(code, view, data);
+      buildBseoRenderAnims(code, view, data, form);
     }
   };
   if (globalScene.textures.exists(key) && globalScene.cache.json.exists(jsonKey)) {
@@ -240,26 +287,33 @@ export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void
   globalScene.load.once(`filecomplete-image-${key}`, build);
   globalScene.load.once(`filecomplete-json-${jsonKey}`, build);
   if (!globalScene.textures.exists(key)) {
-    globalScene.load.image(key, getCachedUrl(bseoRenderFile(code, view, "sheet")));
+    globalScene.load.image(key, getCachedUrl(bseoRenderFile(code, view, "sheet", form)));
   }
   if (!globalScene.cache.json.exists(jsonKey)) {
-    globalScene.load.json(jsonKey, getCachedUrl(bseoRenderFile(code, view, "json")));
+    globalScene.load.json(jsonKey, getCachedUrl(bseoRenderFile(code, view, "json", form)));
   }
 }
 
-/** 서 있기 동작 열쇠 (묶음을 받았으면) */
-export function bseoRenderIdleKey(speciesId: SpeciesId, back: boolean): string | null {
+/** 그 모습의 동작 열쇠 (받았으면). 그 모습에 없으면 기본 모습 것 */
+function animKeyFor(code: number, view: BseoRenderView, slot: BseoRenderSlot, form: string | undefined): string | null {
+  for (const f of form ? [form, undefined] : [undefined]) {
+    const key = bseoRenderAnimKey(code, view, slot, f);
+    if (globalScene.anims.exists(key)) {
+      touch(bseoRenderTextureKey(code, view, f));
+      return key;
+    }
+  }
+  return null;
+}
+
+/** 서 있기 동작 열쇠 (묶음을 받았으면). actor 를 주면 그 실험체의 지금 무기 모습 것 */
+export function bseoRenderIdleKey(speciesId: SpeciesId, back: boolean, actor?: object): string | null {
   const view: BseoRenderView = back ? "back" : "front";
   const code = bseoRenderCode(speciesId, view);
   if (code == null || !canLoad()) {
     return null;
   }
-  const key = bseoRenderAnimKey(code, view, "idle");
-  if (!globalScene.anims.exists(key)) {
-    return null;
-  }
-  touch(bseoRenderTextureKey(code, view));
-  return key;
+  return animKeyFor(code, view, "idle", actor ? currentForm.get(actor) : undefined);
 }
 
 function spritesOf(actor: BseoRenderActor): Phaser.GameObjects.Sprite[] {
@@ -272,18 +326,20 @@ function spritesOf(actor: BseoRenderActor): Phaser.GameObjects.Sprite[] {
  */
 export function playBseoRenderAction(actor: BseoRenderActor, speciesId: SpeciesId, slot: BseoRenderSlot): boolean {
   const back = actor.isPlayer();
-  const idle = bseoRenderIdleKey(speciesId, back);
-  if (!idle) {
+  if (!bseoRenderIdleKey(speciesId, back)) {
     return false;
   }
   const view: BseoRenderView = back ? "back" : "front";
   const code = bseoRenderCode(speciesId, view)!;
-  const key = [slot, "attack" as const]
-    .map(s => bseoRenderAnimKey(code, view, s))
-    .find(k => globalScene.anims.exists(k));
+  const form = currentForm.get(actor);
+  const key = animKeyFor(code, view, slot, form) ?? animKeyFor(code, view, "attack", form);
   if (!key) {
     return false;
   }
+  // 스킬에 따라 무기 모습이 바뀌면(블레어) 동작 뒤 서 있기는 바뀐 모습으로
+  const next = bseoRenderNextForm(code, form, slot);
+  currentForm.set(actor, next);
+  const idle = animKeyFor(code, view, "idle", next)!;
   for (const sprite of spritesOf(actor)) {
     // 앞에 이어 두었던 동작을 비우고 → 이 동작 → 서 있기
     sprite.chain();
@@ -308,8 +364,8 @@ export function playBseoRenderDeath(actor: BseoRenderActor, speciesId: SpeciesId
   if (code == null || !bseoRenderIdleKey(speciesId, back)) {
     return false;
   }
-  const key = bseoRenderAnimKey(code, view, "death");
-  if (!globalScene.anims.exists(key)) {
+  const key = animKeyFor(code, view, "death", currentForm.get(actor));
+  if (!key) {
     return false;
   }
   const sprites = spritesOf(actor);

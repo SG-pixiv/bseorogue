@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -186,25 +187,35 @@ def main() -> None:
         if code is None:
             print(f"[{i}/{len(dirs)}] {name}: characters.tsv 에 없어요, 건너뜀", flush=True)
             continue
-        render = cdir / "render"
-        frames = json.loads((render / "frames.json").read_text(encoding="utf-8"))
         prev = []
-        for view in ("front", "back"):
-            slots = [(s["slot"], int(s["count"])) for s in frames["views"].get(view, []) if s["slot"] in SLOTS]
-            if not any(s == "idle" for s, _ in slots) or not (render / view / "idle" / "00.png").exists():
-                print(f"[{i}/{len(dirs)}] {name} {view}: 서 있기 그림이 없어요, 건너뜀", flush=True)
-                continue
-            t = time.time()
-            sheet, data = pack_view(render, view, slots, args.k)
-            data["name"] = cdir.name
-            webp = args.out / f"{code}_{view}.webp"
-            sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)
-            (args.out / f"{code}_{view}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-            n = sum(len(v) for v in data["slots"].values())
-            kb = webp.stat().st_size // 1024
-            rows.append(f"{code}\t{cdir.name}\t{view}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}")
-            print(f"[{i}/{len(dirs)}] {cdir.name} {view}: {n}장 {sheet.width}x{sheet.height} {kb}KB", flush=True)
-            prev.append(preview(sheet, data, f"{code} {view}"))
+        # 기본 무기 + 스킬에 따라 바뀌는 다른 무기 (run-character.ps1 이 render\\forms\\<무기>\\ 에 렌더, 블레어 TwinBlade 등)
+        renders = [(cdir / "render", "")]
+        forms_dir = cdir / "render" / "forms"
+        if forms_dir.is_dir():
+            renders += [
+                (d, re.sub(r"[^a-z0-9]", "", d.name.lower()))
+                for d in sorted(forms_dir.iterdir())
+                if (d / "frames.json").exists()
+            ]
+        for render, form in renders:
+            frames = json.loads((render / "frames.json").read_text(encoding="utf-8"))
+            for view in ("front", "back"):
+                label = f"{view}_{form}" if form else view
+                slots = [(s["slot"], int(s["count"])) for s in frames["views"].get(view, []) if s["slot"] in SLOTS]
+                if not any(s == "idle" for s, _ in slots) or not (render / view / "idle" / "00.png").exists():
+                    print(f"[{i}/{len(dirs)}] {name} {label}: 서 있기 그림이 없어요, 건너뜀", flush=True)
+                    continue
+                t = time.time()
+                sheet, data = pack_view(render, view, slots, args.k)
+                data["name"] = cdir.name
+                webp = args.out / f"{code}_{label}.webp"
+                sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)
+                (args.out / f"{code}_{label}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+                n = sum(len(v) for v in data["slots"].values())
+                kb = webp.stat().st_size // 1024
+                rows.append(f"{code}\t{cdir.name}\t{label}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}")
+                print(f"[{i}/{len(dirs)}] {cdir.name} {label}: {n}장 {sheet.width}x{sheet.height} {kb}KB", flush=True)
+                prev.append(preview(sheet, data, f"{code} {label}"))
         if prev:
             img = Image.new("RGBA", (max(p.width for p in prev), sum(p.height for p in prev)))
             y = 0
