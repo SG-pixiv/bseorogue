@@ -46,8 +46,12 @@ const DEATH_WAIT_MS = 2500;
  * 블레어 84 (SG 12-02 19:03 "블레어 무기도 스킬따라 달라지게"): 게임에선 D(시프트 러시)로 쌍검 ↔ 양날검을 바꾸고
  * Q W E 가 모습마다 달라요. 블서로그엔 D 가 없어서 Q W E 를 쓸 때마다 모습이 바뀌어요 (스킬 → 시프트 → 다음 스킬 순서).
  * R · 기본 공격은 지금 모습 그대로.
+ * 리오 31 (SG 19:41): Q 를 쓰면 장궁(rong, 기본) ↔ 단궁(short). 효과(장궁 = 스킬 피해, 단궁 = 속도 버프)는 나중에
+ * 알렉스 27 (SG 19:41): E 를 쓸 때마다 권총(기본) → 표창 → 톤파 → 양손검 → 권총. 무기마다 다른 효과는 나중에
  */
 export const BSEO_RENDER_FORM_RULES: Readonly<Record<number, { readonly toggle: readonly BseoRenderSlot[] }>> = {
+  27: { toggle: ["e"] },
+  31: { toggle: ["q"] },
   84: { toggle: ["q", "w", "e"] },
 };
 

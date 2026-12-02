@@ -6,7 +6,7 @@
 #   2) 코렐라인 · 크레이버 처음부터 (모델 꺼내기 + 렌더)
 #   3) 렌더만 다시: 뺀 7명(고친 render_er.py) + 스킬 동작을 새로 찾은 · 바뀐 실험체 + 아비게일 · 츠바메 망토
 #      + 블레어 (쌍검 Dual + 양날검 TwinBlade 두 모습, 몸 모델을 동작이 붙는 것으로)
-#   4) 그 사람들만 묶기 → E:\er-render\pack.zip
+#   4) 그 사람들 + 알렉스(무기 4가지)만 묶기 → E:\er-render\pack.zip
 # 끝나면 Claude 에게 "fix-1202 끝났어" 라고 말해 주세요.
 
 param(
@@ -91,7 +91,8 @@ Say "2) 코렐라인 · 크레이버 처음부터 (꺼내기 + 렌더)"
 Say "3) 렌더만 다시: 뺀 7명 · 스킬 동작 바뀐 17명 · 아비게일 · 블레어(두 모습)"
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts "run-all.ps1") -RenderOnly -Only ($broken + "," + $skills + "," + $cape + "," + $forms)
 Say "4) 묶기 (그 사람들만)"
-$all = ($fresh + "," + $broken + "," + $skills + "," + $cape + "," + $forms).ToLower()
+# 알렉스는 렌더는 그대로(무기 4가지 다 있음), 묶기만 (E 마다 무기 바뀜, SG 19:41)
+$all = ($fresh + "," + $broken + "," + $skills + "," + $cape + "," + $forms + ",Alex").ToLower()
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts "pack-render.ps1") -Only $all
 Set-Content -Path (Join-Path $Root "fix-1202-done.txt") -Value "ok" -Encoding UTF8
 Say "끝 — Claude 에게 'fix-1202 끝났어' 라고 말해 주세요 (pack.zip · maps\diag.zip · fix-1202.txt)"

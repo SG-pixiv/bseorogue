@@ -118,7 +118,7 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     expect(bseoRenderFile(84, "back", "still", "twinblade")).toBe("er/render/char/84_back_still.webp");
   });
 
-  it("스킬에 따라 바뀌는 무기 모습: 파일이 앞뒤 다 있고, 블레어는 Q W E 를 쓸 때마다 모습이 바뀌어요", () => {
+  it("스킬에 따라 바뀌는 무기 모습: 파일이 앞뒤 다 있고, 블레어 Q W E · 리오 Q · 알렉스 E 를 쓰면 모습이 바뀌어요", () => {
     for (const [codeS, forms] of Object.entries(BSEO_RENDER_FORMS)) {
       const code = Number(codeS);
       expect(BSEO_RENDER[code], `${code}`).toBeDefined();
@@ -135,6 +135,13 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     if (forms.length > 0) {
       expect(bseoRenderNextForm(84, undefined, "q")).toBe(forms[0]);
       expect(bseoRenderNextForm(84, forms.at(-1), "e")).toBeUndefined();
+    }
+    // 리오는 Q 만, 알렉스는 E 만 (무기 4가지를 차례로)
+    expect(bseoRenderNextForm(31, undefined, "w")).toBeUndefined();
+    expect(bseoRenderNextForm(27, undefined, "q")).toBeUndefined();
+    const alex = bseoRenderForms(27);
+    if (alex.length > 1) {
+      expect(bseoRenderNextForm(27, alex[0], "e")).toBe(alex[1]);
     }
     // R · 기본 공격은 그대로, 규칙이 없는 실험체도 그대로
     expect(bseoRenderNextForm(84, undefined, "r")).toBeUndefined();
