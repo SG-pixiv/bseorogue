@@ -35,7 +35,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
@@ -336,6 +336,88 @@ def world_bbox(meshes):
     return lo, hi
 
 
+def anchor_loose_bones(arms, meshes):
+    """몸 뼈대에서 Bip001 아래가 아닌데 메시가 붙은 뼈 묶음(아비게일 망토 Root/Helper_dummy/Handle_Main_C/…/Spring_Cape_*)을
+    쉬는 자세 기준 가장 가까운 Bip001 뼈 밑으로 옮겨요. 게임에서는 물리(스프링)로 몸을 따라가는데 블렌더에선 Root 에
+    남아 몸이 뛰면 망토가 땅까지 늘어났어요 (12-02 SG "무기 · 모델 늘어난 부분"). 옮긴 뼈는 동작 키를 안 쓰고 몸을 그대로 따라가요.
+    돌려주는 값: {뼈대 이름: [옮긴 뼈와 그 아래 뼈 이름]}"""
+    weighted = {vg.name for ob in meshes for vg in ob.vertex_groups}
+    loose = {}
+    for arm in arms:
+        bones = arm.data.bones
+        main = bones.get("Bip001") or bones.get("Bip01")
+        if main is None:
+            continue  # 무기 뼈대 등
+        main_set = {main.name} | {b.name for b in main.children_recursive}
+        tops = []
+        for b in bones:
+            if b.name in main_set or b.parent is None:
+                continue
+            if not ({b.name} | {d.name for d in b.children_recursive}) & weighted:
+                continue
+            top = b
+            while (
+                top.parent is not None
+                and top.parent.parent is not None
+                and top.parent.name not in main_set
+            ):
+                top = top.parent
+            if top.name not in main_set and top.name not in tops:
+                tops.append(top.name)
+        # 다른 top 의 아래에 있는 것은 빼요
+        tops = [
+            t
+            for t in tops
+            if not any(
+                t in {d.name for d in bones[o].children_recursive}
+                for o in tops
+                if o != t
+            )
+        ]
+        if not tops:
+            continue
+        bpy.context.view_layer.objects.active = arm
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        arm.select_set(True)
+        bpy.ops.object.mode_set(mode="EDIT")
+        eb = arm.data.edit_bones
+        names = []
+        for t in tops:
+            e = eb.get(t)
+            if e is None:
+                continue
+            best = min(
+                (m for m in main_set if m in eb),
+                key=lambda m: (eb[m].head - e.head).length,
+            )
+            e.use_connect = False
+            e.parent = eb[best]
+            names.append(t)
+            print(f"[er-render] 망토 · 장식 뼈 {t} → {best} 에 붙임", flush=True)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        loose[arm.name] = sorted(
+            {
+                n
+                for t in names
+                for n in [t] + [d.name for d in arm.data.bones[t].children_recursive]
+            }
+        )
+    return loose
+
+
+def settle_loose(arms, loose):
+    """옮긴 뼈는 동작 키 대신 쉬는 자세로 (부모 = 몸을 그대로 따라감)"""
+    if not loose:
+        return
+    for arm in arms:
+        for n in loose.get(arm.name, []):
+            pb = arm.pose.bones.get(n)
+            if pb is not None:
+                pb.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+
+
 def set_action(arms, action):
     for arm in arms:
         ad = arm.animation_data or arm.animation_data_create()
@@ -505,6 +587,8 @@ def main():
     for line in notes:
         print("[er-render] " + line.replace("\t", " "), flush=True)
     arms, meshes = import_model(model_path)
+    loose = anchor_loose_bones(arms, meshes)
+    notes.append("loose\t" + " ".join(f"{a}:{len(v)}" for a, v in loose.items()))
     paths = [mesh_path(ob) for ob in meshes]
     body_root = next(
         (
@@ -553,6 +637,7 @@ def main():
     if idle and arms:
         set_action(arms, idle)
         sc.frame_set(int(idle.frame_range[0]))
+        settle_loose(arms, loose)
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
     shown = [ob for ob in meshes if not ob.hide_render] or meshes
     lo, hi = world_bbox(shown)
@@ -569,6 +654,7 @@ def main():
     if idle and rb:
         set_action(arms, idle)
         sc.frame_set(int(idle.frame_range[0]))
+        settle_loose(arms, loose)
         root_rest = root_pos(rb)
 
     layout = {
@@ -606,12 +692,14 @@ def main():
             if rb and idle:
                 for i, fr in enumerate(frames):
                     sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                    settle_loose(arms, loose)
                     shifts[i] = (root_pos(rb) - root_rest).dot(right)
                 if max(abs(x) for x in shifts) < 0.25 * height:
                     shifts = [0.0] * len(frames)
             imgs_px, imgs_thumb = [], []
             for i, fr in enumerate(frames):
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                settle_loose(arms, loose)
                 cam.location = cam_home + right * shifts[i]
                 apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
                 path = os.path.join(folder, f"{i:02d}.png")

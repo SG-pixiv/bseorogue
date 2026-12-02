@@ -3,10 +3,11 @@
 """블서로그: 루미아 섬 지역 배경 렌더 (블렌더 5.x, 배경 실행)
 
   blender -b --factory-startup -P render_map.py -- --glb-dir <maps\\glb> --out <maps\\render>
-      [--areas Alley,Hotel] [--yaws 0,90,180,270] [--size 1920x1080] [--distance 46] [--pitch 18]
-      [--radius 95] [--fov 40] [--engine EEVEE] [--brush 0]
+      [--areas Alley,Hotel] [--yaws 0,90,180,270] [--size 1920x1080] [--distance 62] [--pitch 18]
+      [--radius 95] [--fov 62] [--shift 0.2] [--clear 7] [--engine EEVEE] [--brush 0]
 
-기울기(pitch 18°)는 실험체 렌더와 같게 시작해요. 실험체가 서는 자리와 맞게 배경을 살짝 비스듬히 까는 건
+땅 기준 (SG 12-02 14:07): 실험체가 설 땅(지역 깃발 밑동 높이, 가운데)이 그림 아래쪽(shift)에 오고, 넓은 화각(62°)으로
+멀리(62m) 빼서 옆 · 뒤 배경으로 어디인지 알아보게. 설 자리 7m 안의 작은 소품은 빼요. 기울기(pitch 18°)는 실험체 렌더와 같게. 실험체가 서는 자리와 맞게 배경을 살짝 비스듬히 까는 건
 렌더해서 전투 화면에 놓아 본 뒤 고쳐요 (SG 12-02 12:28).
 
 map-export.ps1 이 꺼낸 .glb (이름 = 장면 경로, '/' 대신 '~'):
@@ -139,12 +140,14 @@ def parse_args():
         "areas": "",
         "yaws": "0,90,180,270",
         "size": "1920x1080",
-        "distance": "46",
+        "distance": "62",
         "pitch": "18",
         "radius": "95",
-        "fov": "40",
+        "fov": "62",
         "engine": "EEVEE",
         "brush": "0",
+        "shift": "0.2",
+        "clear": "7",
     }
     i = 0
     while i < len(argv):
@@ -198,6 +201,24 @@ def segment_distance(a, b, p):
     ab = b - a
     t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
     return t, (a + ab * t - p).length
+
+
+def banner_ground(objs):
+    """지역 이름 노드 → 그 아래 메시들의 가장 낮은 z (깃발 밑동 = 땅)"""
+    out = {}
+    by_name = {o.name.split(".")[0]: o for o in objs}
+    for area in AREAS_KO:
+        node = by_name.get(area)
+        if node is None:
+            continue
+        zs = [
+            (k.matrix_world @ Vector(corner)).z
+            for k in node.children_recursive
+            if k.type == "MESH"
+            for corner in k.bound_box
+        ]
+        out[area] = min(zs) if zs else node.matrix_world.translation.z
+    return out
 
 
 def banner_centers(objs):
@@ -283,6 +304,7 @@ def main():
     centers = banner_centers(banner_objs)
     if not centers:
         raise SystemExit("지역 깃발(Lumia_Banner_Set)을 못 찾았어요")
+    ground_of = banner_ground(banner_objs)
     for o in banner_objs:  # 깃발 자체는 그림에 안 넣어요
         o.hide_render = True
     banner_set = set(banner_objs)
@@ -324,6 +346,8 @@ def main():
     cam_data.lens_unit = "FOV"
     cam_data.angle = math.radians(float(opts["fov"]))
     cam_data.clip_end = 1000
+    # 서는 땅(가운데)이 그림 아래쪽에 오게 화면을 위로 밀어요 (배경 건물은 위 · 옆에 보이게)
+    cam_data.shift_y = float(opts["shift"])
     cam = bpy.data.objects.new("ER_Cam", cam_data)
     sc.collection.objects.link(cam)
     sc.camera = cam
@@ -348,14 +372,21 @@ def main():
         pos = {o.name: world_center(o) for o in meshes}
         rad = {o.name: world_radius(o) for o in meshes}
         # 땅 높이: 가운데 가까운 메시들의 낮은 쪽
-        near = [p for p in pos.values() if (p.xy - c.xy).length < 25]
-        ground = sorted(p.z for p in near)[len(near) // 4] if near else c.z
-        target = Vector((c.x, c.y, ground + 1.2))
+        # 땅 높이 = 지역 깃발 밑동 (깃발은 땅에 서 있어요). 실험체는 이 높이의 가운데 땅에 서요
+        ground = ground_of.get(area, c.z)
+        target = Vector((c.x, c.y, ground))
         shown = 0
+        clear = float(opts["clear"])
         for o in meshes:
             far = (pos[o.name].xy - c.xy).length > radius
-            o.hide_render = far
-            shown += not far
+            # 실험체가 설 자리(가운데 clear m 안)의 작은 소품은 빼요 (바닥 · 큰 건물은 그대로)
+            standing = (
+                (pos[o.name].xy - target.xy).length < clear
+                and rad[o.name] < 6
+                and pos[o.name].z > ground + 0.3
+            )
+            o.hide_render = far or standing
+            shown += not o.hide_render
         files_out = []
         for yaw in yaws:
             a = math.radians(yaw)
