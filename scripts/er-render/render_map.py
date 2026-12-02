@@ -1,0 +1,269 @@
+# SPDX-FileCopyrightText: 2026 SG
+# SPDX-License-Identifier: AGPL-3.0-only
+"""블서로그: 루미아 섬 지역 배경 렌더 (블렌더 5.x, 배경 실행)
+
+  blender -b --factory-startup -P render_map.py -- --glb-dir <maps\\glb> --out <maps\\render>
+      [--areas Alley,Hotel] [--yaws 0,90,180,270] [--size 1920x1080] [--distance 46] [--pitch 18]
+      [--radius 95] [--fov 40] [--engine EEVEE]
+
+기울기(pitch 18°)는 실험체 렌더와 같게 시작해요. 실험체가 서는 자리와 맞게 배경을 살짝 비스듬히 까는 건
+렌더해서 전투 화면에 놓아 본 뒤 고쳐요 (SG 12-02 12:28).
+
+map-export.ps1 이 꺼낸 .glb (이름 = 장면 경로, '/' 대신 '~'):
+  Map_Lumia_01~<묶음>.glb (건물 · 소품 18묶음) · Grass~Grass_<지역>.glb · Envrionment~Trees.glb 등
+  Envrionment~Lumia_Banner_Set.glb 의 지역 깃발 21개 위치를 지역 가운데로 써요 (좌표 변환을 따로 안 해도 맞아요).
+
+지역마다 카메라를 깃발 위치에 두고 yaw 4방향으로 찍어요. 가운데에서 radius 미터 넘게 떨어진 물체는 그 지역 렌더에서 빼요.
+결과: <out>/<지역>_<yaw>.png · <out>/sheet.png (작게 모아 본 것) · <out>/areas.json
+"""
+
+import json
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+AREAS_KO = {
+    "Alley": "골목길",
+    "Archery": "양궁장",
+    "BargeShip": "바지선",
+    "Cemetery": "묘지",
+    "Church": "성당",
+    "Factory": "공장",
+    "FireStation": "소방서",
+    "Forest": "숲",
+    "GasStation": "주유소",
+    "Harbor": "항구",
+    "Hospital": "병원",
+    "Hotel": "호텔",
+    "Laboratory": "연구소",
+    "PoliceStation": "경찰서",
+    "Pond": "연못",
+    "Sandy_Beach": "모래사장",
+    "School": "학교",
+    "Stream": "개울",
+    "Temple": "절",
+    "Uptown": "고급 주택가",
+    "Warehouse": "창고",
+}
+SKIP_GLB = ("~ReadyRoom", "~Event", "Seceret_Laboratory")
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    opts = {
+        "glb-dir": "",
+        "out": "",
+        "areas": "",
+        "yaws": "0,90,180,270",
+        "size": "1920x1080",
+        "distance": "46",
+        "pitch": "18",
+        "radius": "95",
+        "fov": "40",
+        "engine": "EEVEE",
+    }
+    i = 0
+    while i < len(argv):
+        key = argv[i].lstrip("-")
+        if key not in opts or i + 1 >= len(argv):
+            raise SystemExit(f"모르는 옵션: {argv[i]}")
+        opts[key] = argv[i + 1]
+        i += 2
+    if not opts["glb-dir"] or not opts["out"]:
+        raise SystemExit(__doc__)
+    return opts
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_glb(path):
+    before = set(bpy.data.objects)
+    try:
+        bpy.ops.import_scene.gltf(filepath=path)
+    except Exception as e:  # noqa: BLE001 — 한 묶음이 안 읽혀도 나머지로
+        print(f"[er-map] 못 읽음 {os.path.basename(path)}: {e}", flush=True)
+        return []
+    return [o for o in bpy.data.objects if o not in before]
+
+
+def world_center(ob):
+    if ob.type == "MESH" and ob.data and len(ob.data.vertices):
+        pts = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+        return sum(pts, Vector()) / 8.0
+    return ob.matrix_world.translation.copy()
+
+
+def banner_centers(objs):
+    """Lumia_Banner_Set 아래 지역 이름 노드 → 그 아래 메시들의 가운데 (없으면 노드 위치)"""
+    centers = {}
+    by_name = {o.name.split(".")[0]: o for o in objs}
+    for area in AREAS_KO:
+        node = by_name.get(area)
+        if node is None:
+            continue
+        kids = [c for c in node.children_recursive if c.type == "MESH"]
+        if kids:
+            pts = [world_center(c) for c in kids]
+            centers[area] = sum(pts, Vector()) / len(pts)
+        else:
+            centers[area] = node.matrix_world.translation.copy()
+    return centers
+
+
+def setup_world(engine, size):
+    sc = bpy.context.scene
+    w, h = (int(x) for x in size.lower().split("x"))
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.film_transparent = False
+    if engine.upper() == "CYCLES":
+        sc.render.engine = "CYCLES"
+        sc.cycles.samples = 64
+    else:
+        sc.render.engine = (
+            "BLENDER_EEVEE_NEXT"
+            if "BLENDER_EEVEE_NEXT"
+            in [
+                e.identifier
+                for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+            ]
+            else "BLENDER_EEVEE"
+        )
+    world = bpy.data.worlds.new("ER_Sky")
+    sc.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (0.62, 0.76, 0.92, 1.0)  # 맑은 하늘
+    bg.inputs[1].default_value = 0.9
+    sun = bpy.data.lights.new("ER_Sun", "SUN")
+    sun.energy = 2.4
+    sun.angle = math.radians(3)
+    so = bpy.data.objects.new("ER_Sun", sun)
+    so.rotation_euler = (math.radians(52), 0, math.radians(35))
+    sc.collection.objects.link(so)
+    try:
+        sc.view_settings.view_transform = "AgX"  # 밝은 곳이 하얗게 날아가지 않게
+    except TypeError:
+        sc.view_settings.view_transform = "Filmic"
+    return sc
+
+
+def main():
+    opts = parse_args()
+    clear_scene()
+    sc = setup_world(opts["engine"], opts["size"])
+    os.makedirs(opts["out"], exist_ok=True)
+
+    files = sorted(f for f in os.listdir(opts["glb-dir"]) if f.lower().endswith(".glb"))
+    banner_objs, scene_objs = [], []
+    for f in files:
+        if any(s in f for s in SKIP_GLB):
+            continue
+        objs = import_glb(os.path.join(opts["glb-dir"], f))
+        print(f"[er-map] {f}: {len(objs)}", flush=True)
+        if "Lumia_Banner_Set" in f:
+            banner_objs = objs
+        scene_objs += objs
+    meshes = [o for o in scene_objs if o.type == "MESH"]
+    centers = banner_centers(banner_objs)
+    if not centers:
+        raise SystemExit("지역 깃발(Lumia_Banner_Set)을 못 찾았어요")
+    for o in banner_objs:  # 깃발 자체는 그림에 안 넣어요
+        o.hide_render = True
+    mesh_pos = {o.name: world_center(o) for o in meshes}
+
+    want = [
+        a
+        for a in (opts["areas"].split(",") if opts["areas"] else AREAS_KO)
+        if a in centers
+    ]
+    yaws = [float(y) for y in opts["yaws"].split(",") if y.strip()]
+    dist, pitch, radius = (
+        float(opts["distance"]),
+        math.radians(float(opts["pitch"])),
+        float(opts["radius"]),
+    )
+    cam_data = bpy.data.cameras.new("ER_Cam")
+    cam_data.lens_unit = "FOV"
+    cam_data.angle = math.radians(float(opts["fov"]))
+    cam_data.clip_end = 1000
+    cam = bpy.data.objects.new("ER_Cam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    up = Vector((0, 0, 1))
+    info = {"areas": {}, "yaws": yaws, "size": opts["size"]}
+    for area in want:
+        c = centers[area]
+        # 땅 높이: 가운데 가까운 메시들의 가장 낮은 쪽 근처
+        near = [p for n, p in mesh_pos.items() if (p.xy - c.xy).length < 25]
+        ground = sorted(p.z for p in near)[len(near) // 4] if near else c.z
+        target = Vector((c.x, c.y, ground + 1.2))
+        shown = 0
+        for o in meshes:
+            if o.hide_render and o in banner_objs:
+                continue
+            far = (mesh_pos[o.name].xy - c.xy).length > radius
+            o.hide_render = far
+            shown += not far
+        files_out = []
+        for yaw in yaws:
+            a = math.radians(yaw)
+            back = Vector((math.sin(a), -math.cos(a), 0)) * (dist * math.cos(pitch))
+            cam.location = target + back + up * (dist * math.sin(pitch))
+            direction = target - cam.location
+            cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+            path = os.path.join(opts["out"], f"{area}_{int(yaw):03d}.png")
+            sc.render.filepath = path
+            bpy.ops.render.render(write_still=True)
+            files_out.append(os.path.basename(path))
+            print(
+                f"[er-map] {area} ({AREAS_KO[area]}) yaw {int(yaw)}: {shown}개",
+                flush=True,
+            )
+        info["areas"][area] = {
+            "ko": AREAS_KO[area],
+            "center": [round(c.x, 2), round(c.y, 2), round(ground, 2)],
+            "shown": shown,
+            "files": files_out,
+        }
+    with open(os.path.join(opts["out"], "areas.json"), "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False, indent=1)
+    make_sheet(opts["out"], info)
+    print("[er-map] 끝", flush=True)
+
+
+def make_sheet(out, info):
+    """지역 × yaw 를 작게 모아 한 장 (블렌더 이미지로, PIL 없이)"""
+    rows = list(info["areas"].items())
+    if not rows:
+        return
+    cw, ch = 384, 216
+    cols = len(info["yaws"])
+    W, H = cols * cw, len(rows) * ch
+    sheet = bpy.data.images.new("ER_Sheet", W, H, alpha=False)
+    px = [0.0] * (W * H * 4)
+    for r, (area, a) in enumerate(rows):
+        for k, name in enumerate(a["files"]):
+            img = bpy.data.images.load(os.path.join(out, name))
+            img.scale(cw, ch)
+            src = list(img.pixels)
+            y0 = (len(rows) - 1 - r) * ch
+            for y in range(ch):
+                d = ((y0 + y) * W + k * cw) * 4
+                s = y * cw * 4
+                px[d : d + cw * 4] = src[s : s + cw * 4]
+            bpy.data.images.remove(img)
+    sheet.pixels = px
+    sheet.filepath_raw = os.path.join(out, "sheet.png")
+    sheet.file_format = "PNG"
+    sheet.save()
+
+
+if __name__ == "__main__":
+    main()

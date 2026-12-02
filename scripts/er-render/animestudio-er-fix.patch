@@ -1,4 +1,4 @@
-From b6e94aaedf04cd935f9f2432ae426136fb10d65f Mon Sep 17 00:00:00 2001
+From e7c84b26e4cbbd5fa5f355f41fa5ed7ed0fa08fb Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -6,7 +6,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
 
 ---
  AnimeStudio.CLI/AnimeStudio.CLI.csproj        |   2 +-
- AnimeStudio.CLI/ErFix.cs                      | 245 ++++++++++++
+ AnimeStudio.CLI/ErFix.cs                      | 337 ++++++++++++++++
  AnimeStudio.CLI/Exporter.cs                   |  15 +-
  AnimeStudio.CLI/Program.cs                    |   3 +-
  AnimeStudio.CLI/Studio.cs                     |  11 +-
@@ -22,7 +22,7 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
  AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 17 files changed, 936 insertions(+), 151 deletions(-)
+ 17 files changed, 1028 insertions(+), 151 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
@@ -42,10 +42,10 @@ index e7edc4a..dd19ee0 100644
  	<RuntimeIdentifier>win-x64</RuntimeIdentifier>
 diff --git a/AnimeStudio.CLI/ErFix.cs b/AnimeStudio.CLI/ErFix.cs
 new file mode 100644
-index 0000000..1f05f93
+index 0000000..c7018cf
 --- /dev/null
 +++ b/AnimeStudio.CLI/ErFix.cs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,337 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -128,6 +128,98 @@ index 0000000..1f05f93
 +            ModelConverter.ExtraClips.Clear();
 +            ModelConverter.ExtraClips.AddRange(picked);
 +            Logger.Info($"[er-fix] lazy={LazyObjects.Enabled} picked {picked.Count} animation clips by name ({animPattern})");
++            ExportSceneObjects(assetsManager);
++        }
++
++        // ER_EXPORT_GO=<regex on the hierarchy path, e.g. ^Map_Lumia_01/Hotel$>, ER_EXPORT_GO_OUT=<folder>,
++        // ER_EXPORT_GO_FILE=<scene file, default level2>: every matching GameObject (with its children,
++        // MeshRenderer objects too) is written as one .glb named after its path ('/' -> '~')
++        private static void ExportSceneObjects(AssetsManager assetsManager)
++        {
++            var pattern = Environment.GetEnvironmentVariable("ER_EXPORT_GO");
++            var outDir = Environment.GetEnvironmentVariable("ER_EXPORT_GO_OUT");
++            if (string.IsNullOrEmpty(pattern) || string.IsNullOrEmpty(outDir))
++                return;
++            var fileName = Environment.GetEnvironmentVariable("ER_EXPORT_GO_FILE");
++            if (string.IsNullOrEmpty(fileName)) fileName = "level2";
++            var regex = new Regex(pattern, RegexOptions.IgnoreCase);
++            var file = assetsManager.assetsFileList.FirstOrDefault(f => f.fileName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
++            if (file == null)
++            {
++                Logger.Warning($"[er-fix] scene file {fileName} not found");
++                return;
++            }
++            var gameObjects = new Dictionary<long, GameObject>();
++            var father = new Dictionary<long, long>();
++            var owner = new Dictionary<long, long>();
++            foreach (var obj in file.Objects.ToArray())
++            {
++                try
++                {
++                    var parsed = obj.GetType() == typeof(Object) ? LazyObjects.Upgrade(file, obj) : obj;
++                    if (parsed is GameObject go)
++                        gameObjects[obj.m_PathID] = go;
++                    else if (parsed is Transform t)
++                    {
++                        father[obj.m_PathID] = t.m_Father.m_PathID;
++                        owner[obj.m_PathID] = t.m_GameObject.m_PathID;
++                    }
++                }
++                catch (Exception e)
++                {
++                    Logger.Warning($"[er-fix] scene read {obj.type} {obj.m_PathID}: {e.Message}");
++                }
++            }
++            string NameOf(long transform) =>
++                owner.TryGetValue(transform, out var g) && gameObjects.TryGetValue(g, out var go) ? go.m_Name : "?";
++            string PathOf(long transform)
++            {
++                var parts = new List<string>();
++                for (int guard = 0; transform != 0 && guard < 64; guard++)
++                {
++                    parts.Add(NameOf(transform));
++                    transform = father.TryGetValue(transform, out var f) ? f : 0;
++                }
++                parts.Reverse();
++                return string.Join("/", parts);
++            }
++            var options = new ModelConverter.Options()
++            {
++                imageFormat = Properties.Settings.Default.convertType,
++                game = Studio.Game,
++                collectAnimations = false,
++                exportMaterials = false,
++                materials = new HashSet<Material>(),
++                uvs = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, (bool, int)>>(Properties.Settings.Default.uvs),
++                texs = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, int>>(Properties.Settings.Default.texs),
++            };
++            Directory.CreateDirectory(outDir);
++            var saved = new List<string>();
++            foreach (var transform in father.Keys.ToList())
++            {
++                var path = PathOf(transform);
++                if (!regex.IsMatch(path) || !gameObjects.TryGetValue(owner[transform], out var go))
++                    continue;
++                try
++                {
++                    var convert = new ModelConverter(go, options);
++                    if (convert.MeshList.Count == 0)
++                    {
++                        Logger.Info($"[er-fix] scene {path}: no mesh");
++                        continue;
++                    }
++                    var safe = string.Concat(path.Replace('/', '~').Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
++                    WriteGlb(convert, Path.Combine(outDir, safe));
++                    saved.Add($"{path}\t{convert.MeshList.Count}");
++                    Logger.Info($"[er-fix] scene {path}: {convert.MeshList.Count} meshes, {convert.TextureList.Count} textures");
++                }
++                catch (Exception e)
++                {
++                    Logger.Warning($"[er-fix] scene {path} failed: {e.Message}");
++                }
++            }
++            File.WriteAllLines(Path.Combine(outDir, "scene-export.tsv"), saved, new UTF8Encoding(false));
++            Logger.Info($"[er-fix] scene export: {saved.Count} objects from {fileName} to {outDir}");
 +        }
 +
 +        private static void DumpNamed(StreamWriter writer, SerializedFile file, Object obj, Regex goRegex)
