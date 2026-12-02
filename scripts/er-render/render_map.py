@@ -179,6 +179,81 @@ def import_glb(path):
     return [o for o in bpy.data.objects if o not in before]
 
 
+# 그림에 안 넣는 도우미 메시 (12-03): 가짜 그림자 상자(_SH, Common_System_FakeShadow) · 지붕 숨김 판정(FadeColl) ·
+# 기준점(Anchor) — 하얀 상자 · 판으로 찍혀 땅 · 건물을 덮었어요. 재질 Lit(유니티 기본 회색)은 이런 도우미에만 써요
+JUNK_MAT_RX = re.compile(r"(?i)^(common_system_fakeshadow|lit)(\.\d{3})?$")
+JUNK_NAME_RX = re.compile(r"(?i)(_sh|fadecoll?|_coll|_anchor)(\.\d{3})?$")
+# 물 (Water4Simple_*): 색 자리에 물결 노멀 맵이 들어가 분홍 바다 → 물빛 (게임 _BaseColor · _ReflectionColor 사이, sRGB)
+WATER_RX = re.compile(r"(?i)^water4simple|^fx_.*water")
+WATER_SRGB = (0.16, 0.36, 0.38)
+# 색 자리에 들어간 노멀 맵 이름 (…N.png · …_N · Normal) → 색 그림이 없으면 회색으로
+NORMAL_IMG_RX = re.compile(r"N\.(png|jpe?g|tga)$|(?i:normal)")
+
+
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def drop_junk(objs):
+    """도우미 메시를 지우고 남은 오브젝트들"""
+    keep = []
+    for o in objs:
+        mats = [s.material.name for s in o.material_slots if s.material] if o.type == "MESH" else []
+        if o.type == "MESH" and (
+            JUNK_NAME_RX.search(o.name) or (mats and all(JUNK_MAT_RX.search(m) for m in mats))
+        ):
+            bpy.data.objects.remove(o, do_unlink=True)
+            continue
+        keep.append(o)
+    return keep
+
+
+def base_image_name(bsdf):
+    for link in bsdf.inputs["Base Color"].links:
+        node = link.from_node
+        if node.type == "TEX_IMAGE" and node.image:
+            return node.image.name
+    return ""
+
+
+def fix_without_png(mat, bsdf):
+    """색 그림이 없는 재질: 물은 물빛, 색 자리에 노멀 맵이 있으면 회색"""
+    name = re.sub(r"\.\d{3}$", "", mat.name)
+    links = mat.node_tree.links
+    if WATER_RX.search(name):
+        for link in list(bsdf.inputs["Base Color"].links):
+            links.remove(link)
+        bsdf.inputs["Base Color"].default_value = (*[srgb_to_linear(c) for c in WATER_SRGB], 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.08
+        for link in list(bsdf.inputs["Alpha"].links):
+            links.remove(link)
+        bsdf.inputs["Alpha"].default_value = 1.0
+        return True
+    if NORMAL_IMG_RX.search(base_image_name(bsdf)):
+        for link in list(bsdf.inputs["Base Color"].links):
+            links.remove(link)
+        bsdf.inputs["Base Color"].default_value = (0.42, 0.42, 0.42, 1.0)
+        return True
+    return False
+
+
+def use_alpha(mat, bsdf, tex):
+    """색 그림의 알파로 잘라내요 (풀 · 나뭇잎 · 덤불: 알파를 안 쓰면 검은 네모로 찍혔어요)"""
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    cut = nodes.new("ShaderNodeMath")
+    cut.operation = "GREATER_THAN"
+    cut.inputs[1].default_value = 0.5
+    cut.location = (tex.location.x + 250, tex.location.y - 250)
+    for link in list(bsdf.inputs["Alpha"].links):
+        links.remove(link)
+    links.new(tex.outputs["Alpha"], cut.inputs[0])
+    links.new(cut.outputs["Value"], bsdf.inputs["Alpha"])
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "DITHERED"
+    elif hasattr(mat, "blend_method"):
+        mat.blend_method = "CLIP"
+
+
 def safe_name(name):
     """윈도 파일 이름에 못 쓰는 글자를 _ 로 (map_textures.py 와 같은 규칙)"""
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip() or "_"
@@ -200,11 +275,14 @@ def apply_textures(objs, tex_dir):
             base = re.sub(r"\.\d{3}$", "", mat.name)
             path = os.path.join(tex_dir, safe_name(base) + ".png")
             mat["er_tex"] = int(os.path.exists(path))
-            if not mat["er_tex"] or not mat.node_tree:
+            if not mat.node_tree:
                 continue
             nodes, links = mat.node_tree.nodes, mat.node_tree.links
             bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
             if bsdf is None:
+                continue
+            if not mat["er_tex"]:
+                fix_without_png(mat, bsdf)
                 continue
             img = bpy.data.images.get(os.path.basename(path)) or bpy.data.images.load(path, check_existing=True)
             tex = nodes.new("ShaderNodeTexImage")
@@ -214,10 +292,8 @@ def apply_textures(objs, tex_dir):
             for link in list(bsdf.inputs["Base Color"].links):
                 links.remove(link)
             links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-            if img.depth == 32 and bsdf.inputs["Alpha"].links:
-                for link in list(bsdf.inputs["Alpha"].links):
-                    links.remove(link)
-                links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            if img.depth == 32:
+                use_alpha(mat, bsdf, tex)
             # 색 자리에 있던 노멀 맵이 거칠기 · 노멀로도 이어져 있으면 그대로 둬요 (빛만 조금 달라요)
             count += 1
     return count
@@ -344,7 +420,7 @@ def main():
     ]
     banner_objs, base_objs = [], []
     for f in base:
-        objs = import_glb(os.path.join(glb_dir, f))
+        objs = drop_junk(import_glb(os.path.join(glb_dir, f)))
         n = apply_textures(objs, opts["tex-dir"])
         print(f"[er-map] {f}: {len(objs)} (섬 전체, 색 그림 {n}개)", flush=True)
         if "Lumia_Banner_Set" in f:
@@ -412,7 +488,7 @@ def main():
             bpy.data.orphans_purge(do_recursive=True)
         for f in need:
             if f not in loaded:
-                loaded[f] = import_glb(os.path.join(glb_dir, f))
+                loaded[f] = drop_junk(import_glb(os.path.join(glb_dir, f)))
                 n = apply_textures(loaded[f], opts["tex-dir"])
                 print(f"[er-map] {f}: {len(loaded[f])} (색 그림 {n}개)", flush=True)
         meshes = [

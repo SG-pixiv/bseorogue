@@ -24,8 +24,8 @@ from pathlib import Path
 
 from PIL import Image
 
-# GraphicsFormat → (BCn 번호, 4x4 칸 하나 바이트, 알파 있음)
-FORMATS = {96: (1, 8, False), 97: (1, 8, False), 100: (3, 16, True), 101: (3, 16, True)}
+# GraphicsFormat → (BCn 번호, 4x4 칸 하나 바이트)
+FORMATS = {96: (1, 8), 97: (1, 8), 100: (3, 16), 101: (3, 16)}
 HEADER_INTS = 19
 
 
@@ -55,7 +55,7 @@ def read_array(path: Path) -> dict:
 
 
 def slice_image(arr: dict, idx: int) -> Image.Image:
-    bc, block, alpha = FORMATS[arr["format"]]
+    bc, block = FORMATS[arr["format"]]
     per = 0
     mw, mh = arr["w"], arr["h"]
     for _ in range(arr["mips"]):
@@ -68,7 +68,9 @@ def slice_image(arr: dict, idx: int) -> Image.Image:
     top = ((arr["w"] + 3) // 4) * ((arr["h"] + 3) // 4) * block
     start = per * idx
     img = Image.frombytes("RGBA", (arr["w"], arr["h"]), arr["data"][start : start + top], "bcn", bc)
-    return img if alpha else img.convert("RGB")
+    # BC1 도 칸마다 '구멍'(투명)을 가질 수 있어요 (풀 · 나뭇잎). 알파를 실제로 쓰면 RGBA 로 남겨요 (12-03 검은 구멍)
+    lo, _ = img.getchannel("A").getextrema()
+    return img if lo < 250 else img.convert("RGB")
 
 
 def read_materials(tsv: Path) -> dict[str, dict]:
