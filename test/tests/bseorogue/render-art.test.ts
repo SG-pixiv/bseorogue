@@ -25,8 +25,8 @@ import { describe, expect, it } from "vitest";
 
 const ASSETS = join(__dirname, "../../../assets");
 
-/** 아직 다시 렌더를 기다리는 실험체 (docs 4-34 fix-1202b: 설린 82 · 미르카 85) */
-const SKIPPED = [82, 85];
+/** 아직 다시 렌더를 기다리는 실험체 (12-03 새벽 fix-1202b 로 다 들어옴, 91명) */
+const SKIPPED: number[] = [];
 
 describe("블서로그 3D 렌더 그림 (12-02)", () => {
   it("발 기준점은 팬키트 그림과 같은 자리 (96칸, 아래에서 3칸 위)", () => {

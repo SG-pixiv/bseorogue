@@ -221,7 +221,43 @@
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "27_back_shriken": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "27_back_tonfa": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "27_back_twohandsword": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "27_front": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "27_front_shriken": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "27_front_tonfa": {
+  "name": "alex",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "27_front_twohandsword": {
   "name": "alex",
   "frames": 72,
   "k": 3.0,
@@ -959,6 +995,18 @@
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "82_back": {
+  "name": "xuelin",
+  "frames": 68,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "82_front": {
+  "name": "xuelin",
+  "frames": 68,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "83_back": {
   "name": "henry",
   "frames": 70,
@@ -992,6 +1040,18 @@
  "84_front_twinblade": {
   "name": "blair",
   "frames": 70,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "85_back": {
+  "name": "mirka",
+  "frames": 66,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "85_front": {
+  "name": "mirka",
+  "frames": 66,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
