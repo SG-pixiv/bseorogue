@@ -1050,7 +1050,8 @@ export abstract class BattleAnim {
                   0,
                   spriteSource.texture,
                   spriteSource.frame.name,
-                  true,
+                  // 블서로그 12-02: 실험체 그림은 그림자를 직접 그려요 (3D 렌더 프레임에 셰이더 그림자를 얹으면 어긋나요)
+                  erCodeOfSpecies((isUser ? user : target).species.speciesId) == null,
                 );
                 ["spriteColors", "fusionSpriteColors"].forEach(k =>
                   sprite.setRenderNodeData(
