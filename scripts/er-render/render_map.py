@@ -4,7 +4,7 @@
 
   blender -b --factory-startup -P render_map.py -- --glb-dir <maps\\glb> --out <maps\\render>
       [--areas Alley,Hotel] [--yaws 0,90,180,270] [--size 1920x1080] [--distance 46] [--pitch 18]
-      [--radius 95] [--fov 40] [--engine EEVEE]
+      [--radius 95] [--fov 40] [--engine EEVEE] [--brush 0]
 
 기울기(pitch 18°)는 실험체 렌더와 같게 시작해요. 실험체가 서는 자리와 맞게 배경을 살짝 비스듬히 까는 건
 렌더해서 전투 화면에 놓아 본 뒤 고쳐요 (SG 12-02 12:28).
@@ -13,6 +13,8 @@ map-export.ps1 이 꺼낸 .glb (이름 = 장면 경로, '/' 대신 '~'):
   Map_Lumia_01~<묶음>.glb (건물 · 소품 18묶음) · Grass~Grass_<지역>.glb · Envrionment~Trees.glb 등
   Envrionment~Lumia_Banner_Set.glb 의 지역 깃발 21개 위치를 지역 가운데로 써요 (좌표 변환을 따로 안 해도 맞아요).
 
+나무 · 바위 · 담쟁이 · 바다 · 전봇대 · 신호등 · 깃발은 처음에 한 번 불러 두고, 건물 묶음 · 풀은 지역마다 근처 것(AREA_GROUPS)만
+불렀다가 다음 지역에 안 쓰면 지워요 (12-02 첫 실행: 한 번에 다 부르니 덤불 4만 개 + 풀 2만 개로 30분 넘게 불러오기만 함).
 지역마다 카메라를 깃발 위치에 두고 yaw 4방향으로 찍어요. 가운데에서 radius 미터 넘게 떨어진 물체는 그 지역 렌더에서 빼요.
 결과: <out>/<지역>_<yaw>.png · <out>/sheet.png (작게 모아 본 것) · <out>/areas.json
 """
@@ -49,6 +51,84 @@ AREAS_KO = {
     "Warehouse": "창고",
 }
 SKIP_GLB = ("~ReadyRoom", "~Event", "Seceret_Laboratory")
+# 처음에 한 번만 불러 두는 섬 전체 묶음 (나머지 건물 · 풀 묶음은 지역마다 근처 것만 불렀다가 지워요)
+BASE_GLB = (
+    "Lumia_Banner_Set",
+    "Envrionment~Trees",
+    "Envrionment~Rocks",
+    "Envrionment~Ivy",
+    "Envrionment~Sea",
+    "Envrionment~UtilityPoles",
+    "Envrionment~Traffic_light",
+)
+# 덤불(System_Brush)은 날씨마다 같은 덤불이 따로 있어 물체가 4만 개 넘게 → 기본으로 빼요 (--brush 1 이면 넣음)
+BRUSH_GLB = "Envrionment~System_Brush"
+# 지역(깃발) → 그 지역 물체가 든 건물 묶음 (12-02 map-check: 깃발과 가까운 물체 비율 5% 넘는 묶음)
+AREA_GROUPS = {
+    "Alley": ["Alley", "Downtown"],
+    "GasStation": ["Alley", "School", "Archery"],
+    "PoliceStation": ["Downtown", "Temple", "Alley"],
+    "FireStation": ["Downtown", "School"],
+    "Archery": ["Archery", "School"],
+    "School": ["School", "Archery", "Hotel"],
+    "Hotel": ["Hotel", "Sandy_Beach", "School"],
+    "Sandy_Beach": ["Sandy_Beach", "Hotel", "Forest"],
+    "Forest": ["Forest", "Laboratory", "Uptown"],
+    "Uptown": ["Uptown", "Forest"],
+    "Laboratory": ["Laboratory", "Cemetery", "Forest", "Downtown"],
+    "Cemetery": ["Cemetery", "Church"],
+    "Church": ["Church", "Cemetery"],
+    "Warehouse": ["Harbor", "Church"],
+    "Harbor": ["Harbor", "Factory"],
+    "BargeShip": ["Barge", "Factory"],
+    "Factory": ["Factory", "Barge", "Harbor"],
+    "Hospital": ["Hospital", "Pond"],
+    "Pond": ["Pond", "Hospital"],
+    "Stream": ["Pond", "Hospital", "Temple"],
+    "Temple": ["Temple", "Pond"],
+}
+# 건물 묶음 → 그 묶음의 풀
+GRASS_OF = {
+    "Alley": "Grass_Alley",
+    "Archery": "Grass_Archery",
+    "Cemetery": "Grass_Cemetry",
+    "Church": "Grass_Church",
+    "Downtown": "Grass_Downtown",
+    "Factory": "Grass_Factory",
+    "Forest": "Grass_Forest",
+    "Harbor": "Grass_Harbor",
+    "Hospital": "Grass_Hospital",
+    "Hotel": "Grass_Hotel",
+    "Pond": "Grass_Pond",
+    "Sandy_Beach": "Grass_SandBeach",
+    "School": "Grass_School",
+    "Temple": "Grass_Temple",
+    "Uptown": "Grass_Uptown",
+}
+# 묶음을 덜 바꾸게 도는 순서 (이웃 지역끼리)
+AREA_ORDER = [
+    "Alley",
+    "GasStation",
+    "PoliceStation",
+    "FireStation",
+    "Archery",
+    "School",
+    "Hotel",
+    "Sandy_Beach",
+    "Forest",
+    "Uptown",
+    "Laboratory",
+    "Cemetery",
+    "Church",
+    "Warehouse",
+    "Harbor",
+    "BargeShip",
+    "Factory",
+    "Hospital",
+    "Pond",
+    "Stream",
+    "Temple",
+]
 
 
 def parse_args():
@@ -64,6 +144,7 @@ def parse_args():
         "radius": "95",
         "fov": "40",
         "engine": "EEVEE",
+        "brush": "0",
     }
     i = 0
     while i < len(argv):
@@ -160,27 +241,56 @@ def main():
     sc = setup_world(opts["engine"], opts["size"])
     os.makedirs(opts["out"], exist_ok=True)
 
-    files = sorted(f for f in os.listdir(opts["glb-dir"]) if f.lower().endswith(".glb"))
-    banner_objs, scene_objs = [], []
-    for f in files:
-        if any(s in f for s in SKIP_GLB):
-            continue
-        objs = import_glb(os.path.join(opts["glb-dir"], f))
-        print(f"[er-map] {f}: {len(objs)}", flush=True)
+    glb_dir = opts["glb-dir"]
+    files = sorted(
+        f
+        for f in os.listdir(glb_dir)
+        if f.lower().endswith(".glb") and not any(x in f for x in SKIP_GLB)
+    )
+    base = [
+        f
+        for f in files
+        if any(b in f for b in BASE_GLB) or (opts["brush"] == "1" and BRUSH_GLB in f)
+    ]
+    banner_objs, base_objs = [], []
+    for f in base:
+        objs = import_glb(os.path.join(glb_dir, f))
+        print(f"[er-map] {f}: {len(objs)} (섬 전체)", flush=True)
         if "Lumia_Banner_Set" in f:
             banner_objs = objs
-        scene_objs += objs
-    meshes = [o for o in scene_objs if o.type == "MESH"]
+        base_objs += objs
     centers = banner_centers(banner_objs)
     if not centers:
         raise SystemExit("지역 깃발(Lumia_Banner_Set)을 못 찾았어요")
     for o in banner_objs:  # 깃발 자체는 그림에 안 넣어요
         o.hide_render = True
-    mesh_pos = {o.name: world_center(o) for o in meshes}
+    banner_set = set(banner_objs)
+
+    def group_file(group):
+        for f in files:
+            if (
+                f.startswith(f"Map_Lumia_01~{group}.")
+                or f == f"Map_Lumia_01~{group}.glb"
+            ):
+                return f
+            if f.startswith(f"Grass~{group}.") or f == f"Grass~{group}.glb":
+                return f
+        return None
+
+    loaded = {}  # 파일 → 물체들
+
+    def need_files(area):
+        out = []
+        for g in AREA_GROUPS.get(area, []):
+            for name in (g, GRASS_OF.get(g)):
+                f = group_file(name) if name else None
+                if f and f not in out:
+                    out.append(f)
+        return out
 
     want = [
         a
-        for a in (opts["areas"].split(",") if opts["areas"] else AREAS_KO)
+        for a in (opts["areas"].split(",") if opts["areas"] else AREA_ORDER)
         if a in centers
     ]
     yaws = [float(y) for y in opts["yaws"].split(",") if y.strip()]
@@ -199,16 +309,29 @@ def main():
     up = Vector((0, 0, 1))
     info = {"areas": {}, "yaws": yaws, "size": opts["size"]}
     for area in want:
+        need = need_files(area)
+        for f in [
+            f for f in loaded if f not in need
+        ]:  # 이번 지역에 안 쓰는 묶음은 지워요
+            objs = [o for o in loaded.pop(f) if o.name in bpy.data.objects]
+            bpy.data.batch_remove(objs)
+            bpy.data.orphans_purge(do_recursive=True)
+        for f in need:
+            if f not in loaded:
+                loaded[f] = import_glb(os.path.join(glb_dir, f))
+                print(f"[er-map] {f}: {len(loaded[f])}", flush=True)
+        meshes = [
+            o for o in bpy.data.objects if o.type == "MESH" and o not in banner_set
+        ]
         c = centers[area]
-        # 땅 높이: 가운데 가까운 메시들의 가장 낮은 쪽 근처
-        near = [p for n, p in mesh_pos.items() if (p.xy - c.xy).length < 25]
+        pos = {o.name: world_center(o) for o in meshes}
+        # 땅 높이: 가운데 가까운 메시들의 낮은 쪽
+        near = [p for p in pos.values() if (p.xy - c.xy).length < 25]
         ground = sorted(p.z for p in near)[len(near) // 4] if near else c.z
         target = Vector((c.x, c.y, ground + 1.2))
         shown = 0
         for o in meshes:
-            if o.hide_render and o in banner_objs:
-                continue
-            far = (mesh_pos[o.name].xy - c.xy).length > radius
+            far = (pos[o.name].xy - c.xy).length > radius
             o.hide_render = far
             shown += not far
         files_out = []
@@ -229,6 +352,7 @@ def main():
         info["areas"][area] = {
             "ko": AREAS_KO[area],
             "center": [round(c.x, 2), round(c.y, 2), round(ground, 2)],
+            "groups": need,
             "shown": shown,
             "files": files_out,
         }
