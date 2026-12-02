@@ -1,4 +1,4 @@
-From 9e905bf343fd5b10b50abc66948f3b7d32471561 Mon Sep 17 00:00:00 2001
+From bb119fc4388437538be686b139eaef1e53b75846 Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -15,16 +15,18 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  .../AnimeStudio.PInvoke.csproj                |   2 +-
  .../AnimeStudio.Utility.csproj                |   2 +-
  AnimeStudio.Utility/ErGlb.cs                  | 377 ++++++++++++++++++
- AnimeStudio.Utility/ModelConverter.cs         | 334 ++++++++++------
+ AnimeStudio.Utility/ErMatDump.cs              |  84 ++++
+ AnimeStudio.Utility/ModelConverter.cs         | 335 ++++++++++------
  AnimeStudio/AnimeStudio.csproj                |   2 +-
  AnimeStudio/Classes/AnimationClip.cs          |   6 +-
  AnimeStudio/Classes/GameObject.cs             |   9 +-
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
  AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 17 files changed, 1043 insertions(+), 151 deletions(-)
+ 18 files changed, 1128 insertions(+), 151 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
+ create mode 100644 AnimeStudio.Utility/ErMatDump.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
 
 diff --git a/AnimeStudio.CLI/AnimeStudio.CLI.csproj b/AnimeStudio.CLI/AnimeStudio.CLI.csproj
@@ -900,8 +902,98 @@ index 0000000..b5ca81c
 +        }
 +    }
 +}
+diff --git a/AnimeStudio.Utility/ErMatDump.cs b/AnimeStudio.Utility/ErMatDump.cs
+new file mode 100644
+index 0000000..3d614e4
+--- /dev/null
++++ b/AnimeStudio.Utility/ErMatDump.cs
+@@ -0,0 +1,84 @@
++using System;
++using System.IO;
++using System.Linq;
++using System.Text;
++
++namespace AnimeStudio
++{
++    // er-fix: ER_DUMP_MATS=<file.tsv> writes every converted material's texture slots, floats and colours,
++    // with where each texture pointer leads (which file, what type) — to find map colour textures
++    // that are not Texture2D or live in a file that was not loaded. ER_DUMP_MATS_RAW=<folder> also keeps
++    // the raw bytes of texture objects that are not Texture2D (Texture2DArray etc.).
++    public static class ErMatDump
++    {
++        private static readonly string Path = Environment.GetEnvironmentVariable("ER_DUMP_MATS");
++        private static readonly string RawDir = Environment.GetEnvironmentVariable("ER_DUMP_MATS_RAW");
++        private static readonly object Sync = new object();
++        public static bool Enabled => !string.IsNullOrEmpty(Path);
++
++        private static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
++
++        public static void Dump(Material mat)
++        {
++            if (!Enabled || mat == null) return;
++            try
++            {
++                var sb = new StringBuilder();
++                var name = Clean(mat.m_Name);
++                var shader = Describe(mat, mat.m_Shader.m_FileID, mat.m_Shader.m_PathID, mat.m_Shader.TryGet<Object>(out var sh) ? sh : null);
++                sb.Append($"mat\t{name}\t{mat.assetsFile?.fileName}\t{mat.m_PathID}\tshader\t{shader}\n");
++                foreach (var kv in mat.m_SavedProperties.m_TexEnvs)
++                {
++                    var t = kv.Value.m_Texture;
++                    Object obj = null;
++                    try { t.TryGet<Object>(out obj); } catch { obj = null; }
++                    var where = Describe(mat, t.m_FileID, t.m_PathID, obj);
++                    sb.Append($"tex\t{name}\t{Clean(kv.Key)}\t{where}\t{kv.Value.m_Scale.X},{kv.Value.m_Scale.Y}\t{kv.Value.m_Offset.X},{kv.Value.m_Offset.Y}\n");
++                    if (obj != null && !(obj is Texture2D) && !string.IsNullOrEmpty(RawDir))
++                    {
++                        Directory.CreateDirectory(RawDir);
++                        var file = System.IO.Path.Combine(RawDir, $"{obj.type}_{obj.m_PathID}.bin");
++                        if (!File.Exists(file))
++                        {
++                            obj.reader.Reset();
++                            File.WriteAllBytes(file, obj.reader.ReadBytes((int)obj.reader.byteSize));
++                        }
++                    }
++                }
++                foreach (var kv in mat.m_SavedProperties.m_Floats)
++                    sb.Append($"float\t{name}\t{Clean(kv.Key)}\t{kv.Value}\n");
++                foreach (var kv in mat.m_SavedProperties.m_Colors)
++                    sb.Append($"color\t{name}\t{Clean(kv.Key)}\t{kv.Value.R},{kv.Value.G},{kv.Value.B},{kv.Value.A}\n");
++                if (mat.m_SavedProperties.m_Ints != null)
++                    foreach (var kv in mat.m_SavedProperties.m_Ints)
++                        sb.Append($"int\t{name}\t{Clean(kv.Key)}\t{kv.Value}\n");
++                lock (Sync) File.AppendAllText(Path, sb.ToString(), new UTF8Encoding(false));
++            }
++            catch (Exception e)
++            {
++                Logger.Warning($"[er-fix] mat dump {mat.m_Name}: {e.Message}");
++            }
++        }
++
++        // "<fileID>:<pathID>\t<external file or self>\t<state>\t<type>\t<name>"
++        private static string Describe(Material mat, int fileId, long pathId, Object obj)
++        {
++            string ext = "self";
++            if (fileId > 0)
++            {
++                var exts = mat.assetsFile?.m_Externals;
++                ext = exts != null && fileId - 1 < exts.Count ? Clean(exts[fileId - 1].pathName + "|" + exts[fileId - 1].fileName) : "bad-file-id";
++            }
++            if (pathId == 0) return $"{fileId}:{pathId}\t{ext}\tnull\t\t";
++            if (obj == null)
++            {
++                var loaded = fileId == 0 || mat.assetsFile?.assetsManager?.assetsFileList?.Any(f =>
++                    mat.assetsFile.m_Externals.Count >= fileId && f.fileName.Equals(mat.assetsFile.m_Externals[fileId - 1].fileName, StringComparison.OrdinalIgnoreCase)) == true;
++                return $"{fileId}:{pathId}\t{ext}\t{(loaded ? "no-object" : "file-not-loaded")}\t\t";
++            }
++            var nm = obj is NamedObject n ? n.m_Name : LazyObjects.PeekName(obj);
++            if (nm != null && nm.Length > 120) nm = nm.Substring(0, 120);
++            return $"{fileId}:{pathId}\t{ext}\tok\t{obj.type}\t{Clean(nm)}";
++        }
++    }
++}
 diff --git a/AnimeStudio.Utility/ModelConverter.cs b/AnimeStudio.Utility/ModelConverter.cs
-index 3abcfdc..ecc9599 100644
+index 3abcfdc..cc8f2fc 100644
 --- a/AnimeStudio.Utility/ModelConverter.cs
 +++ b/AnimeStudio.Utility/ModelConverter.cs
 @@ -1,6 +1,7 @@
@@ -978,7 +1070,15 @@ index 3abcfdc..ecc9599 100644
              iMesh.SubmeshList = new List<ImportedSubmesh>();
              var subHashSet = new HashSet<int>();
              var combine = false;
-@@ -727,6 +760,10 @@ namespace AnimeStudio
+@@ -706,6 +739,7 @@ namespace AnimeStudio
+ 
+                 //textures
+                 iMat.Textures = new List<ImportedMaterialTexture>();
++                ErMatDump.Dump(mat); // er-fix
+                 foreach (var texEnv in mat.m_SavedProperties.m_TexEnvs)
+                 {
+                     if (!texEnv.Value.m_Texture.TryGet<Texture2D>(out var m_Texture2D)) //TODO other Texture
+@@ -727,6 +761,10 @@ namespace AnimeStudio
                          dest = 2;
                      else if (texEnv.Key.Contains("Normal"))
                          dest = 1;
@@ -989,7 +1089,7 @@ index 3abcfdc..ecc9599 100644
  
                      texture.Dest = dest;
  
-@@ -776,7 +813,17 @@ namespace AnimeStudio
+@@ -776,7 +814,17 @@ namespace AnimeStudio
                  return;
              }
  
@@ -1008,7 +1108,7 @@ index 3abcfdc..ecc9599 100644
              if (stream != null)
              {
                  using (stream)
-@@ -809,180 +856,195 @@ namespace AnimeStudio
+@@ -809,180 +857,195 @@ namespace AnimeStudio
                  iAnim.SampleRate = animationClip.m_SampleRate;
                  iAnim.TrackList = new List<ImportedAnimationKeyframedTrack>();
                  AnimationList.Add(iAnim);
@@ -1332,7 +1432,7 @@ index 3abcfdc..ecc9599 100644
              if (binding.typeID == ClassIDType.SkinnedMeshRenderer) //BlendShape
              {
                  var channelName = GetChannelNameFromHash(binding.attribute);
-@@ -1010,6 +1072,18 @@ namespace AnimeStudio
+@@ -1010,6 +1073,18 @@ namespace AnimeStudio
                  }
                  track.BlendShape.Keyframes.Add(new ImportedKeyframe<float>(time, data[curveIndex++ + offset]));
              }
