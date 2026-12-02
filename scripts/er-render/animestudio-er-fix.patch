@@ -1,4 +1,4 @@
-From e7c84b26e4cbbd5fa5f355f41fa5ed7ed0fa08fb Mon Sep 17 00:00:00 2001
+From 9e905bf343fd5b10b50abc66948f3b7d32471561 Mon Sep 17 00:00:00 2001
 From: er-fix <er-fix@localhost>
 Date: Wed, 2 Dec 2026 02:04:29 +0900
 Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
@@ -14,15 +14,15 @@ Subject: [PATCH] er-fix: Unity 6 curve flags, lazy objects, override clips,
  AnimeStudio.GUI/AnimeStudio.GUI.csproj        |   2 +-
  .../AnimeStudio.PInvoke.csproj                |   2 +-
  .../AnimeStudio.Utility.csproj                |   2 +-
- AnimeStudio.Utility/ErGlb.cs                  | 366 ++++++++++++++++++
- AnimeStudio.Utility/ModelConverter.cs         | 330 +++++++++-------
+ AnimeStudio.Utility/ErGlb.cs                  | 377 ++++++++++++++++++
+ AnimeStudio.Utility/ModelConverter.cs         | 334 ++++++++++------
  AnimeStudio/AnimeStudio.csproj                |   2 +-
  AnimeStudio/Classes/AnimationClip.cs          |   6 +-
  AnimeStudio/Classes/GameObject.cs             |   9 +-
  AnimeStudio/Classes/PPtr.cs                   |   6 +-
  AnimeStudio/Classes/Renderer.cs               |   9 +-
  AnimeStudio/LazyObjects.cs                    |  75 ++++
- 17 files changed, 1028 insertions(+), 151 deletions(-)
+ 17 files changed, 1043 insertions(+), 151 deletions(-)
  create mode 100644 AnimeStudio.CLI/ErFix.cs
  create mode 100644 AnimeStudio.Utility/ErGlb.cs
  create mode 100644 AnimeStudio/LazyObjects.cs
@@ -519,10 +519,10 @@ index 6bd5e0f..aa2bdeb 100644
      <FileVersion>1.0.0</FileVersion>
 diff --git a/AnimeStudio.Utility/ErGlb.cs b/AnimeStudio.Utility/ErGlb.cs
 new file mode 100644
-index 0000000..bd07103
+index 0000000..b5ca81c
 --- /dev/null
 +++ b/AnimeStudio.Utility/ErGlb.cs
-@@ -0,0 +1,366 @@
+@@ -0,0 +1,377 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -599,6 +599,13 @@ index 0000000..bd07103
 +            }
 +        }
 +
++        private static bool LooksLikeMap(string name)
++        {
++            var stem = System.IO.Path.GetFileNameWithoutExtension(name ?? "");
++            stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s*\(\d+\)$", "");
++            return System.Text.RegularExpressions.Regex.IsMatch(stem, @"(?:(?<=[0-9a-z_])[NMRLESA]|(?i:_(n|m|r|l|e|s|ao|normal|mask|light|lightmap|emissive|emission|rough|metal|spec|height|occlusion)))$");
++        }
++
 +        public static void Write(IImported model, string path)
 +        {
 +            var w = new Writer();
@@ -657,7 +664,11 @@ index 0000000..bd07103
 +                if (mat != null)
 +                {
 +                    // Dest 0 = main colour map in ModelConverter; else take the first texture we have
-+                    var main = mat.Textures?.Where(x => textureIndex.ContainsKey(x.Name)).OrderBy(x => x.Dest == 0 ? 0 : 1).FirstOrDefault();
++                    // er-fix: Dest 0 이 없으면 이름 끝이 N(노멀) · M · R · L(라이트맵) · E · S · A 인 것보다 색 지도로 보이는 것을 먼저
++                    var main = mat.Textures?.Where(x => textureIndex.ContainsKey(x.Name))
++                        .OrderBy(x => x.Dest == 0 ? 0 : 1)
++                        .ThenBy(x => LooksLikeMap(x.Name) ? 1 : 0)
++                        .FirstOrDefault();
 +                    if (main != null)
 +                    {
 +                        pbr["baseColorTexture"] = new JObject { ["index"] = textureIndex[main.Name] };
@@ -890,7 +901,7 @@ index 0000000..bd07103
 +    }
 +}
 diff --git a/AnimeStudio.Utility/ModelConverter.cs b/AnimeStudio.Utility/ModelConverter.cs
-index 3abcfdc..7b2d4d1 100644
+index 3abcfdc..ecc9599 100644
 --- a/AnimeStudio.Utility/ModelConverter.cs
 +++ b/AnimeStudio.Utility/ModelConverter.cs
 @@ -1,6 +1,7 @@
@@ -967,7 +978,18 @@ index 3abcfdc..7b2d4d1 100644
              iMesh.SubmeshList = new List<ImportedSubmesh>();
              var subHashSet = new HashSet<int>();
              var combine = false;
-@@ -776,7 +809,17 @@ namespace AnimeStudio
+@@ -727,6 +760,10 @@ namespace AnimeStudio
+                         dest = 2;
+                     else if (texEnv.Key.Contains("Normal"))
+                         dest = 1;
++                    // er-fix: 이터널 리턴 배경 셰이더는 _MainTex 대신 다른 이름을 써요 → 색 지도로 보이는 이름이면 0
++                    else if (System.Text.RegularExpressions.Regex.IsMatch(texEnv.Key, "(?i)(base|albedo|diffuse|main|color|colour|tex0?$)")
++                             && !System.Text.RegularExpressions.Regex.IsMatch(texEnv.Key, "(?i)(normal|bump|mask|light|emiss|detail|matcap|ramp|noise|flow|spec|rough|metal|occlu|height|parallax|dissolve|cube|reflect)"))
++                        dest = 0;
+ 
+                     texture.Dest = dest;
+ 
+@@ -776,7 +813,17 @@ namespace AnimeStudio
                  return;
              }
  
@@ -986,7 +1008,7 @@ index 3abcfdc..7b2d4d1 100644
              if (stream != null)
              {
                  using (stream)
-@@ -809,180 +852,195 @@ namespace AnimeStudio
+@@ -809,180 +856,195 @@ namespace AnimeStudio
                  iAnim.SampleRate = animationClip.m_SampleRate;
                  iAnim.TrackList = new List<ImportedAnimationKeyframedTrack>();
                  AnimationList.Add(iAnim);
@@ -1310,7 +1332,7 @@ index 3abcfdc..7b2d4d1 100644
              if (binding.typeID == ClassIDType.SkinnedMeshRenderer) //BlendShape
              {
                  var channelName = GetChannelNameFromHash(binding.attribute);
-@@ -1010,6 +1068,18 @@ namespace AnimeStudio
+@@ -1010,6 +1072,18 @@ namespace AnimeStudio
                  }
                  track.BlendShape.Keyframes.Add(new ImportedKeyframe<float>(time, data[curveIndex++ + offset]));
              }

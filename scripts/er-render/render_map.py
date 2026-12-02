@@ -179,6 +179,27 @@ def world_center(ob):
     return ob.matrix_world.translation.copy()
 
 
+def world_radius(ob):
+    """월드 bbox 대각선의 반"""
+    if ob.type == "MESH" and ob.data and len(ob.data.vertices):
+        pts = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+        lo = Vector(
+            (min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts))
+        )
+        hi = Vector(
+            (max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts))
+        )
+        return (hi - lo).length / 2.0
+    return 0.0
+
+
+def segment_distance(a, b, p):
+    """선분 a→b 위 가장 가까운 점의 비율 t(0~1) 와 거리"""
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return t, (a + ab * t - p).length
+
+
 def banner_centers(objs):
     """Lumia_Banner_Set 아래 지역 이름 노드 → 그 아래 메시들의 가운데 (없으면 노드 위치)"""
     centers = {}
@@ -325,6 +346,7 @@ def main():
         ]
         c = centers[area]
         pos = {o.name: world_center(o) for o in meshes}
+        rad = {o.name: world_radius(o) for o in meshes}
         # 땅 높이: 가운데 가까운 메시들의 낮은 쪽
         near = [p for p in pos.values() if (p.xy - c.xy).length < 25]
         ground = sorted(p.z for p in near)[len(near) // 4] if near else c.z
@@ -341,9 +363,20 @@ def main():
             cam.location = target + back + up * (dist * math.sin(pitch))
             direction = target - cam.location
             cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+            # 카메라와 가운데 사이를 가리는 건물 · 지붕 · 나무는 이 방향 그림에서만 빼요 (12-02 첫 렌더: 지붕 · 벽만 찍힌 칸이 많았음)
+            blockers = []
+            for o in meshes:
+                if o.hide_render:
+                    continue
+                t, d = segment_distance(cam.location, target, pos[o.name])
+                if 0.0 < t < 0.85 and d < rad[o.name] * 0.9 + 1.5:
+                    o.hide_render = True
+                    blockers.append(o)
             path = os.path.join(opts["out"], f"{area}_{int(yaw):03d}.png")
             sc.render.filepath = path
             bpy.ops.render.render(write_still=True)
+            for o in blockers:
+                o.hide_render = False
             files_out.append(os.path.basename(path))
             print(
                 f"[er-map] {area} ({AREAS_KO[area]}) yaw {int(yaw)}: {shown}개",

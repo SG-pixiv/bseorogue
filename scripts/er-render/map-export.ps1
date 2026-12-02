@@ -60,10 +60,10 @@ if ($drive) { Say ("{0} 드라이브 남은 공간: {1:N1} GB" -f $Root.Substrin
 if (-not $RenderOnly) {
     $base = Join-Path $Root "tools\AnimeStudio-er"
     $tool = Join-Path $Root "tools\AnimeStudio-map"
-    $newCli = Join-Path $Root "tools\er-map\AnimeStudio.CLI.dll"
     Remove-Item -Recurse -Force -Path $tool -ErrorAction SilentlyContinue
     Copy-Item -Recurse -Path $base -Destination $tool
-    Copy-Item -Force -Path $newCli -Destination (Join-Path $tool "AnimeStudio.CLI.dll")
+    # tools\er-map 의 DLL(장면 내보내기 · 배경 텍스처 고르기)을 덮어써요
+    Get-ChildItem -Path (Join-Path $Root "tools\er-map") -Filter *.dll | ForEach-Object { Copy-Item -Force -Path $_.FullName -Destination (Join-Path $tool $_.Name) }
     $cli = Join-Path $tool "AnimeStudio.CLI.exe"
     $source = Join-Path $Game "data.unity3d"
     if (-not (Test-Path $source)) { Say "게임 파일을 못 찾았어요: $source"; Finish "no-game" }
