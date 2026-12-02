@@ -4,7 +4,9 @@
 
   blender -b --factory-startup -P render_map.py -- --glb-dir <maps\\glb> --out <maps\\render>
       [--areas Alley,Hotel] [--yaws 0,90,180,270] [--size 1920x1080] [--distance 62] [--pitch 18]
-      [--radius 95] [--fov 62] [--shift 0.2] [--clear 7] [--engine EEVEE] [--brush 0]
+      [--radius 95] [--fov 62] [--shift 0.2] [--clear 7] [--engine EEVEE] [--brush 0] [--tex-dir <maps\\tex>]
+건물 색 (12-02 밤): --tex-dir 의 <재질 이름>.png (map_textures.py 가 텍스처 배열에서 꺼낸 색 그림)이 있으면 그 재질의 색으로 바꿔 써요.
+없으면 꺼낸 그대로 (색 자리에 노멀 맵이 들어가 분홍 · 하얀 면이던 것).
 
 땅 기준 (SG 12-02 14:07): 실험체가 설 땅(지역 깃발 밑동 높이, 가운데)이 그림 아래쪽(shift)에 오고, 넓은 화각(62°)으로
 멀리(62m) 빼서 옆 · 뒤 배경으로 어디인지 알아보게. 설 자리 7m 안의 작은 소품은 빼요. 기울기(pitch 18°)는 실험체 렌더와 같게. 실험체가 서는 자리와 맞게 배경을 살짝 비스듬히 까는 건
@@ -23,6 +25,7 @@ map-export.ps1 이 꺼낸 .glb (이름 = 장면 경로, '/' 대신 '~'):
 import json
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -148,6 +151,7 @@ def parse_args():
         "brush": "0",
         "shift": "0.2",
         "clear": "7",
+        "tex-dir": "",
     }
     i = 0
     while i < len(argv):
@@ -173,6 +177,50 @@ def import_glb(path):
         print(f"[er-map] 못 읽음 {os.path.basename(path)}: {e}", flush=True)
         return []
     return [o for o in bpy.data.objects if o not in before]
+
+
+def safe_name(name):
+    """윈도 파일 이름에 못 쓰는 글자를 _ 로 (map_textures.py 와 같은 규칙)"""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip() or "_"
+
+
+def apply_textures(objs, tex_dir):
+    """재질 색을 tex_dir/<재질>.png 로 (블렌더가 붙인 .001 같은 꼬리는 떼고 찾아요). 바꾼 재질 수"""
+    if not tex_dir:
+        return 0
+    count = 0
+    for ob in objs:
+        if ob.type != "MESH":
+            continue
+        for slot in ob.material_slots:
+            mat = slot.material
+            # 지역을 바꿀 때 지웠다 다시 부른 재질은 같은 이름이라도 새 것이라, 재질 자체에 표시해요
+            if mat is None or mat.get("er_tex") is not None:
+                continue
+            base = re.sub(r"\.\d{3}$", "", mat.name)
+            path = os.path.join(tex_dir, safe_name(base) + ".png")
+            mat["er_tex"] = int(os.path.exists(path))
+            if not mat["er_tex"] or not mat.node_tree:
+                continue
+            nodes, links = mat.node_tree.nodes, mat.node_tree.links
+            bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            img = bpy.data.images.get(os.path.basename(path)) or bpy.data.images.load(path, check_existing=True)
+            tex = nodes.new("ShaderNodeTexImage")
+            tex.image = img
+            tex.location = (bsdf.location.x - 400, bsdf.location.y + 200)
+            # 같은 UV (꺼낸 메시는 UV 하나)
+            for link in list(bsdf.inputs["Base Color"].links):
+                links.remove(link)
+            links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+            if img.depth == 32 and bsdf.inputs["Alpha"].links:
+                for link in list(bsdf.inputs["Alpha"].links):
+                    links.remove(link)
+                links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            # 색 자리에 있던 노멀 맵이 거칠기 · 노멀로도 이어져 있으면 그대로 둬요 (빛만 조금 달라요)
+            count += 1
+    return count
 
 
 def world_center(ob):
@@ -297,7 +345,8 @@ def main():
     banner_objs, base_objs = [], []
     for f in base:
         objs = import_glb(os.path.join(glb_dir, f))
-        print(f"[er-map] {f}: {len(objs)} (섬 전체)", flush=True)
+        n = apply_textures(objs, opts["tex-dir"])
+        print(f"[er-map] {f}: {len(objs)} (섬 전체, 색 그림 {n}개)", flush=True)
         if "Lumia_Banner_Set" in f:
             banner_objs = objs
         base_objs += objs
@@ -364,7 +413,8 @@ def main():
         for f in need:
             if f not in loaded:
                 loaded[f] = import_glb(os.path.join(glb_dir, f))
-                print(f"[er-map] {f}: {len(loaded[f])}", flush=True)
+                n = apply_textures(loaded[f], opts["tex-dir"])
+                print(f"[er-map] {f}: {len(loaded[f])} (색 그림 {n}개)", flush=True)
         meshes = [
             o for o in bpy.data.objects if o.type == "MESH" and o not in banner_set
         ]
