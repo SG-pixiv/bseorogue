@@ -27,6 +27,7 @@ param(
     [switch]$Lean,
     [string]$Model = "",
     [string]$Weapon = "",
+    [switch]$Raw,
     [switch]$CheckOnly
 )
 
@@ -143,7 +144,8 @@ if ($RenderOnly) {
     Remove-Item -Recurse -Force -Path $export, $render -ErrorAction SilentlyContinue
 }
 $env:ER_LAZY = "1"
-$env:ER_RAW = "1"
+# 동작 원본(_raw 폴더, 모델마다 30MB 쯤)은 휴머노이드 동작을 볼 때만: -Raw (12-02 91명 모두 뼈 방식이라 기본은 끔)
+if ($Raw) { $env:ER_RAW = "1" } else { Remove-Item Env:ER_RAW -ErrorAction SilentlyContinue }
 $env:ER_DUMP_NAMES = $names
 # 이름 앞뒤가 다른 글자면 안 돼요 (Mai → Main, Rio → Scenario 같은 것 빼기)
 $match = if ($Model) { $Model } else { $Name }
