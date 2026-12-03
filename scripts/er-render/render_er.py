@@ -682,6 +682,36 @@ def hang_springs(arms, action):
     bpy.context.view_layer.update()
 
 
+TWIST_RX = re.compile(r"^(Bip0*1) ?([LR]) ?(Calf|Thigh|Forearm|UpperArm)Twist$")
+
+
+def follow_twists(arms, action):
+    """키 없는 비틀림 뼈 묶음(Bip001 RCalfTwist → RCalfTwist1 … 9)을 그 팔다리 뼈와 같이 움직여요.
+    게임에선 스크립트가 종아리 · 발 사이를 따라가게 하는데, 블렌더에선 부모(허벅지)를 따라 쉬는 자세로 곧게 남아
+    무릎을 굽히면 발목 쪽(Twist9 에 붙은 아야 레그 워머 · 재키 장화)이 다리에서 떨어져 옆으로 늘어났어요
+    (12-03 SG "모델링이 깨진 부분"). 팔다리 뼈의 쉬는 자세 → 지금 자세 변화를 비틀림 뿌리 뼈에 그대로 줘요"""
+    if not action:
+        return
+    changed = False
+    for arm in arms:
+        keyed = keyed_bones(arm, action)
+        for pb in arm.pose.bones:
+            m = TWIST_RX.match(pb.name)
+            if not m or pb.name in keyed:
+                continue
+            limb = arm.pose.bones.get(f"{m.group(1)} {m.group(2)} {m.group(3)}")
+            if limb is None:
+                continue
+            pb.matrix = (
+                limb.matrix
+                @ limb.bone.matrix_local.inverted()
+                @ pb.bone.matrix_local
+            )
+            changed = True
+    if changed:
+        bpy.context.view_layer.update()
+
+
 def set_action(arms, action):
     """동작을 붙여요. 칸(slot)은 이름이 꼭 맞는 것만: 맞는 칸이 없는 뼈대에 첫 칸(OBRoot)을 붙이면
     Root 회전이 한 번 더 들어가 몸 전체가 거꾸로 됐어요 (12-02 아드리아나). 칸이 없는 오브젝트는 가져온 자리로.
@@ -781,9 +811,10 @@ def setup_scene(opts, lo, hi):
 
 
 def place_camera(cam, view, lo, hi, height):
-    # 캐릭터 정면 = -Y. front: 왼쪽 앞에서 비스듬히(상대가 왼쪽 아래 플레이어를 봄)
-    # back: 오른쪽 뒤에서(내 실험체가 오른쪽 위 상대를 봄)
-    yaw = {"front": -35.0, "back": 145.0}[view]
+    # 캐릭터 정면 = -Y. front: 상대 자리 — 화면 왼쪽 아래(플레이어)를 봐요 → 카메라는 캐릭터 왼쪽 앞(+X 쪽)
+    # back: 내 자리 — 화면 오른쪽 위(상대)를 봐요 → 카메라는 캐릭터 오른쪽 뒤
+    # (12-03 SG "서로 다른 곳을 보고 있으니 어색하다": 12-02 까지 -35 · 145 로 둘 다 반대쪽을 봤어요)
+    yaw = {"front": 35.0, "back": -145.0}[view]
     pitch = 18.0
     cx = (lo.x + hi.x) / 2
     cy = (lo.y + hi.y) / 2
@@ -998,6 +1029,7 @@ def main():
         sc.frame_set(int(idle.frame_range[0]))
         settle_loose(arms, loose)
         hang_springs(arms, idle)
+        follow_twists(arms, idle)
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
     # 몸에서 멀리 떨어진 부품 · 뼈 정리 (12-02 하트 · 헨리 · 유민 · 설린 · 펜리르)
     stray = mask_stray_bones(meshes, arms)
@@ -1032,6 +1064,7 @@ def main():
         sc.frame_set(int(idle.frame_range[0]))
         settle_loose(arms, loose)
         hang_springs(arms, idle)
+        follow_twists(arms, idle)
         root_rest = root_pos(rb)
 
     layout = {
@@ -1071,6 +1104,7 @@ def main():
                     sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                     settle_loose(arms, loose)
                     hang_springs(arms, action)
+                    follow_twists(arms, action)
                     shifts[i] = (root_pos(rb) - root_rest).dot(right)
                 if max(abs(x) for x in shifts) < 0.25 * height:
                     shifts = [0.0] * len(frames)
@@ -1079,6 +1113,7 @@ def main():
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                 settle_loose(arms, loose)
                 hang_springs(arms, action)
+                follow_twists(arms, action)
                 cam.location = cam_home + right * shifts[i]
                 apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
                 path = os.path.join(folder, f"{i:02d}.png")

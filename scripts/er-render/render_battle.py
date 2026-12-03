@@ -58,6 +58,9 @@ def parse_args():
         "brush": "0",
         "radius": "95",
         "search": "30",
+        "platform": "1",
+        "depth": "1",
+        "player-h": "650",
     }
     i = 0
     while i < len(argv):
@@ -135,7 +138,11 @@ def gauss_solve(a, b):
 
 
 def solve_camera(view, mid, zp, ze, human, v0=None):
-    """뉴턴법 (수치 미분). 5개 식 · 5개 미지수"""
+    """뉴턴법 (수치 미분). 5개 식 · 5개 미지수.
+    mathutils.Vector 는 float32 라 섬 좌표(100m 넘음)에서 수치 미분이 흔들려 yaw 90 · 270 만 못 풀었어요 (12-03, 오차 205px)
+    → 가운데를 원점으로 옮겨 풀어요 (투영은 평행 이동에 상관없음)"""
+    zp, ze = zp - mid.z, ze - mid.z
+    mid = Vector((0.0, 0.0, 0.0))
     v = list(v0 or [12.0, 4.5, 32.0, 0.0, 0.06])
     lo = [1.5, 0.5, 5.0, -1.5, -1.5]
     hi = [400.0, 30.0, 75.0, 1.5, 1.5]
@@ -145,7 +152,7 @@ def solve_camera(view, mid, zp, ze, human, v0=None):
             break
         jac = [[0.0] * 5 for _ in range(5)]
         for j in range(5):
-            step = max(1e-5, abs(v[j]) * 1e-5)
+            step = max(1e-4, abs(v[j]) * 1e-4)
             v2 = v[:]
             v2[j] += step
             r2 = residuals(view, mid, v2, zp, ze, human)
@@ -230,6 +237,19 @@ def is_water(ob):
     )
 
 
+def sun_fraction(sc, deps, body, sun_dir, right, rad):
+    """몸(발 · 허리 · 머리 높이, 좌우 0.2m) 에서 해 쪽으로 광선 → 해가 드는 비율 (0 = 그늘, 1 = 볕)"""
+    lit = total = 0
+    to_sun = -sun_dir
+    for hz in (0.1, 0.6, 1.1, 1.6):
+        for side in (-0.2, 0.0, 0.2):
+            o = body + right * side + Vector((0, 0, hz))
+            total += 1
+            if not first_hit(sc, deps, o, o + to_sun * 150.0, rad, set(), small=0.0):
+                lit += 1
+    return lit / total
+
+
 def pixel_ray(view, v, x, y):
     dx = (x - view.w / 2 + v[3] * view.w) / view.f
     dy = (view.h / 2 + v[4] * view.w - y) / view.f
@@ -292,11 +312,146 @@ def check_spot(sc, deps, view, v, mid0, off_p, off_e, off_c, xy, g0, rad, skip):
     return score, player, enemy, zm
 
 
+# 발판 (SG 12-03 10:15 "발판(기존 포켓몬에 있던 거) 추가하자"): 두 사람 발밑에 낮은 원판 + 둘레 턱.
+# 윗면은 그 지역 바닥 느낌의 타일, 둘레는 콘크리트. 크기는 그림 키에 맞춰요 (포켓몬처럼 플레이어 쪽이 화면에서 더 넓게)
+PLATFORM_H = 0.1
+# (윗면 그림, 윗면 한 장 크기 m, 둘레 그림). 헤링본 그림 한 장에 벽돌이 많아서 3m 로 깔아요 (0.9m 면 분홍 잡음처럼 보였음)
+PLATFORM_TEX = {
+    "Alley": ("Alley_STR_Herringbone_01", 3.0, "Alley_STR_Concrete_05"),
+}
+PLATFORM_DEFAULT = ("Alley_STR_Concrete_03", 2.5, "Alley_STR_Concrete_05")
+
+
+def tex_material(name, tex_dir, image, tile, rough=0.85, tint=None):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = rough
+    path = os.path.join(tex_dir, image + ".png") if tex_dir else ""
+    if path and os.path.exists(path):
+        coord = nt.nodes.new("ShaderNodeTexCoord")
+        mapping = nt.nodes.new("ShaderNodeMapping")
+        mapping.inputs["Scale"].default_value = (1 / tile, 1 / tile, 1 / tile)
+        img = nt.nodes.new("ShaderNodeTexImage")
+        img.image = bpy.data.images.load(path, check_existing=True)
+        img.projection = "BOX"  # 옆면이 세로 줄무늬로 늘어나지 않게
+        img.projection_blend = 0.25
+        nt.links.new(coord.outputs["Object"], mapping.inputs["Vector"])
+        nt.links.new(mapping.outputs["Vector"], img.inputs["Vector"])
+        if tint:  # 곱하기로 조금 어둡게 (ShaderNodeMix 색 입력 = 6 · 7, 색 출력 = 2)
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs[0].default_value = 1.0
+            nt.links.new(img.outputs["Color"], mix.inputs[6])
+            mix.inputs[7].default_value = (*tint, 1.0)
+            nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+        else:
+            nt.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
+    else:
+        bsdf.inputs["Base Color"].default_value = (0.42, 0.4, 0.38, 1.0)
+    return mat
+
+
+def add_platform(sc, center, radius, top_mat, rim_mat):
+    """center = 땅 위 가운데. 윗면 원판(높이 PLATFORM_H) + 조금 넓고 낮은 둘레 턱"""
+    objs = []
+    for r, h, mat in ((radius + 0.08, PLATFORM_H - 0.025, rim_mat), (radius, PLATFORM_H, top_mat)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=r, depth=h,
+                                            location=(center.x, center.y, center.z + h / 2))
+        ob = bpy.context.active_object
+        ob.data.materials.append(mat)
+        bev = ob.modifiers.new("bevel", "BEVEL")
+        bev.width = 0.015
+        bev.segments = 2
+        for poly in ob.data.polygons:
+            poly.use_smooth = False
+        objs.append(ob)
+    return objs
+
+
+def centered_shift(view, cam, v, ground_pt, radius):
+    """원판을 카메라 앞뒤(ground_fwd)로 t m 옮겨, 화면 속 바깥 둘레 타원의 위 · 아래 가운데가 발 화면 높이와 같게 (이분법)"""
+    top = Vector((0, 0, PLATFORM_H))
+    foot_y = view.project(ground_pt + top, cam, v[3], v[4])[1]
+    rr = radius + 0.08
+
+    def mid_y(t):
+        c = ground_pt + view.ground_fwd * t + top
+        ys = [
+            view.project(c + Vector((math.cos(a) * rr, math.sin(a) * rr, 0)), cam, v[3], v[4])[1]
+            for a in (k * math.pi / 32 for k in range(64))
+        ]
+        return (min(ys) + max(ys)) / 2
+
+    lo, hi = -radius, radius  # 멀리 옮길수록 타원 가운데가 위로 (y 가 작아져요)
+    for _ in range(30):
+        m = (lo + hi) / 2
+        if mid_y(m) > foot_y:
+            lo = m
+        else:
+            hi = m
+    return (lo + hi) / 2
+
+
+def depth_material():
+    """카메라에서의 거리(m) ÷ 250 을 밝기로 (깊이 그림: 합쳐 보기에서 멀수록 흐리게 · 뿌옇게)"""
+    mat = bpy.data.materials.new("ER_Depth")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    cam = nt.nodes.new("ShaderNodeCameraData")
+    div = nt.nodes.new("ShaderNodeMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = 250.0
+    emit = nt.nodes.new("ShaderNodeEmission")
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    dist = cam.outputs.get("View Distance") or cam.outputs[1]
+    nt.links.new(dist, div.inputs[0])
+    nt.links.new(div.outputs[0], emit.inputs["Color"])
+    nt.links.new(emit.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def render_depth(sc, path, mat):
+    """같은 카메라로 깊이 그림 (16bit 흑백 PNG, 하늘 = 250m)"""
+    vl = bpy.context.view_layer
+    world_bg = sc.world.node_tree.nodes.get("Background")
+    old = (tuple(world_bg.inputs[0].default_value), world_bg.inputs[1].default_value,
+           sc.view_settings.view_transform, sc.render.image_settings.color_mode,
+           sc.render.image_settings.color_depth, sc.render.filepath)
+    vl.material_override = mat
+    world_bg.inputs[0].default_value = (1, 1, 1, 1)
+    world_bg.inputs[1].default_value = 1.0
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.color_mode = "BW"
+    sc.render.image_settings.color_depth = "16"
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    vl.material_override = None
+    world_bg.inputs[0].default_value = old[0]
+    world_bg.inputs[1].default_value = old[1]
+    sc.view_settings.view_transform = old[2]
+    sc.render.image_settings.color_mode = old[3]
+    sc.render.image_settings.color_depth = old[4]
+    sc.render.filepath = old[5]
+
+
 def main():
     opts = parse_args()
     RM.clear_scene()
     sc = RM.setup_world(opts["engine"], opts["size"])
     sc.render.resolution_percentage = int(opts["percent"])
+    try:  # 비스듬한 바닥 텍스처가 덜 뭉개지게
+        bpy.context.preferences.system.anisotropic_filter = "FILTER_16"
+    except (AttributeError, TypeError):
+        pass
+    sun_obj = bpy.data.objects.get("ER_Sun")
+    bpy.context.view_layer.update()
+    # 햇빛이 나아가는 방향 (그림자가 이쪽으로 져요). 합쳐 보기에서 실험체 그림자 방향 · 그늘 여부에 써요
+    sun_dir = (sun_obj.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
     w, h = (int(x) for x in opts["size"].lower().split("x"))
     os.makedirs(opts["out"], exist_ok=True)
     fov, pitch, human = float(opts["fov"]), float(opts["pitch"]), float(opts["human"])
@@ -314,13 +469,11 @@ def main():
         if any(b in f for b in RM.BASE_GLB)
         or (opts["brush"] == "1" and RM.BRUSH_GLB in f)
     ]
-    banner_objs = []
-    for f in base:
-        objs = RM.drop_junk(RM.import_glb(os.path.join(glb_dir, f)))
-        n = RM.apply_textures(objs, opts["tex-dir"])
-        print(f"[er-battle] {f}: {len(objs)} (섬 전체, 색 그림 {n}개)", flush=True)
-        if "Lumia_Banner_Set" in f:
-            banner_objs = objs
+    # 깃발 묶음을 먼저 불러 지역 가운데를 알고, 나머지는 고른 지역에서 (radius + 30)m 밖 메시를 바로 지워요
+    # (12-03: 화각 60° 로 렌더하다 메모리 7.7GB 를 넘어 꺼졌어요 — 숨기기만 하면 메모리는 그대로라서)
+    base.sort(key=lambda f: "Lumia_Banner_Set" not in f)
+    banner_objs = RM.drop_junk(RM.import_glb(os.path.join(glb_dir, base[0])))
+    RM.apply_textures(banner_objs, opts["tex-dir"])
     centers = RM.banner_centers(banner_objs)
     if not centers:
         raise SystemExit("지역 깃발(Lumia_Banner_Set)을 못 찾았어요")
@@ -328,6 +481,25 @@ def main():
     for o in banner_objs:
         o.hide_render = True
         o.hide_viewport = True
+    want = [a for a in (opts["areas"].split(",") if opts["areas"] else RM.AREA_ORDER) if a in centers]
+    keep_at = [centers[a] for a in want]
+
+    def prune(objs):
+        keep, gone = [], []
+        for o in objs:
+            far_away = o.type == "MESH" and min(
+                (RM.world_center(o).xy - k.xy).length for k in keep_at
+            ) > radius + 30
+            (gone if far_away else keep).append(o)
+        if gone:  # 지운 뒤엔 그 물체를 만지면 안 돼요 (ReferenceError) → 남길 것을 먼저 골라 둬요
+            bpy.data.batch_remove(gone)
+            bpy.data.orphans_purge(do_recursive=True)
+        return keep
+
+    for f in base[1:]:
+        objs = prune(RM.drop_junk(RM.import_glb(os.path.join(glb_dir, f))))
+        n = RM.apply_textures(objs, opts["tex-dir"])
+        print(f"[er-battle] {f}: {len(objs)} 남김 (섬 전체, 색 그림 {n}개)", flush=True)
     banner_set = set(banner_objs)
 
     def group_file(group):
@@ -347,8 +519,14 @@ def main():
     sc.collection.objects.link(cam)
     sc.camera = cam
 
+    # 플레이어 그림 키 (px): 게임은 지금 540 (뒷모습 90칸). 12-03 첫 견본(원근대로 652px)을 SG 가 좋다고 해서 650 으로 그려요
+    player_draw_h = float(opts["player-h"])
+    depth_mat = depth_material()
+    depth_mat.use_fake_user = True  # 쓰는 물체가 없어서 prune 의 orphans_purge 에 지워지지 않게
     out_json = os.path.join(opts["out"], "battle.json")
     info = {"v": 1, "size": [w, h], "fov": fov, "pitch": pitch, "human": human,
+            "sun_dir": [round(x, 4) for x in sun_dir],
+            "player_h_game": player_draw_h,
             "player_foot": PLAYER_FOOT, "enemy_foot": ENEMY_FOOT, "enemy_h": ENEMY_H, "images": {}}
     if os.path.exists(out_json):
         with open(out_json, encoding="utf-8") as f:
@@ -356,7 +534,6 @@ def main():
         if old.get("fov") == fov and old.get("pitch") == pitch:
             info["images"] = old.get("images", {})
 
-    want = [a for a in (opts["areas"].split(",") if opts["areas"] else RM.AREA_ORDER) if a in centers]
     yaws = [float(y) for y in opts["yaws"].split(",") if y.strip()]
     for area in want:
         need = []
@@ -371,7 +548,7 @@ def main():
             bpy.data.orphans_purge(do_recursive=True)
         for f in need:
             if f not in loaded:
-                loaded[f] = RM.drop_junk(RM.import_glb(os.path.join(glb_dir, f)))
+                loaded[f] = prune(RM.drop_junk(RM.import_glb(os.path.join(glb_dir, f))))
                 n = RM.apply_textures(loaded[f], opts["tex-dir"])
                 print(f"[er-battle] {f}: {len(loaded[f])} (색 그림 {n}개)", flush=True)
         meshes = [o for o in bpy.data.objects if o.type == "MESH" and o not in banner_set]
@@ -441,6 +618,26 @@ def main():
                 ze = ground_z(sc, deps, enemy.xy, spot.z, skip, rad, 2.5)
             v, res = solve_camera(view, spot, zp, ze, human, v)
             player, enemy, cam_pos = layout(view, spot, v, zp, ze)
+            plat_objs = []
+            if opts["platform"] == "1":
+                # 발판 위에 서요: 발 높이를 발판 윗면으로 올려 카메라를 다시 풀고, 발판은 땅 위에
+                zg_p, zg_e = zp, ze
+                zp, ze = zp + PLATFORM_H, ze + PLATFORM_H
+                v, res = solve_camera(view, spot, zp, ze, human, v)
+                player, enemy, cam_pos = layout(view, spot, v, zp, ze)
+                top_name, top_tile, rim_name = PLATFORM_TEX.get(area, PLATFORM_DEFAULT)
+                top_mat = tex_material("ER_PlatTop", opts["tex-dir"], top_name, top_tile)
+                rim_mat = tex_material("ER_PlatRim", opts["tex-dir"], rim_name, 1.2, 0.9, (0.72, 0.72, 0.75))
+                # 화면에서 발판 폭 ≈ 그림 키의 1.3배 (플레이어) · 1.5배 (적) — 그릴 키(--player-h · 480px) 기준
+                ppm_p = view.f / max((player - cam_pos).dot(view.fwd), 0.1)
+                ppm_e = view.f / max((enemy - cam_pos).dot(view.fwd), 0.1)
+                r_p = min(1.4, max(0.45, player_draw_h * 1.3 / ppm_p / 2))
+                r_e = min(1.6, max(0.6, ENEMY_H * 1.5 / ppm_e / 2))
+                # 원판 가운데를 옮겨 발이 화면 속 타원 한가운데에 오게: 가까운 쪽 반이 화면에서 더 커서
+                # 발 자리에 그대로 두면 발이 원판 뒤쪽에 선 것처럼 보였어요 (12-03)
+                for body, zg, r in ((player, zg_p, r_p), (enemy, zg_e, r_e)):
+                    t = centered_shift(view, cam_pos, v, Vector((body.x, body.y, zg)), r)
+                    plat_objs += add_platform(sc, Vector((body.x, body.y, zg)) + view.ground_fwd * t, r, top_mat, rim_mat)
             p_depth = (player - cam_pos).dot(view.fwd)
 
             # 카메라 → 두 사람 사이 시선에 걸리는 작은 소품 (6m 보다 작은 것)
@@ -469,7 +666,8 @@ def main():
                 r = rad[o.name]
                 depth = (p - cam_pos).dot(view.fwd)
                 # 카메라 바로 앞 (플레이어보다 가까운) 작은 소품: 화면 아래를 크게 가려요
-                if r < 6 and depth < p_depth - 0.3 and top[o.name] > zp + 0.3:
+                # (무릎보다 낮은 풀 · 꽃 · 턱은 남겨요 — 12-03: 앞쪽 풀을 다 빼서 잔디가 맨바닥 + 꽃만 남았음)
+                if r < 6 and depth < p_depth - 0.3 and top[o.name] > zp + 0.6:
                     x, y, z = view.project(p, cam_pos, v[3], v[4])
                     rr = view.f * r / max(z, 0.1)
                     if z > -r and -rr < x < w + rr and -rr < y < h + rr:
@@ -492,9 +690,15 @@ def main():
             pf, ef = px(player), px(enemy)
             ph = round(pf[1] - px(player + Vector((0, 0, human)))[1], 1)
             eh = round(ef[1] - px(enemy + Vector((0, 0, human)))[1], 1)
+            p_sun = sun_fraction(sc, deps, player, sun_dir, view.right, rad)
+            e_sun = sun_fraction(sc, deps, enemy, sun_dir, view.right, rad)
             name = f"{area}_{int(yaw):03d}.png"
             sc.render.filepath = os.path.join(opts["out"], name)
             bpy.ops.render.render(write_still=True)
+            if opts["depth"] == "1":
+                render_depth(sc, os.path.join(opts["out"], f"{area}_{int(yaw):03d}_depth.png"), depth_mat)
+            for ob in plat_objs:
+                bpy.data.objects.remove(ob, do_unlink=True)
             info["images"][name] = {
                 "area": area,
                 "ko": RM.AREAS_KO[area],
@@ -504,16 +708,21 @@ def main():
                 "player_h": ph,
                 "enemy_h": eh,
                 "spot_from_flag": [sdx, sdy],
+                "player_sun": round(p_sun, 2),
+                "enemy_sun": round(e_sun, 2),
                 "player_world": [round(x, 3) for x in player],
                 "enemy_world": [round(x, 3) for x in enemy],
                 "camera": {
                     "location": [round(x, 3) for x in cam_pos],
+                    "yaw": yaw,
                     "distance": round(v[0], 3),
                     "separation": round(v[1], 3),
                     "facing": round(v[2], 2),
                     "shift": [round(v[3], 4), round(v[4], 4)],
                 },
                 "hidden": len(hidden),
+                "depth": f"{area}_{int(yaw):03d}_depth.png" if opts["depth"] == "1" else None,
+                "platform": opts["platform"] == "1",
             }
             print(
                 f"[er-battle] {name}: 발 {pf} · {ef} 키 {ph} · {eh}px, 거리 {v[0]:.1f}m 사이 {v[1]:.1f}m "
