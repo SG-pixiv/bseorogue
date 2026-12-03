@@ -16,6 +16,8 @@ SLOTS = [
             # 딱 <실험체>_<무기>_Wait · <실험체>_Common_Wait 를 먼저 (유키 2Hand_skill02_upper_wait 같은 스킬 중 대기 뒤로)
             r"^[a-z]+_(?!common_)[a-z0-9]+_wait$",
             r"^[a-z]+_common_wait$",
+            # <실험체>_<무기>_<모습>_Wait (히스이 2Hand_Sword03_wait) 를 스킬 중 대기(…_skill01_E_wait)보다 먼저 (12-04 SG "히스이 서있는자세가 저런건가?")
+            r"^[a-z]+_(?!common_)[a-z0-9]+_[a-z0-9]+_wait$",
             r"_(?!common_)[a-z]+_wait$",
             r"_common_wait$",
             r"(^|_)idle(_?0?1)?$",
@@ -241,12 +243,16 @@ def pick_actions(names, mode, prefer=None, weapon=None):
         if best:
             chosen.append((slot, best))
             used.add(best)
-    have = {s for s, _ in chosen}
+    # 무기 동작(WPA_)만 맞은 자리는 무기 스킬 동작(FALLBACK)이 있으면 그걸로: WPA_ 는 몸 뼈 키가 없어서 몸이 쉬는 자세로
+    # 접혀요 (12-04 버니스 E = WPA_Bernice_SP03_Eagle_LOD1_Skill03 → 몸이 옆으로 누워 구겨짐)
+    weapon_only = {s for s, n in chosen if re.match(r"(?i)^wpa_", n)}
+    have = {s for s, _ in chosen} - weapon_only
     for slot, patterns in FALLBACK.items():
         if slot in have:
             continue
         best = _best(names, patterns, tiers, used, slot)
         if best:
+            chosen = [(s, n) for s, n in chosen if s != slot]
             chosen.append((slot, best))
             used.add(best)
     order = [s for s, _ in SLOTS]

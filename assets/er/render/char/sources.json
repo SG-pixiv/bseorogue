@@ -193,13 +193,13 @@
  },
  "25_back": {
   "name": "bernice",
-  "frames": 82,
+  "frames": 78,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "25_front": {
   "name": "bernice",
-  "frames": 82,
+  "frames": 78,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -937,13 +937,13 @@
  },
  "78_back": {
   "name": "hisui",
-  "frames": 62,
+  "frames": 64,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "78_front": {
   "name": "hisui",
-  "frames": 62,
+  "frames": 64,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },

@@ -325,6 +325,32 @@ check(
     {"r": "Rio_Bow_skill04"},
 )
 
+# 히스이: <실험체>_<무기>_<모습>_wait 가 스킬 중 대기(…_skill01_E_wait)보다 먼저 (12-04 SG "히스이 서있는자세가 저런건가?")
+hisui = [
+    "Hisui_2Hand_Sword03_skill01_E_wait",
+    "Hisui_2Hand_Sword03_skill02_1_C_default_wait",
+    "Hisui_2Hand_Sword03_wait",
+    "Hisui_2Hand_Sword03_atk01",
+    "Hisui_2Hand_Sword03_skill01_A",
+    "Hisui_Common_Death",
+]
+got = dict(pick_actions(hisui, "auto", weapon="2Hand"))
+assert got["idle"] == "Hisui_2Hand_Sword03_wait", got
+
+# 버니스 E: 무기 동작(WPA_ 독수리)만 맞으면 몸 동작인 무기 스킬로 (12-04 검수: 몸이 옆으로 누워 구겨졌음)
+bern = [
+    "Bernice_Snipe_wait",
+    "Bernice_Snipe_atk01",
+    "Bernice_Snipe_skill01",
+    "Bernice_Snipe_skill02",
+    "Bernice_Snipe_skill04",
+    "Bernice_Snipe_weaponskill_shot",
+    "WPA_Bernice_SP03_Eagle_LOD1_Skill03",
+    "Bernice_Common_death",
+]
+got = dict(pick_actions(bern, "auto", weapon="Snipe"))
+assert got["e"] == "Bernice_Snipe_weaponskill_shot", got
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]
