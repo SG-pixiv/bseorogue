@@ -243,12 +243,16 @@ def pick_actions(names, mode, prefer=None, weapon=None):
         if best:
             chosen.append((slot, best))
             used.add(best)
-    have = {s for s, _ in chosen}
+    # 무기 동작(WPA_)만 맞은 자리는 무기 스킬 동작(FALLBACK)이 있으면 그걸로: WPA_ 는 몸 뼈 키가 없어서 몸이 쉬는 자세로
+    # 접혀요 (12-04 버니스 E = WPA_Bernice_SP03_Eagle_LOD1_Skill03 → 몸이 옆으로 누워 구겨짐)
+    weapon_only = {s for s, n in chosen if re.match(r"(?i)^wpa_", n)}
+    have = {s for s, _ in chosen} - weapon_only
     for slot, patterns in FALLBACK.items():
         if slot in have:
             continue
         best = _best(names, patterns, tiers, used, slot)
         if best:
+            chosen = [(s, n) for s, n in chosen if s != slot]
             chosen.append((slot, best))
             used.add(best)
     order = [s for s, _ in SLOTS]
