@@ -2,8 +2,8 @@
  "alley": {
   "area": "Alley",
   "ko": "골목길",
-  "yaw": 0.0,
-  "file": "Alley_000.png",
+  "yaw": 180.0,
+  "file": "Alley_180.png",
   "player_px": [
    636.0,
    870.0
@@ -14,17 +14,452 @@
   ],
   "camera": {
    "location": [
-    -83.142,
-    164.889,
-    1.667
+    -99.142,
+    172.512,
+    1.86
+   ],
+   "yaw": 180.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "archery": {
+  "area": "Archery",
+  "ko": "양궁장",
+  "yaw": 0.0,
+  "file": "Archery_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -137.845,
+    68.574,
+    1.856
    ],
    "yaw": 0.0,
-   "distance": 4.748,
-   "separation": 3.869,
-   "facing": 30.49,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
    "shift": [
-    -0.1026,
-    0.0557
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "barge": {
+  "area": "BargeShip",
+  "ko": "바지선",
+  "yaw": 0.0,
+  "file": "BargeShip_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    166.985,
+    -28.88,
+    1.86
+   ],
+   "yaw": 0.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "cemetery": {
+  "area": "Cemetery",
+  "ko": "묘지",
+  "yaw": 90.0,
+  "file": "Cemetery_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    79.581,
+    46.067,
+    1.859
+   ],
+   "yaw": 90.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "chapel": {
+  "area": "Church",
+  "ko": "성당",
+  "yaw": 90.0,
+  "file": "Church_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    92.797,
+    14.286,
+    2.151
+   ],
+   "yaw": 90.0,
+   "distance": 5.605,
+   "separation": 4.032,
+   "facing": 37.32,
+   "shift": [
+    -0.0884,
+    0.0439
+   ]
+  }
+ },
+ "forest": {
+  "area": "Forest",
+  "ko": "숲",
+  "yaw": 270.0,
+  "file": "Forest_270.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -46.818,
+    4.055,
+    1.86
+   ],
+   "yaw": 270.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "hospital": {
+  "area": "Hospital",
+  "ko": "병원",
+  "yaw": 0.0,
+  "file": "Hospital_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    101.512,
+    126.509,
+    1.589
+   ],
+   "yaw": 0.0,
+   "distance": 5.141,
+   "separation": 4.722,
+   "facing": 24.89,
+   "shift": [
+    -0.1171,
+    0.0636
+   ]
+  }
+ },
+ "hotel": {
+  "area": "Hotel",
+  "ko": "호텔",
+  "yaw": 90.0,
+  "file": "Hotel_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -84.191,
+    -7.731,
+    1.731
+   ],
+   "yaw": 90.0,
+   "distance": 5.37,
+   "separation": 4.362,
+   "facing": 30.67,
+   "shift": [
+    -0.1022,
+    0.0538
+   ]
+  }
+ },
+ "lab": {
+  "area": "Laboratory",
+  "ko": "연구소",
+  "yaw": 0.0,
+  "file": "Laboratory_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -9.4,
+    48.292,
+    10.585
+   ],
+   "yaw": 0.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "police": {
+  "area": "PoliceStation",
+  "ko": "경찰서",
+  "yaw": 90.0,
+  "file": "PoliceStation_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -32.467,
+    168.399,
+    1.858
+   ],
+   "yaw": 90.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "pond": {
+  "area": "Pond",
+  "ko": "연못",
+  "yaw": 90.0,
+  "file": "Pond_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    47.673,
+    98.659,
+    0.571
+   ],
+   "yaw": 90.0,
+   "distance": 4.761,
+   "separation": 4.969,
+   "facing": 20.01,
+   "shift": [
+    -0.1333,
+    0.0291
+   ]
+  }
+ },
+ "beach": {
+  "area": "Sandy_Beach",
+  "ko": "모래사장",
+  "yaw": 90.0,
+  "file": "Sandy_Beach_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -53.683,
+    -48.212,
+    1.86
+   ],
+   "yaw": 90.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "school": {
+  "area": "School",
+  "ko": "학교",
+  "yaw": 180.0,
+  "file": "School_180.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -78.772,
+    75.615,
+    2.426
+   ],
+   "yaw": 180.0,
+   "distance": 5.457,
+   "separation": 4.312,
+   "facing": 31.93,
+   "shift": [
+    -0.0992,
+    0.0614
+   ]
+  }
+ },
+ "stream": {
+  "area": "Stream",
+  "ko": "개울",
+  "yaw": 90.0,
+  "file": "Stream_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    61.033,
+    148.149,
+    1.86
+   ],
+   "yaw": 90.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "temple": {
+  "area": "Temple",
+  "ko": "절",
+  "yaw": 270.0,
+  "file": "Temple_270.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    10.128,
+    194.202,
+    1.86
+   ],
+   "yaw": 270.0,
+   "distance": 5.369,
+   "separation": 4.362,
+   "facing": 30.67,
+   "shift": [
+    -0.1023,
+    0.0537
+   ]
+  }
+ },
+ "uptown": {
+  "area": "Uptown",
+  "ko": "고급 주택가",
+  "yaw": 90.0,
+  "file": "Uptown_090.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    25.673,
+    -56.943,
+    1.589
+   ],
+   "yaw": 90.0,
+   "distance": 5.141,
+   "separation": 4.722,
+   "facing": 24.89,
+   "shift": [
+    -0.1171,
+    0.0636
    ]
   }
  }

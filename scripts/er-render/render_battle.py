@@ -176,20 +176,29 @@ def solve_camera(view, mid, zp, ze, human, v0=None):
     return v, residuals(view, mid, v, zp, ze, human)
 
 
-def ground_z(sc, deps, xy, z_ref, skip, rad, from_above=40.0):
+def ground_z(sc, deps, xy, z_ref, skip, rad, from_above=40.0, lowest=False):
     """xy 자리 땅 높이: 위(z_ref + from_above)에서 아래로 광선을 쏴서 처음 만나는 위를 보는 면
-    (빼는 소품 · 1m 보다 작은 것(포스터 · 전선)은 뚫고 지나가요). 못 찾으면 z_ref"""
+    (빼는 소품 · 1m 보다 작은 것(포스터 · 전선)은 뚫고 지나가요). 못 찾으면 z_ref.
+    lowest: 지붕을 뚫고 내려가 가장 낮은 위를 보는 면 (깃발이 건물 안이라 지붕 위에 서던 주유소 · 소방서, 12-03 밤)"""
     origin = Vector((xy.x, xy.y, z_ref + from_above))
     down = Vector((0, 0, -1))
-    for _ in range(40):
+    found = None
+    for _ in range(60):
         hit, loc, normal, _i, ob, _m = sc.ray_cast(deps, origin, down, distance=from_above + 30)
         if not hit:
-            return z_ref
+            break
         if ob is None or ob.name in skip or ob.hide_render or rad.get(ob.name, 99) < 1.0 or normal.z < 0.6:
             origin = loc + down * 0.02
             continue
-        return loc.z
-    return z_ref
+        if not lowest:
+            return loc.z
+        found = loc.z
+        origin = loc + down * 0.05
+    return z_ref if found is None else found
+
+
+# 깃발(지역 가운데)이 건물 안이라 위에서 처음 만나는 면이 지붕인 지역: 가장 낮은 길바닥에 서요 (12-03 battle2: 주유소 6.1m · 소방서 · 공장 7.8m · 항구 4.2m · 창고 4.2m 지붕 위, 연구소 9m 헬기장은 그대로)
+LOW_GROUND = {"GasStation", "FireStation", "Factory", "Harbor", "Warehouse"}
 
 
 WATER_OBJ_RX = re.compile(r"(?i)water")
@@ -565,7 +574,7 @@ def main():
         deps = bpy.context.evaluated_depsgraph_get()
         # 가운데 땅 높이: 깃발 밑동(render_map 의 기준)은 땅속으로 몇 m 들어간 곳도 있어서 (골목길 -4.8m, 실제 땅 0.2m)
         # 깃발 자리에서 위에서 아래로 광선을 쏴서 처음 만나는 땅을 써요
-        ground = ground_z(sc, deps, c.xy, ground_of.get(area, c.z), set(), rad)
+        ground = ground_z(sc, deps, c.xy, ground_of.get(area, c.z), set(), rad, lowest=area in LOW_GROUND)
         mid = Vector((c.x, c.y, ground))
         print(f"[er-battle] {area}: 땅 높이 {ground:.2f} (깃발 밑동 {ground_of.get(area, c.z):.2f})", flush=True)
 
