@@ -105,8 +105,11 @@ def fix_ibm(g, b):
 
 # ---------------------------------------------------------------- 모델 고르기
 
+# 끝의 _LOD 는 번호가 없을 수도 있어요 (12-03 검수: 티아 WP_Tia_S000_R_Bat_LOD 를 못 찾고 공용 방망이를 붙였음).
+# 대소문자 무시: 전용 무기 꺼내기(weapon3-1203, resources.assets)는 물체 이름 그대로라 WP_Fiora_S000_R_Rapier 꼴
 WEAPON_RX = re.compile(
-    r"^WP_(?P<name>[A-Za-z]+)_(?P<skin>S\d+)_(?P<side>[RL])_(?P<weapon>[A-Za-z]+)(?P<lod>_LOD\d)?\.glb$"
+    r"^WP_(?P<name>[A-Za-z]+)_(?P<skin>S\d+)_(?P<side>[RL])_(?P<weapon>[A-Za-z]+)(?P<lod>_LOD\d*)?\.glb$",
+    re.IGNORECASE,
 )
 DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
@@ -158,12 +161,12 @@ def choose_models(folder, name, skin="S000", others=None):
         if (
             not m
             or m["name"].lower() != name.lower()
-            or m["skin"] != skin
+            or m["skin"].upper() != skin.upper()
             or "lobby" in f.lower()
         ):
             continue
-        key = m["side"]
-        rank = 0 if not m["lod"] else int(m["lod"][4:])
+        key = m["side"].upper()
+        rank = 0 if not m["lod"] else int(m["lod"][4:] or "1")
         if key not in weapons or rank < weapons[key][0]:
             weapons[key] = (rank, f, m["weapon"])
     attach = [
@@ -198,7 +201,125 @@ COMMON_WEAPONS = {
     "bow": [("Weapon_Bow_01", "L")],
     "crossbow": [("Weapon_CrossBow_01", "R")],
     "guitar": [("Weapon_Guitar_01", "R")],
+    # 2차 꺼내기(weapon2-1203): 이름에 쪽 · 종류가 더 붙은 것
+    "tonfa": [("Weapon_Tonfa_L_01", "L"), ("Weapon_Tonfa_R_01", "R")],
+    "glove": [("Weapon_Glove_R_01", "R")],
+    "dual": [("Weapon_DualSword_L_01", "L"), ("Weapon_DualSword_R_01", "R")],
+    "dualsword": [("Weapon_DualSword_L_01", "L"), ("Weapon_DualSword_R_01", "R")],
+    "shriken": [("Weapon_Shuriken_ThrowinStar_01", "R")],
+    "shuriken": [("Weapon_Shuriken_ThrowinStar_01", "R")],
+    "throw": [("Weapon_Throw_Ironball_01", "R")],
 }
+
+# 이름 규칙(WP_<이름>_S000_<쪽>_<무기>)이 아닌 기본 스킨 전용 무기 (12-03 검수: 모델 폴더나 전용 무기 폴더에 있는데
+# 못 찾고 공용 무기를 붙였음). 모델 이름 소문자 → [(파일 이름, 쪽, 무기(동작 이름의 무기 마디), 무기 동작 이름 틀 또는 None)].
+# 무기가 정해져 있으면(--weapon) 그 무기 것만 — 알렉스는 모습마다 달라요
+EXTRA_WEAPONS = {
+    "bernice": [
+        (
+            "WP_SnipeRifle_Bernice_LOD1",
+            "R",
+            "Snipe",
+            "WPA_SnipeRifle_Bernice_LOD1_{rest}",
+        )
+    ],
+    "alex": [
+        (
+            "WP_Pistol_Alex_01_LOD1",
+            "L",
+            "Pistol",
+            None,
+        ),  # 무기 동작 이름이 WPA_Alex_L_Pistol_… = 왼손
+        ("WP_Shuriken_Alex_01_LOD1", "R", "Shriken", None),
+        ("WP_TwoHandSword_Alex_01_LOD1", "R", "TwoHandSword", None),
+    ],
+    "cathy": [("WP_OneHandSword_Cathy_01", "R", "OneHandSword", None)],  # 메스
+    "lyanh": [("WP_LyAnh_Human_S000_R_OneHandSword", "R", "Human", None)],
+    "markus": [
+        ("WP_Markus_S000_L_Hammer_LOD1", "L", "Axe", None),  # 도끼 + 망치 둘 다 들어요
+        ("WP_Markus_S000_R_Axe_LOD1", "R", "Axe", None),
+    ],
+    "priya": [("WP_Priya_S000_Guitar_01_LOD", "R", "Guitar", None)],
+    "adriana": [("WP_Throw_Adriana_01", "R", "Throw", None)],
+}
+
+# 몸 모델 안에 든 진짜 무기 (Weapon_L · Weapon_R 아래라서 로비 소품처럼 숨겨지던 것). 이 실험체는 공용 무기를 안 붙여요.
+# 모델 이름 소문자 → (보일 메시 끝 이름 정규식 또는 None, 무기 동작 이름 틀들).
+# 레녹스: 왼손 채찍(줄 3m, 뼈 30개) — 몸 동작 Lenox_Whip_<x> 에 WPA_Lenox_SP01_Whip_<x> (없으면 WPA_Lenox_SP01_<x>) 를 합치고,
+#   무기 동작이 없는 동작(쓰러짐)은 서 있기 무기 동작의 첫 자세로 멈춰 있게 (안 그러면 줄이 3m 일자로 뻗어요)
+# 로지: 쌍권총 (Equip_L · Equip_R 아래). 유스티나: 몸의 기계 석궁 2개(Wp01/Wp02_Special_Justyna)가 무기라 공용 석궁은 빼요
+IN_BODY_WEAPONS = {
+    "lenox": (
+        r"(?i)^lenox_weapon_01$",
+        ("WPA_Lenox_SP01_Whip_{rest}", "WPA_Lenox_SP01_{rest}"),
+    ),
+    "rozzi": (r"(?i)^wp_rozzi_pistol_01_[lr]$", ()),
+    "justyna": (None, ()),
+}
+
+
+def find_glb(folders, stem):
+    """폴더들에서 이름(대소문자 무시)이 stem 인 .glb — 번호 없는 것 먼저, 그다음 'stem (1).glb' 꼴"""
+    for folder in folders:
+        if not folder or not os.path.isdir(folder):
+            continue
+        files = os.listdir(folder)
+        low = {f.lower(): f for f in files}
+        if stem.lower() + ".glb" in low:
+            return os.path.join(folder, low[stem.lower() + ".glb"])
+        for f in sorted(files):
+            if DUP_RX.sub(".glb", f).lower() == stem.lower() + ".glb":
+                return os.path.join(folder, f)
+    return None
+
+
+def _weapon_set(weapon):
+    return {w.strip().lower() for w in (weapon or "").split("+") if w.strip()}
+
+
+def extra_attaches(folders, name, weapon=None):
+    """EXTRA_WEAPONS 에서 [(경로, 마운트, 무기, 쪽, 무기 동작 틀)] — 파일이 있는 것만"""
+    want = _weapon_set(weapon)
+    out = []
+    for stem, side, wtype, tmpl in EXTRA_WEAPONS.get((name or "").lower(), []):
+        if want and wtype.lower() not in want:
+            continue
+        p = find_glb(folders, stem)
+        if p:
+            out.append((p, "Weapon_" + side, wtype, side, tmpl))
+    return out
+
+
+def dedicated_attaches(folder, name, skin="S000", weapon=None):
+    """전용 무기 폴더(weapon3-1203 이 꺼낸 WP_<이름>_S000_<쪽>_<무기>.glb)에서 [(경로, 마운트, 무기, 쪽)].
+    무기가 정해져 있으면 그 무기 것만 (카밀로: 레이피어일 때 쌍검은 빼요), 맞는 게 없으면 빈 목록"""
+    if not folder or not os.path.isdir(folder):
+        return []
+    want = _weapon_set(weapon)
+    best = {}
+    for f in sorted(os.listdir(folder)):
+        m = WEAPON_RX.match(DUP_RX.sub(".glb", f))
+        if (
+            not m
+            or m["name"].lower() != (name or "").lower()
+            or m["skin"].upper() != skin.upper()
+            or (want and m["weapon"].lower() not in want)
+        ):
+            continue
+        side = m["side"].upper()
+        rank = (0 if not m["lod"] else int(m["lod"][4:] or "1"), bool(DUP_RX.search(f)))
+        if side not in best or rank < best[side][0]:
+            best[side] = (rank, f, m["weapon"])
+    return [
+        (os.path.join(folder, f), "Weapon_" + side, weapon_name, side)
+        for side, (_, f, weapon_name) in sorted(best.items())
+    ]
+
+
+def in_body_weapon(name):
+    return (name or "").lower() in IN_BODY_WEAPONS
+
+
 # 붙인 공용 무기 맨 위 노드 이름 앞에 붙여요: 손의 Weapon_R 아래라도 '로비 소품' 숨기기에 안 걸리게
 COMMON_PREFIX = "CW_"
 
@@ -312,8 +433,7 @@ def merge(g, b, g2, b2, mount, weapon_anim_name):
     weapon_anims = {a["name"]: a for a in g2.get("animations", [])}
     merged = 0
     for anim in g.get("animations", []):
-        wname = weapon_anim_name(anim["name"])
-        src = weapon_anims.get(wname) if wname else None
+        _, src = _first_anim(weapon_anims, weapon_anim_name(anim["name"]))
         if not src:
             continue
         s0 = len(anim["samplers"])
@@ -351,19 +471,151 @@ def _texture_refs(mat):
     return refs
 
 
-def weapon_anim_namer(name, weapon, side):
-    """몸 동작 이름 → 무기 동작 이름: Eleven_Hammer_Skill04 → WPA_Eleven_R_Hammer_Skill04,
-    Eleven_Common_Death → WPA_Eleven_R_Hammer_Common_Death"""
+def weapon_anim_namer(name, weapon, side, template=None):
+    """몸 동작 이름 → 무기 동작 이름 후보들 (앞에 있는 것 먼저): Eleven_Hammer_Skill04 → WPA_Eleven_R_Hammer_Skill04,
+    Eleven_Common_Death → WPA_Eleven_R_Hammer_Common_Death. 몸 동작과 이름이 같은 무기 동작(티아 방망이 Tia_Bat_wait)도,
+    template(버니스 WPA_SnipeRifle_Bernice_LOD1_{rest})이 있으면 그것도"""
 
     def namer(anim):
         a = anim
+        out = []
+        rest = None
         if a.startswith(f"{name}_{weapon}_"):
-            return f"WPA_{name}_{side}_{weapon}_" + a[len(name) + len(weapon) + 2 :]
-        if a.startswith(f"{name}_Common_"):
-            return f"WPA_{name}_{side}_{weapon}_Common_" + a[len(name) + 8 :]
-        return None
+            rest = a[len(name) + len(weapon) + 2 :]
+            out.append(f"WPA_{name}_{side}_{weapon}_" + rest)
+        elif a.startswith(f"{name}_Common_"):
+            out.append(f"WPA_{name}_{side}_{weapon}_Common_" + a[len(name) + 8 :])
+        out.append(a)
+        if template and rest:
+            out.append(template.format(rest=rest))
+        return out
 
     return namer
+
+
+def _first_anim(weapon_anims, names):
+    if not names:
+        return None, None
+    if isinstance(names, str):
+        names = [names]
+    for n in names:
+        if n in weapon_anims:
+            return n, weapon_anims[n]
+    return None, None
+
+
+def _accessor_floats(g, b, index):
+    """float 접근자(VEC3 · VEC4 · SCALAR)의 값들 → numpy (개수, 성분)"""
+    acc = g["accessors"][index]
+    comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+    view = g["bufferViews"][acc["bufferView"]]
+    start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    stride = view.get("byteStride", 4 * comps)
+    raw = np.frombuffer(bytes(b), dtype=np.uint8)
+    rows = [
+        np.frombuffer(
+            raw[start + i * stride : start + i * stride + 4 * comps].tobytes(),
+            dtype="<f4",
+        )
+        for i in range(acc["count"])
+    ]
+    return np.array(rows, dtype=np.float32).reshape(acc["count"], comps)
+
+
+def _add_accessor(g, b, values, acc_type):
+    """새 float 접근자를 버퍼 끝에 붙이고 번호를 돌려줘요"""
+    while len(b) % 4:
+        b.append(0)
+    data = np.ascontiguousarray(values, dtype="<f4")
+    g.setdefault("bufferViews", []).append(
+        {"buffer": 0, "byteOffset": len(b), "byteLength": data.nbytes}
+    )
+    b.extend(data.tobytes())
+    flat = data.reshape(len(data), -1)
+    g.setdefault("accessors", []).append(
+        {
+            "bufferView": len(g["bufferViews"]) - 1,
+            "componentType": 5126,
+            "count": len(flat),
+            "type": acc_type,
+            "min": flat.min(axis=0).tolist(),
+            "max": flat.max(axis=0).tolist(),
+        }
+    )
+    return len(g["accessors"]) - 1
+
+
+def fold_in_body_anims(g, b, name):
+    """IN_BODY_WEAPONS 의 무기 동작을 같은 몸 동작에 합쳐요 (레녹스 채찍 줄). 무기 동작이 없는 몸 동작은
+    첫째 틀의 서 있기(wait) 무기 동작 첫 자세로 멈춰 있게. 합친 몸 동작 수를 돌려줘요"""
+    templates = IN_BODY_WEAPONS.get((name or "").lower(), (None, ()))[1]
+    if not templates:
+        return 0
+    anims = g.get("animations", [])
+    by_name = {}
+    for a in anims:
+        by_name.setdefault(a["name"], a)
+
+    def pick(rest):
+        for t in templates:
+            a = by_name.get(t.format(rest=rest))
+            if a:
+                return a
+        return None
+
+    still = pick("wait")
+    frozen = None  # 서 있기 무기 동작 첫 자세: [(target, 접근자 타입, 값 접근자)]
+    zero = None
+    count = 0
+    for anim in anims:
+        a = anim["name"]
+        if not a.startswith(f"{name}_") or a.startswith("WPA_"):
+            continue
+        parts = a[len(name) + 1 :].split("_", 1)
+        if len(parts) < 2:
+            continue
+        src = None if parts[0] == "Common" else pick(parts[1])
+        taken = {
+            (c["target"].get("node"), c["target"].get("path")) for c in anim["channels"]
+        }
+        if src is not None:
+            for ch in src["channels"]:
+                key = (ch["target"].get("node"), ch["target"].get("path"))
+                if key in taken:
+                    continue
+                anim["samplers"].append(dict(src["samplers"][ch["sampler"]]))
+                anim["channels"].append(
+                    {"sampler": len(anim["samplers"]) - 1, "target": dict(ch["target"])}
+                )
+            count += 1
+            continue
+        if still is None:
+            continue
+        if frozen is None:
+            zero = _add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
+            frozen = []
+            for ch in still["channels"]:
+                sp = still["samplers"][ch["sampler"]]
+                acc_type = g["accessors"][sp["output"]]["type"]
+                first = _accessor_floats(g, b, sp["output"])[:1]
+                if sp.get("interpolation") == "CUBICSPLINE":
+                    first = _accessor_floats(g, b, sp["output"])[
+                        1:2
+                    ]  # (안쪽 탄젠트, 값, 바깥 탄젠트) 중 값
+                frozen.append(
+                    (dict(ch["target"]), _add_accessor(g, b, first, acc_type))
+                )
+        for target, out in frozen:
+            if (target.get("node"), target.get("path")) in taken:
+                continue
+            anim["samplers"].append(
+                {"input": zero, "output": out, "interpolation": "STEP"}
+            )
+            anim["channels"].append(
+                {"sampler": len(anim["samplers"]) - 1, "target": dict(target)}
+            )
+        count += 1
+    return count
 
 
 def prepare(main, attaches, out_path, name):
@@ -371,13 +623,24 @@ def prepare(main, attaches, out_path, name):
     g, b = read_glb(main)
     notes = [f"body\t{os.path.basename(main)}\tibmFixed={fix_ibm(g, b)}"]
     side = read_sidecar(main)
-    for path, mount, weapon, hand in attaches:
+    folded = fold_in_body_anims(g, b, name)
+    if folded:
+        notes.append(f"in-body-weapon\t{name}\tanims={folded}")
+    for item in attaches:
+        path, mount, weapon, hand = item[:4]
+        template = item[4] if len(item) > 4 else None
         g2, b2 = read_glb(path)
         if is_common(path):
             for root in g2["scenes"][g2.get("scene", 0)]["nodes"]:
                 node = g2["nodes"][root]
                 node["name"] = COMMON_PREFIX + node.get("name", "weapon")
-        namer = weapon_anim_namer(name, weapon, hand)
+                if "mesh" in node or "skin" in node:
+                    continue  # 스킨 메시 노드(활 · 석궁 · 쌍절곤)는 맨 위에 따로 있어요 — 그대로
+                # 맨 위 물체의 위치는 프리팹을 저장한 자리(-0.09, 0.23, 0.13 · 채찍 -0.22, 0.45, 0.59)라서
+                # 게임처럼 손 자리(Equip_R)에 제자리로 붙여요 (12-03 검수: 채찍이 손에서 0.8m 떠 있었음)
+                for key in ("translation", "rotation", "scale", "matrix"):
+                    node.pop(key, None)
+        namer = weapon_anim_namer(name, weapon, hand, template)
         ok, merged = merge(g, b, g2, b2, mount, namer)
         notes.append(
             f"weapon\t{os.path.basename(path)}\tmount={mount if ok else 'none'}\tanims={merged}"
@@ -386,9 +649,9 @@ def prepare(main, attaches, out_path, name):
         side["meshVisible"].update(ws["meshVisible"])
         wanim = {}
         for a in g.get("animations", []):
-            wn = namer(a["name"])
-            if wn and wn in ws["activation"]:
-                wanim[a["name"]] = ws["activation"][wn]
+            wn, act = _first_anim(ws["activation"], namer(a["name"]))
+            if wn:
+                wanim[a["name"]] = act
         for k, v in wanim.items():
             side["activation"].setdefault(k, {}).update(v)
     write_glb(g, b, out_path)
@@ -412,7 +675,12 @@ KEEP_SPECIAL = {"blair": r"(?i)^wp_special_blair"}
 def hidden_meshes(paths, body_root=None, name=""):
     """LOD 는 같은 이름 중 가장 낮은 번호만, 로비 소품은 숨김. paths: 메시 전체 경로들. 숨길 경로 set.
     name: 모델 이름 (KEEP_SPECIAL 에 있으면 그 Wp_Special 은 보여요)"""
-    keep = KEEP_SPECIAL.get((name or "").lower())
+    keeps = [
+        KEEP_SPECIAL.get((name or "").lower()),
+        IN_BODY_WEAPONS.get((name or "").lower(), (None,))[0],
+    ]
+    # (?i) 는 맨 앞에만 둘 수 있어서 떼고 대소문자 무시로 찾아요
+    keep = "|".join(f"(?:{k.replace('(?i)', '')})" for k in keeps if k) or None
     hide = set()
     groups = {}
     for p in paths:
@@ -429,7 +697,7 @@ def hidden_meshes(paths, body_root=None, name=""):
             continue  # 붙인 무기는 그대로
         if "/" + COMMON_PREFIX in p:
             continue  # 손에 붙인 공용 무기 (Weapon_R 아래라도 보여요)
-        if keep and re.search(keep, p.split("/")[-1]):
+        if keep and re.search(keep, p.split("/")[-1], re.IGNORECASE):
             continue
         if LOBBY_RX.search(p) or JUNK_RX.search(p):
             hide.add(p)

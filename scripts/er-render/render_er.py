@@ -43,7 +43,11 @@ from er_glb import (
     JUNK_RX,
     choose_models,
     common_attaches,
+    dedicated_attaches,
+    extra_attaches,
+    find_glb,
     hidden_meshes,
+    in_body_weapon,
     looks_like_body,
     prepare,
 )
@@ -60,6 +64,8 @@ def parse_args():
         "skin": "S000",
         "weapon": "",
         "common-weapons": "auto",
+        "dedicated-weapons": "auto",
+        "attach": "",
         "out": None,
         "views": "front,back",
         "actions": "auto",
@@ -953,14 +959,39 @@ def main():
         )
         if not body:
             raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
-        # 전용 무기가 없으면 공용 무기 (E:\er-render\<이름>\export\Animator → E:\er-render\weapons\glb)
+        # 무기 찾는 차례 (12-03 검수): 모델 폴더의 WP_<이름>_S000_<쪽>_<무기> → 이름 규칙이 다른 전용 무기(EXTRA_WEAPONS)
+        # → 전용 무기 폴더(E:\er-render\weapons\dedicated, 뼈 없는 전용 무기) → 몸 안에 든 무기면 그것(IN_BODY_WEAPONS)
+        # → 공용 무기(E:\er-render\weapons\glb). --attach 파일이름@쪽,… 로 직접 정할 수도 (히스이 칼 3자루 비교)
+        wroot = os.path.normpath(os.path.join(opts["model-dir"], "..", "..", "..", "weapons"))
         cw = opts["common-weapons"]
         if cw == "auto":
-            cw = os.path.normpath(os.path.join(opts["model-dir"], "..", "..", "..", "weapons", "glb"))
-        if not attaches and cw != "0":
+            cw = os.path.join(wroot, "glb")
+        ded = opts["dedicated-weapons"]
+        if ded == "auto":
+            ded = os.path.join(wroot, "dedicated")
+        folders = [opts["model-dir"], ded if ded != "0" else ""]
+        how = "전용 무기"
+        if opts["attach"]:
+            attaches = []
+            for spec in opts["attach"].split(","):
+                stem, _, hand = spec.strip().partition("@")
+                hand = (hand or "R").upper()
+                path = find_glb(folders + [cw], stem)
+                if not path:
+                    raise SystemExit(f"--attach 무기 파일을 못 찾았어요: {stem}")
+                attaches.append((path, "Weapon_" + hand, opts["weapon"] or "", hand))
+            how = "정한 무기"
+        if not attaches:
+            attaches = extra_attaches(folders, opts["name"], opts["weapon"])
+        if not attaches and ded != "0":
+            attaches = dedicated_attaches(ded, opts["name"], opts["skin"], opts["weapon"])
+        if not attaches and in_body_weapon(opts["name"]):
+            print("[er-render] 몸 모델 안의 무기를 써요 (공용 무기 안 붙임)", flush=True)
+        elif not attaches and cw != "0":
             attaches = common_attaches(cw, opts["weapon"])
-            if attaches:
-                print(f"[er-render] 공용 무기: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}", flush=True)
+            how = "공용 무기"
+        if attaches:
+            print(f"[er-render] {how}: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}", flush=True)
     else:
         body, attaches = opts["model"], []
     # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).

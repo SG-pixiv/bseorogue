@@ -154,3 +154,156 @@ for name, files, expect in CASES:
     got = os.path.basename(body) if body else None
     assert got == expect, f"{name}: {got} (expected {expect})"
 print("er_glb 몸 고르기 검사 통과")
+
+
+# ---------------------------------------------------------------- 무기 찾기 (12-03 검수)
+
+
+def touch(d, name):
+    with open(os.path.join(d, name), "wb") as f:
+        f.write(b"x")
+
+
+# 티아: _LOD 끝에 번호가 없어도 전용 무기
+d = tempfile.mkdtemp()
+mk(d, "Tia_S000.glb", ["V_Tia/L_Tia/Tia_Body", "V_Tia/L_Tia/Tia_Face"], 500)
+touch(d, "WP_Tia_S000_R_Bat_LOD.glb")
+_, att = er_glb.choose_models(d, "Tia", "S000")
+assert [(os.path.basename(a[0]), a[1]) for a in att] == [
+    ("WP_Tia_S000_R_Bat_LOD.glb", "Weapon_R")
+], att
+
+# 전용 무기 폴더: 대소문자 무시 · 무기가 정해지면 그 무기만 (카밀로 레이피어 ↔ 쌍검) · 사본보다 원본
+ded = tempfile.mkdtemp()
+for f in (
+    "WP_Camilo_S000_L_DualSword_LOD.glb",
+    "WP_Camilo_S000_R_DualSword_LOD.glb",
+    "WP_Camilo_S000_R_Rapier (1).glb",
+    "WP_Camilo_S000_R_Rapier.glb",
+    "WP_Fiora_S000_R_Rapier.glb",
+):
+    touch(ded, f)
+got = [
+    (os.path.basename(a[0]), a[1])
+    for a in er_glb.dedicated_attaches(ded, "camilo", "S000", "Rapier")
+]
+assert got == [("WP_Camilo_S000_R_Rapier.glb", "Weapon_R")], got
+got = [
+    (os.path.basename(a[0]), a[1])
+    for a in er_glb.dedicated_attaches(ded, "Camilo", "S000", "Dual")
+]
+assert got == [], got  # 동작 무기 마디(Dual)와 파일 무기(DualSword)가 다르면 안 붙여요
+got = [a[1] for a in er_glb.dedicated_attaches(ded, "Camilo", "S000", None)]
+assert got == ["Weapon_L", "Weapon_R"], got
+assert er_glb.dedicated_attaches(ded, "Aya", "S000", "Snipe") == []
+
+# 이름 규칙이 다른 전용 무기 (알렉스: 모습마다 · 왼손 권총, 버니스: 무기 동작 틀)
+touch(ded, "WP_Pistol_Alex_01_LOD1.glb")
+touch(ded, "WP_TwoHandSword_Alex_01_LOD1.glb")
+got = [
+    (os.path.basename(a[0]), a[1], a[2])
+    for a in er_glb.extra_attaches([d, ded], "Alex", "Pistol")
+]
+assert got == [("WP_Pistol_Alex_01_LOD1.glb", "Weapon_L", "Pistol")], got
+got = [a[2] for a in er_glb.extra_attaches([d, ded], "Alex", "TwoHandSword")]
+assert got == ["TwoHandSword"], got
+assert er_glb.extra_attaches([d, ded], "Alex", "Tonfa") == []  # 전용 톤파 없음 → 공용
+touch(ded, "WP_SnipeRifle_Bernice_LOD1 (1).glb")
+got = er_glb.extra_attaches([ded], "Bernice", "Snipe")
+assert (
+    os.path.basename(got[0][0]) == "WP_SnipeRifle_Bernice_LOD1 (1).glb" and got[0][4]
+), got
+
+# 무기 동작 이름 후보: WPA_ 규칙 → 같은 이름 → 틀
+namer = er_glb.weapon_anim_namer(
+    "Bernice", "Snipe", "R", "WPA_SnipeRifle_Bernice_LOD1_{rest}"
+)
+assert namer("Bernice_Snipe_wait") == [
+    "WPA_Bernice_R_Snipe_wait",
+    "Bernice_Snipe_wait",
+    "WPA_SnipeRifle_Bernice_LOD1_wait",
+], namer("Bernice_Snipe_wait")
+assert (
+    er_glb.weapon_anim_namer("Tia", "Bat", "R")("Tia_Common_death")[0]
+    == "WPA_Tia_R_Bat_Common_death"
+)
+assert er_glb._first_anim(
+    {"Tia_Bat_wait": 1}, ["WPA_Tia_R_Bat_wait", "Tia_Bat_wait"]
+) == ("Tia_Bat_wait", 1)
+
+# 몸 안에 든 무기: 레녹스 채찍 · 로지 쌍권총은 보이고, 다른 Weapon_ 아래 로비 소품은 숨김
+paths = [
+    "V_Lenox/L_Lenox/Lenox_01/Lenox_Body",
+    "V_Lenox/L_Lenox/Lenox_01/Root/Bip001/Bip001 L Hand/Weapon_L/Wp_Whip_Lenox_L_01/Lenox_Weapon_01",
+    "V_Lenox/L_Lenox/Lenox_01/Root/Bip001/Bip001 R Hand/Weapon_R/Weapon_Fishingrod_Lenox/Rod",
+]
+hide = er_glb.hidden_meshes(paths, "V_Lenox/", "Lenox")
+assert hide == {paths[2]}, hide
+hide = er_glb.hidden_meshes(paths, "V_Lenox/", "Aya")
+assert hide == {paths[1], paths[2]}, hide
+blair = ["V_Blair/Blair/Root/Weapon_R/Wp_Special_Blair_B_R"]
+assert er_glb.hidden_meshes(blair, "V_Blair/", "Blair") == set()
+assert er_glb.in_body_weapon("Justyna") and not er_glb.in_body_weapon("Aya")
+
+
+# 몸 안 무기 동작 합치기: 몸 동작에 같은 이름 무기 동작 채널을 붙이고, 무기 동작이 없는 동작은 서 있기 첫 자세로
+def fake_glb(clips):
+    import numpy as np
+
+    g = {
+        "nodes": [{"name": "Bip001"}, {"name": "rope_01"}],
+        "accessors": [],
+        "bufferViews": [],
+        "animations": [],
+    }
+    b = bytearray()
+    for name, chans in clips:
+        a = {"name": name, "samplers": [], "channels": []}
+        for node, times, values in chans:
+            ti = er_glb._add_accessor(
+                g, b, np.array(times, dtype=np.float32).reshape(-1, 1), "SCALAR"
+            )
+            vi = er_glb._add_accessor(g, b, np.array(values, dtype=np.float32), "VEC3")
+            a["samplers"].append({"input": ti, "output": vi, "interpolation": "LINEAR"})
+            a["channels"].append(
+                {
+                    "sampler": len(a["samplers"]) - 1,
+                    "target": {"node": node, "path": "translation"},
+                }
+            )
+        g["animations"].append(a)
+    return g, b
+
+
+g, b = fake_glb(
+    [
+        ("Lenox_Whip_wait", [(0, [0, 1], [[0, 0, 0], [1, 0, 0]])]),
+        ("Lenox_Whip_atk01", [(0, [0, 1], [[0, 0, 0], [2, 0, 0]])]),
+        ("Lenox_Common_death", [(0, [0, 2], [[0, 0, 0], [3, 0, 0]])]),
+        (
+            "WPA_Lenox_SP01_Whip_wait",
+            [(1, [0, 1], [[5, 6, 7], [8, 9, 10]]), (0, [0, 1], [[9, 9, 9], [9, 9, 9]])],
+        ),
+        ("WPA_Lenox_SP01_atk01", [(1, [0, 1], [[1, 1, 1], [2, 2, 2]])]),
+    ]
+)
+assert er_glb.fold_in_body_anims(g, b, "Lenox") == 3
+by = {a["name"]: a for a in g["animations"]}
+tg = lambda n: [(c["target"]["node"]) for c in by[n]["channels"]]
+assert tg("Lenox_Whip_wait") == [0, 1], tg(
+    "Lenox_Whip_wait"
+)  # 몸 뼈(0) 채널은 몸 동작 것 그대로
+assert tg("Lenox_Whip_atk01") == [
+    0,
+    1,
+]  # WPA_Lenox_SP01_Whip_atk01 이 없으면 WPA_Lenox_SP01_atk01
+death = by["Lenox_Common_death"]
+assert tg("Lenox_Common_death") == [0, 1]
+sp = death["samplers"][death["channels"][1]["sampler"]]
+assert sp["interpolation"] == "STEP"
+assert er_glb._accessor_floats(g, b, sp["output"]).tolist() == [
+    [5.0, 6.0, 7.0]
+]  # 서 있기 첫 자세
+assert er_glb._accessor_floats(g, b, sp["input"]).tolist() == [[0.0]]
+assert er_glb.fold_in_body_anims(g, b, "Aya") == 0
+print("er_glb 무기 찾기 검사 통과")
