@@ -221,8 +221,24 @@ namer = er_glb.weapon_anim_namer(
 assert namer("Bernice_Snipe_wait") == [
     "WPA_Bernice_R_Snipe_wait",
     "Bernice_Snipe_wait",
+    "WPA_Bernice_Snipe_wait",
     "WPA_SnipeRifle_Bernice_LOD1_wait",
 ], namer("Bernice_Snipe_wait")
+# 히스이 칼: WPA_ + 몸 동작 이름, 유스티나 석궁: {weapon} 틀 + 대소문자 무시
+assert "WPA_Hisui_2Hand_Sword01_atk01" in er_glb.weapon_anim_namer(
+    "Hisui", "Sword01", "R"
+)("Hisui_2Hand_Sword01_atk01")
+jn = er_glb.weapon_anim_namer(
+    "Justyna", "CrossBow", "Root", ["WPA_Justyna_SP02_{weapon}_{rest}"]
+)
+assert jn("Justyna_CrossBow_wait")[-1] == "WPA_Justyna_SP02_CrossBow_wait"
+assert jn("Justyna_Common_death")[-1] == "WPA_Justyna_SP02_Common_death"
+assert er_glb._first_anim(
+    {"WPA_Justyna_SP02_Crossbow_wait": 7}, jn("Justyna_CrossBow_wait")
+) == (
+    "WPA_Justyna_SP02_Crossbow_wait",
+    7,
+)
 assert (
     er_glb.weapon_anim_namer("Tia", "Bat", "R")("Tia_Common_death")[0]
     == "WPA_Tia_R_Bat_Common_death"
@@ -307,3 +323,19 @@ assert er_glb._accessor_floats(g, b, sp["output"]).tolist() == [
 assert er_glb._accessor_floats(g, b, sp["input"]).tolist() == [[0.0]]
 assert er_glb.fold_in_body_anims(g, b, "Aya") == 0
 print("er_glb 무기 찾기 검사 통과")
+
+# 동료(니나) 동작 이름: 틀만 — Chloe_Shriken_atk01 → Nina_Common_atk01
+cn = er_glb.weapon_anim_namer(
+    "Chloe", "Common", "Root", ["Nina_Common_{rest}"], only_templates=True
+)
+assert (
+    cn("Chloe_Shriken_atk01") == ["Nina_Common_atk01"] and cn("Nina_Common_wait") == []
+)
+# 몸 Root 에 붙는 전용 무기 ("@Root")
+ded2 = tempfile.mkdtemp()
+touch(ded2, "WP_Justyna_S000_SP02_Crossbow.glb")
+got = er_glb.extra_attaches([ded2], "Justyna", "CrossBow")
+assert [(os.path.basename(a[0]), a[1], a[3]) for a in got] == [
+    ("WP_Justyna_S000_SP02_Crossbow.glb", "Root", "Root")
+], got
+print("er_glb 동료 · Root 무기 검사 통과")

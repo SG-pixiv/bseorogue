@@ -195,8 +195,9 @@ COMMON_WEAPONS = {
     "onehandsword": [("Weapon_OneHandSword_01", "R")],
     "spear": [("Weapon_Spear_01", "R")],
     "polearm": [("Weapon_Polearm_01", "R")],
-    # 채찍은 공용 무기를 안 붙여요: Weapon_Whip_01 은 0.5m 뼈다귀 모양 막대(UV 가 한 점, 줄 없음)라 손에 들면 틀려 보여요
-    # (12-03 검수 마이). 레녹스 · 라우라는 전용 채찍
+    # 채찍: Weapon_Whip_01 은 0.5m 손잡이뿐(UV 가 한 점, 줄은 게임에서 이펙트)이라 막대처럼 보이지만
+    # SG 14:52 "마이 채찍 들려 줘" → 그대로 들려요 (레녹스 · 라우라는 전용 채찍)
+    "whip": [("Weapon_Whip_01", "R")],
     "bat": [("Weapon_Bat_01", "R")],
     "nunchaku": [("Weapon_Nunchaku_01", "R")],
     "bow": [("Weapon_Bow_01", "L")],
@@ -242,6 +243,22 @@ EXTRA_WEAPONS = {
     ],
     "priya": [("WP_Priya_S000_Guitar_01_LOD", "R", "Guitar", None)],
     "adriana": [("WP_Throw_Adriana_01", "R", "Throw", None)],
+    # 유스티나 기계 석궁 2개 (SG 14:52 "유스티나 움직임 꺼내 줘"): extra-1203 이 Animator 로 꺼낸 것 + 무기 동작
+    # WPA_Justyna_SP02/SP03_Crossbow_<동작> · _Common_<동작>. 손이 아니라 몸 Root 에 붙여요 ("@노드 이름")
+    "justyna": [
+        (
+            "WP_Justyna_S000_SP02_Crossbow",
+            "@Root",
+            "CrossBow",
+            ["WPA_Justyna_SP02_{weapon}_{rest}"],
+        ),
+        (
+            "WP_Justyna_S000_SP03_Crossbow",
+            "@Root",
+            "CrossBow",
+            ["WPA_Justyna_SP03_{weapon}_{rest}"],
+        ),
+    ],
 }
 
 # 몸 모델 안에 든 진짜 무기 (Weapon_L · Weapon_R 아래라서 로비 소품처럼 숨겨지던 것). 이 실험체는 공용 무기를 안 붙여요.
@@ -287,8 +304,41 @@ def extra_attaches(folders, name, weapon=None):
             continue
         p = find_glb(folders, stem)
         if p:
-            out.append((p, "Weapon_" + side, wtype, side, tmpl))
+            mount = side[1:] if side.startswith("@") else "Weapon_" + side
+            out.append((p, mount, wtype, side.lstrip("@"), tmpl))
     return out
+
+
+# 늘 옆에 있는 동료 (SG 11:12 "클로에 인형 니나도 옆에 항상 있는 상태로"). 모델 이름 소문자 →
+# (모델 폴더의 파일 이름, 붙일 몸 노드, 위치(그 노드 기준 m), 동료 동작 이름 틀들). 몸 동작 <이름>_<무기>_<x> 에
+# Nina_Common_<x> 를 합치고, 없으면(Q · R) 니나 서 있기 첫 자세로 멈춰 있게
+COMPANIONS = {
+    "chloe": (
+        "Chloe_Nina_S000_LOD1",
+        "Root",
+        (-0.75, 0.0, 0.15),
+        ["Nina_Common_{rest}"],
+    ),
+}
+COMPANION_PREFIX = "CP_"
+
+
+def companion_attach(folder, name):
+    """COMPANIONS 에 있으면 prepare 가 붙일 항목 (경로, 마운트, 무기, 쪽, 틀, 설정) 또는 None"""
+    spec = COMPANIONS.get((name or "").lower())
+    if not spec:
+        return None
+    stem, mount, offset, templates = spec
+    p = find_glb([folder], stem)
+    if not p:
+        return None
+    extra = {
+        "prefix": COMPANION_PREFIX,
+        "offset": offset,
+        "freeze": True,
+        "kind": "companion",
+    }
+    return (p, mount, "Common", mount, templates, extra)
 
 
 def dedicated_attaches(folder, name, skin="S000", weapon=None):
@@ -472,29 +522,45 @@ def _texture_refs(mat):
     return refs
 
 
-def weapon_anim_namer(name, weapon, side, template=None):
+def weapon_anim_namer(name, weapon, side, template=None, only_templates=False):
     """몸 동작 이름 → 무기 동작 이름 후보들 (앞에 있는 것 먼저): Eleven_Hammer_Skill04 → WPA_Eleven_R_Hammer_Skill04,
-    Eleven_Common_Death → WPA_Eleven_R_Hammer_Common_Death. 몸 동작과 이름이 같은 무기 동작(티아 방망이 Tia_Bat_wait)도,
-    template(버니스 WPA_SnipeRifle_Bernice_LOD1_{rest})이 있으면 그것도"""
+    Eleven_Common_Death → WPA_Eleven_R_Hammer_Common_Death. 그다음 몸 동작과 같은 이름(티아 방망이 Tia_Bat_wait),
+    앞에 WPA_ 만 붙은 이름(히스이 칼 WPA_Hisui_2Hand_Sword01_atk01), 틀들.
+    틀(template, 하나 또는 여럿): {weapon} = 몸 동작의 무기 마디(CrossBow · Common), {rest} = 그 뒤
+    (버니스 WPA_SnipeRifle_Bernice_LOD1_{rest}, 유스티나 석궁 WPA_Justyna_SP02_{weapon}_{rest} → …_Crossbow_wait).
+    이름 찾기는 _first_anim 이 대소문자까지 무시하고 한 번 더 봐요"""
+    templates = [template] if isinstance(template, str) else list(template or [])
 
     def namer(anim):
         a = anim
         out = []
-        rest = None
+        parts = a[len(name) + 1 :].split("_", 1) if a.startswith(f"{name}_") else []
+        if (
+            only_templates
+        ):  # 동료(니나): 그 모델에 클로에 동작도 같은 이름으로 들어 있을 수 있어서 틀만
+            return (
+                [t.format(weapon=parts[0], rest=parts[1]) for t in templates]
+                if len(parts) == 2
+                else []
+            )
         if a.startswith(f"{name}_{weapon}_"):
-            rest = a[len(name) + len(weapon) + 2 :]
-            out.append(f"WPA_{name}_{side}_{weapon}_" + rest)
+            out.append(
+                f"WPA_{name}_{side}_{weapon}_" + a[len(name) + len(weapon) + 2 :]
+            )
         elif a.startswith(f"{name}_Common_"):
             out.append(f"WPA_{name}_{side}_{weapon}_Common_" + a[len(name) + 8 :])
         out.append(a)
-        if template and rest:
-            out.append(template.format(rest=rest))
+        out.append("WPA_" + a)
+        if len(parts) == 2:
+            for t in templates:
+                out.append(t.format(weapon=parts[0], rest=parts[1]))
         return out
 
     return namer
 
 
 def _first_anim(weapon_anims, names):
+    """후보 이름 중 처음 있는 것 (이름, 값). 같은 이름이 없으면 대소문자 무시로 한 번 더"""
     if not names:
         return None, None
     if isinstance(names, str):
@@ -502,6 +568,13 @@ def _first_anim(weapon_anims, names):
     for n in names:
         if n in weapon_anims:
             return n, weapon_anims[n]
+    low = {}
+    for k in weapon_anims:
+        low.setdefault(k.lower(), k)
+    for n in names:
+        k = low.get(n.lower())
+        if k is not None:
+            return k, weapon_anims[k]
     return None, None
 
 
@@ -546,6 +619,43 @@ def _add_accessor(g, b, values, acc_type):
     return len(g["accessors"]) - 1
 
 
+def _still_pose(g, b, still, node_base=0, acc_base=0):
+    """still 동작(무기 서 있기)의 첫 자세를 키 1개짜리 접근자로: [(target, 값 접근자)] + 시간 0 접근자.
+    node_base · acc_base: 합치기 전 무기 .glb 번호를 합친 .glb 번호로 (merge 뒤에 부를 때)"""
+    zero = _add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
+    frozen = []
+    for ch in still["channels"]:
+        sp = still["samplers"][ch["sampler"]]
+        out = sp["output"] + acc_base
+        acc_type = g["accessors"][out]["type"]
+        vals = _accessor_floats(g, b, out)
+        # CUBICSPLINE 은 (안쪽 탄젠트, 값, 바깥 탄젠트) 셋씩이라 둘째가 값
+        first = vals[1:2] if sp.get("interpolation") == "CUBICSPLINE" else vals[:1]
+        target = dict(ch["target"])
+        if "node" in target:
+            target["node"] += node_base
+        frozen.append((target, _add_accessor(g, b, first, acc_type)))
+    return frozen, zero
+
+
+def _apply_still(anim, frozen, zero):
+    """몸 동작에 멈춘 자세 채널을 붙여요 (몸 동작이 이미 움직이는 노드 · 속성은 빼고)"""
+    taken = {
+        (c["target"].get("node"), c["target"].get("path")) for c in anim["channels"]
+    }
+    for target, out in frozen:
+        if (target.get("node"), target.get("path")) in taken:
+            continue
+        anim["samplers"].append({"input": zero, "output": out, "interpolation": "STEP"})
+        anim["channels"].append(
+            {"sampler": len(anim["samplers"]) - 1, "target": dict(target)}
+        )
+
+
+def _body_anim(a, name):
+    return a.startswith(f"{name}_") and not a.startswith("WPA_")
+
+
 def fold_in_body_anims(g, b, name):
     """IN_BODY_WEAPONS 의 무기 동작을 같은 몸 동작에 합쳐요 (레녹스 채찍 줄). 무기 동작이 없는 몸 동작은
     첫째 틀의 서 있기(wait) 무기 동작 첫 자세로 멈춰 있게. 합친 몸 동작 수를 돌려줘요"""
@@ -565,8 +675,7 @@ def fold_in_body_anims(g, b, name):
         return None
 
     still = pick("wait")
-    frozen = None  # 서 있기 무기 동작 첫 자세: [(target, 접근자 타입, 값 접근자)]
-    zero = None
+    frozen = zero = None  # 서 있기 무기 동작 첫 자세 (처음 쓸 때 만들어요)
     count = 0
     for anim in anims:
         a = anim["name"]
@@ -593,28 +702,8 @@ def fold_in_body_anims(g, b, name):
         if still is None:
             continue
         if frozen is None:
-            zero = _add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
-            frozen = []
-            for ch in still["channels"]:
-                sp = still["samplers"][ch["sampler"]]
-                acc_type = g["accessors"][sp["output"]]["type"]
-                first = _accessor_floats(g, b, sp["output"])[:1]
-                if sp.get("interpolation") == "CUBICSPLINE":
-                    first = _accessor_floats(g, b, sp["output"])[
-                        1:2
-                    ]  # (안쪽 탄젠트, 값, 바깥 탄젠트) 중 값
-                frozen.append(
-                    (dict(ch["target"]), _add_accessor(g, b, first, acc_type))
-                )
-        for target, out in frozen:
-            if (target.get("node"), target.get("path")) in taken:
-                continue
-            anim["samplers"].append(
-                {"input": zero, "output": out, "interpolation": "STEP"}
-            )
-            anim["channels"].append(
-                {"sampler": len(anim["samplers"]) - 1, "target": dict(target)}
-            )
+            frozen, zero = _still_pose(g, b, still)
+        _apply_still(anim, frozen, zero)
         count += 1
     return count
 
@@ -627,10 +716,24 @@ def prepare(main, attaches, out_path, name):
     folded = fold_in_body_anims(g, b, name)
     if folded:
         notes.append(f"in-body-weapon\t{name}\tanims={folded}")
-    for item in attaches:
+    items = list(attaches)
+    comp = companion_attach(os.path.dirname(main), name)
+    if comp:
+        items.append(comp)
+    for item in items:
         path, mount, weapon, hand = item[:4]
         template = item[4] if len(item) > 4 else None
+        extra = item[5] if len(item) > 5 else {}
         g2, b2 = read_glb(path)
+        roots = g2["scenes"][g2.get("scene", 0)]["nodes"]
+        if extra.get("prefix"):
+            for root in roots:
+                node = g2["nodes"][root]
+                if "mesh" in node or "skin" in node:
+                    continue
+                node["name"] = extra["prefix"] + node.get("name", "part")
+                if extra.get("offset"):
+                    node["translation"] = list(extra["offset"])
         if is_common(path):
             for root in g2["scenes"][g2.get("scene", 0)]["nodes"]:
                 node = g2["nodes"][root]
@@ -641,10 +744,35 @@ def prepare(main, attaches, out_path, name):
                 # 게임처럼 손 자리(Equip_R)에 제자리로 붙여요 (12-03 검수: 채찍이 손에서 0.8m 떠 있었음)
                 for key in ("translation", "rotation", "scale", "matrix"):
                     node.pop(key, None)
-        namer = weapon_anim_namer(name, weapon, hand, template)
+        namer = weapon_anim_namer(
+            name,
+            weapon,
+            hand,
+            template,
+            only_templates=extra.get("kind") == "companion",
+        )
+        w_anims = {a["name"]: a for a in g2.get("animations", [])}
+        has = {
+            a["name"]
+            for a in g.get("animations", [])
+            if _first_anim(w_anims, namer(a["name"]))[1] is not None
+        }
+        _, still = _first_anim(
+            w_anims, namer(f"{name}_{weapon}_wait") + namer(f"{name}_Common_wait")
+        )
+        node_base, acc_base = len(g.get("nodes", [])), len(g.get("accessors", []))
         ok, merged = merge(g, b, g2, b2, mount, namer)
+        frozen_n = 0
+        if (template or extra.get("freeze")) and still is not None:
+            # 무기(동료) 동작이 없는 몸 동작은 서 있기 첫 자세로 멈춰 있게 (안 그러면 쉬는 자세 그대로 — 유스티나 석궁 · 니나)
+            frozen, zero = _still_pose(g, b, still, node_base, acc_base)
+            for anim in g.get("animations", []):
+                if _body_anim(anim["name"], name) and anim["name"] not in has:
+                    _apply_still(anim, frozen, zero)
+                    frozen_n += 1
         notes.append(
-            f"weapon\t{os.path.basename(path)}\tmount={mount if ok else 'none'}\tanims={merged}"
+            f"{extra.get('kind', 'weapon')}\t{os.path.basename(path)}\tmount={mount if ok else 'none'}"
+            f"\tanims={merged}\tstill={frozen_n}"
         )
         ws = read_sidecar(path)
         side["meshVisible"].update(ws["meshVisible"])

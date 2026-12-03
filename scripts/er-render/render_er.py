@@ -378,6 +378,10 @@ MOVED = {}
 HIDE_PARTS = {
     "xuelin": r"(?i)_cup$",  # 로비에서 들고 있는 찻잔, 레이피어 자세에선 허리 옆에 떠 있어요
     "yumin": r"(?i)_cloud_\d+$",  # 로비 구름, PC 모델에선 몸 바로 옆 땅에 있어서 떨어짐 규칙에 안 걸려요 (12-02 밤)
+    "niah": r"(?i)_chair$",  # 게이밍 의자 (SG 11:12 "감정 표현 모션일 테니 없는 걸로")
+    # 로비 모델의 기계 석궁 2개(쉬는 자세라 하나는 발밑에 놓임) — 게임 석궁(WP_Justyna_S000_SP02/SP03_Crossbow)을 따로 붙여요
+    # (게임 석궁도 같은 메시 이름일 수 있어서 몸 모델 경로(L_Justyna/…)일 때만: "path:" 면 전체 경로로 찾아요)
+    "justyna": r"path:(?i)^(V_Justyna/)?L_Justyna/.*/wp0[12]_special_justyna",
 }
 
 
@@ -431,8 +435,12 @@ def tidy_parts(meshes, rest, arms, name=""):
     (설린 칼 · 컵이 6m 옆, 유민 구름이 땅 아래, 헨리 머리 위 나뭇잎 · 소품, 12-02). 숨긴 것 [(경로, 이유)]"""
     notes = []
     rx = HIDE_PARTS.get(name.lower())
+    whole = bool(rx and rx.startswith("path:"))
+    if whole:
+        rx = rx[len("path:") :]
     for ob in meshes:
-        if rx and not ob.hide_render and re.search(rx, mesh_path(ob).split("/")[-1]):
+        target = mesh_path(ob) if whole else mesh_path(ob).split("/")[-1]
+        if rx and not ob.hide_render and re.search(rx, target):
             rest[ob.name] = False
             FORCE_HIDE.add(ob.name)
             ob.hide_render = True
