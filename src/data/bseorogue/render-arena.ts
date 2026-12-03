@@ -39,6 +39,10 @@ export function bseoArenaFile(key: string): BseoArenaFile | null {
 
 /** 1920×1080 그림을 320×180 칸으로 그리게 (render-art.ts setHiRes 와 같은 방식, 부드럽게 늘리기) */
 export function setBseoArenaHiRes(tex: Phaser.Textures.Texture): void {
+  // 검사 환경의 가짜 텍스처는 source 가 배열이 아니에요 (12-04 play.test: "tex.source is not iterable")
+  if (!Array.isArray(tex?.source) || typeof tex.setFilter !== "function") {
+    return;
+  }
   for (const source of tex.source) {
     source.resolution = BSEO_RENDER_ARENA_K;
   }

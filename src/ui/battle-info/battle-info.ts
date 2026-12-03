@@ -1,5 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
+import { BSEO_INFO_SCALE } from "#data/bseorogue/battle-layout";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
 import { getTypeRgb } from "#data/type";
 import { PokemonType } from "#enums/pokemon-type";
@@ -222,6 +223,8 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
 
     // Initially invisible and shown via Pokemon.showInfo
     this.setVisible(false);
+    // 블서로그: 렌더 실험체를 덜 가리게 정보 창을 줄여요 (battle-layout.ts)
+    this.setScale(BSEO_INFO_SCALE);
 
     this.box = globalScene.add.sprite(0, 0, this.getTextureName()).setName("box").setOrigin(1, 0.5);
     this.add(this.box);
@@ -420,8 +423,9 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
 
     this.offset = offset;
 
-    this.x += 10 * (this.offset === this.player ? 1 : -1);
-    this.y += 27 * (this.offset ? 1 : -1);
+    // 블서로그: 창을 줄인 만큼 두 마리 칸 사이도 줄여요
+    this.x += 10 * BSEO_INFO_SCALE * (this.offset === this.player ? 1 : -1);
+    this.y += 27 * BSEO_INFO_SCALE * (this.offset ? 1 : -1);
     this.baseY = this.y;
   }
 

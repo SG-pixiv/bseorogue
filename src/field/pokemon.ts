@@ -41,6 +41,7 @@ import {
   TarShotTag,
   TrappedTag,
 } from "#data/battler-tags";
+import { BSEO_BOSS_INFO_SHIFT } from "#data/bseorogue/battle-layout";
 import { drawsOwnShadow } from "#data/bseorogue/placeholder-art";
 import { bseoRenderIdleKey, loadBseoRender, playBseoRenderDeath } from "#data/bseorogue/render-art";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
@@ -3401,7 +3402,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       this.battleInfo.setVisible(true);
       globalScene.tweens.add({
         targets: this.battleInfo,
-        x: this.isPlayer() ? "-=150" : `+=${this.isBoss() ? 246 : 150}`,
+        // 블서로그: 보스 창은 줄인 만큼만 더 들어와요 (원래 246 = 198 + 48)
+        x: this.isPlayer() ? "-=150" : `+=${this.isBoss() ? 198 + BSEO_BOSS_INFO_SHIFT : 150}`,
         duration: 1000,
         ease: "Cubic.easeOut",
       });
@@ -3414,7 +3416,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       if (this.battleInfo?.visible) {
         globalScene.tweens.add({
           targets: this.battleInfo,
-          x: this.isPlayer() ? "+=150" : `-=${this.isBoss() ? 246 : 150}`,
+          x: this.isPlayer() ? "+=150" : `-=${this.isBoss() ? 198 + BSEO_BOSS_INFO_SHIFT : 150}`,
           duration: 500,
           ease: "Cubic.easeIn",
           onComplete: () => {
