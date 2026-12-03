@@ -41,12 +41,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
 from er_glb import (
     JUNK_RX,
+    REST_ANIM,
     choose_models,
     common_attaches,
     dedicated_attaches,
     extra_attaches,
     find_glb,
     hidden_meshes,
+    in_body_keep,
     in_body_weapon,
     looks_like_body,
     prepare,
@@ -381,7 +383,8 @@ MOVED = {}
 HIDE_PARTS = {
     "xuelin": r"(?i)_cup$",  # 로비에서 들고 있는 찻잔, 레이피어 자세에선 허리 옆에 떠 있어요
     "yumin": r"(?i)_cloud_\d+$",  # 로비 구름, PC 모델에선 몸 바로 옆 땅에 있어서 떨어짐 규칙에 안 걸려요 (12-02 밤)
-    "niah": r"(?i)_chair$",  # 게이밍 의자 (SG 11:12 "감정 표현 모션일 테니 없는 걸로")
+    # 게이밍 의자 (SG 11:12 "감정 표현 모션일 테니 없는 걸로") · 풍선껌(12-04: 몸이 아닌 모델 노드에 붙어서 머리 위 30cm 에 떠요)
+    "niah": r"(?i)_(chair|gum)$",
     # 로비 모델의 기계 석궁 2개(쉬는 자세라 하나는 발밑에 놓임) — 게임 석궁(WP_Justyna_S000_SP02/SP03_Crossbow)을 따로 붙여요
     # (게임 석궁도 같은 메시 이름일 수 있어서 몸 모델 경로(L_Justyna/…)일 때만: "path:" 면 전체 경로로 찾아요)
     "justyna": r"path:(?i)^(V_Justyna/)?L_Justyna/.*/wp0[12]_special_justyna",
@@ -391,7 +394,35 @@ HIDE_PARTS = {
     "zahir": r"path:(?i)/Weapon_Special_Zahir_02/",
     # 세레스 로비 다과 탁자 · 인형(Lucia_000_Item) · 회중시계 — 모든 동작에서 몸 앞을 가려요 (12-03 91명 검수)
     "seres": r"(?i)^(Lucia_000_Item|Seres_000_Item_Alpha|Seres_000_PoketWatch)$",
+    # 12-04 검수: 비형 발밑 주황 공 더미(스킬 W 소품, 서 있을 때도 바닥에 남음)
+    "bihyung": r"(?i)^Bihyung_000_Item$",
 }
+
+
+# 흔들림 물리로 늘어지는 머리 뼈 (게임은 물리, 렌더는 물리가 없어서 쉬는 자세로 옆에 뻣뻣하게 뻗어요).
+# 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1). 그 뼈들이 아래(땅 쪽)를 향하게 Damped Track 을 걸어요 (12-04 니키 땋은 머리)
+DROOP = {"nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85)}
+
+
+def droop_bones(arms, name):
+    """DROOP 뼈에 아래를 향하는 Damped Track. 건 뼈 수"""
+    spec = DROOP.get((name or "").lower())
+    if not spec:
+        return 0
+    rx, power = re.compile(spec[0]), spec[1]
+    down = bpy.data.objects.new("ER_Down", None)
+    bpy.context.scene.collection.objects.link(down)
+    down.location = (0.0, 0.0, -1000.0)
+    n = 0
+    for arm in arms:
+        for pb in arm.pose.bones:
+            if rx.search(pb.name):
+                c = pb.constraints.new("DAMPED_TRACK")
+                c.target = down
+                c.influence = power
+                n += 1
+    bpy.context.view_layer.update()
+    return n
 
 
 def body_tops(arm):
@@ -742,16 +773,8 @@ def follow_twists(arms, action):
         bpy.context.view_layer.update()
 
 
-def set_action(arms, action):
-    """동작을 붙여요. 칸(slot)은 이름이 꼭 맞는 것만: 맞는 칸이 없는 뼈대에 첫 칸(OBRoot)을 붙이면
-    Root 회전이 한 번 더 들어가 몸 전체가 거꾸로 됐어요 (12-02 아드리아나). 칸이 없는 오브젝트는 가져온 자리로.
-    빈 오브젝트(Root 등)도 같이 바꿔요 (전에는 가져올 때 붙은 동작이 그대로 남았어요)"""
+def _bind_slots(targets, action, reset):
     slots = list(getattr(action, "slots", None) or [])
-    targets = list(arms) + [
-        o
-        for o in bpy.data.objects
-        if o.type == "EMPTY" and o.animation_data and o not in arms
-    ]
     for ob in targets:
         ad = ob.animation_data or ob.animation_data_create()
         for tr in ad.nla_tracks:
@@ -764,14 +787,35 @@ def set_action(arms, action):
             slot = slots[0]
         if slot is None:
             ad.action = None
-            if ob.name in REST:
-                ob.matrix_basis = REST[ob.name]
-            if ob.type == "ARMATURE":
-                for pb in ob.pose.bones:
-                    pb.matrix_basis = Matrix.Identity(4)
+            if reset:
+                if ob.name in REST:
+                    ob.matrix_basis = REST[ob.name]
+                if ob.type == "ARMATURE":
+                    for pb in ob.pose.bones:
+                        pb.matrix_basis = Matrix.Identity(4)
             continue
         ad.action = action
         ad.action_slot = slot
+
+
+def set_action(arms, action):
+    """동작을 붙여요. 칸(slot)은 이름이 꼭 맞는 것만: 맞는 칸이 없는 뼈대에 첫 칸(OBRoot)을 붙이면
+    Root 회전이 한 번 더 들어가 몸 전체가 거꾸로 됐어요 (12-02 아드리아나). 칸이 없는 오브젝트는 가져온 자리로.
+    빈 오브젝트(Root 등)도 같이 바꿔요 (전에는 가져올 때 붙은 동작이 그대로 남았어요)"""
+    targets = list(arms) + [
+        o
+        for o in bpy.data.objects
+        if o.type == "EMPTY" and o.animation_data and o not in arms
+    ]
+    # 먼저 쉬는 값 동작(__rest__, er_glb.add_rest_anim)을 한 번 붙여서 동작에 없는 노드 · 뼈를 게임처럼 프리팹 값으로
+    # (12-04 헤이즈 총 가방). 없으면(옛 .glb) 전처럼 가져온 자리 · 묶은 자세로
+    rest = bpy.data.actions.get(REST_ANIM)
+    if rest is not None and rest is not action:
+        _bind_slots(targets, rest, reset=False)
+        sc = bpy.context.scene
+        sc.frame_set(sc.frame_current)
+        bpy.context.view_layer.update()
+    _bind_slots(targets, action, reset=rest is None)
 
 
 # 팔다리 뼈: 이게 안 움직이면 동작이 몸에 안 붙은 것 (블레어 V_Blair 는 머리 · 척추 6개만 → 팔을 벌린 채 서 있었어요)
@@ -950,7 +994,9 @@ def load_body(opts, body, attaches):
 
 
 def pick_for(arms, opts, attaches):
-    actions = sorted(bpy.data.actions, key=lambda a: a.name)
+    actions = sorted(
+        (a for a in bpy.data.actions if a.name != REST_ANIM), key=lambda a: a.name
+    )
     names = [a.name for a in actions]
     chosen = pick_actions(
         names,
@@ -1112,6 +1158,9 @@ def main():
         )
     for line in notes:
         print("[er-render] " + line.replace("\t", " "), flush=True)
+    drooped = droop_bones(arms, opts["name"])
+    if drooped:
+        notes.append(f"droop\t{drooped}")
     loose = anchor_loose_bones(arms, meshes)
     MOVED.clear()
     MOVED.update(loose)
@@ -1133,7 +1182,16 @@ def main():
         if JUNK_RX.search(mesh_path(ob))
         and (not body_root or mesh_path(ob).startswith(body_root))
     )
-    rest = {ob.name: rest_visible(ob, side, hide) for ob in meshes}
+    # 몸 안 무기(IN_BODY_WEAPONS)는 꺼낸 모델의 기본 켜짐 값이 꺼져 있어도 보여요 (수아 게임 안 모델 망치는 기본 꺼짐)
+    keep_rx = in_body_keep(opts["name"])
+    rest = {
+        ob.name: True
+        if keep_rx
+        and mesh_path(ob) not in hide
+        and re.search(keep_rx, mesh_path(ob).split("/")[-1])
+        else rest_visible(ob, side, hide)
+        for ob in meshes
+    }
     sc = bpy.context.scene
     sc.render.fps = 30
     by_name = {a.name: a for a in actions}

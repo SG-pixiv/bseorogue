@@ -279,7 +279,21 @@ IN_BODY_WEAPONS = {
     ),
     "rozzi": (r"(?i)^wp_rozzi_pistol_01_[lr]$", ()),
     "justyna": (None, ()),
+    # 12-04 SG "르노어가 좀 이상하게 렌더링됐고 … 전부검수해줘": 아래 둘은 서 있기 동작이 몸 안의 자기 무기에 맞춰져 있어서
+    # 공용 무기를 붙이면 옆으로 튀어나오거나(르노어 공용 기타) 빠졌어요(에스텔 방패)
+    # 르노어: 바이올리니스트 — 몸 안 Wp_Special_Lenore_000 (Violin_Root 뼈) 이 두 손 사이 악기
+    "lenore": (r"(?i)^wp_special_lenore_000$", ()),
+    # 에스텔: 왼손 방패(Wp_Special_Estelle_000, Bone Shield) + 오른손 자기 도끼(_000_01, Bone Axe). 방패 무기 동작
+    # WPA_Estelle_S000_SP02_Shield_<x> (펼침 · 접힘)
+    "estelle": (
+        r"(?i)^wp_special_estelle_000(_01)?$",
+        ("WPA_Estelle_S000_SP02_Shield_{rest}",),
+    ),
 }
+
+# 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → 쿼터니언 x, y, z, w). 공용 망치는 머리 가까이가 쥐는 자리라
+# 동작에 따라 손잡이가 위로 솟아요 (12-04 매그너스: SG 가 지금 · 뒤집은 것 중 고를 때까지 비워 둬요)
+WEAPON_TURN = {}
 
 
 def find_glb(folders, stem):
@@ -378,6 +392,11 @@ def dedicated_attaches(folder, name, skin="S000", weapon=None):
 
 def in_body_weapon(name):
     return (name or "").lower() in IN_BODY_WEAPONS
+
+
+def in_body_keep(name):
+    """몸 안 무기 메시 끝 이름 정규식 (없으면 None)"""
+    return IN_BODY_WEAPONS.get((name or "").lower(), (None,))[0]
 
 
 # 붙인 공용 무기 맨 위 노드 이름 앞에 붙여요: 손의 Weapon_R 아래라도 '로비 소품' 숨기기에 안 걸리게
@@ -664,6 +683,46 @@ def _apply_still(anim, frozen, zero):
         )
 
 
+REST_ANIM = "__rest__"
+
+
+def add_rest_anim(g, b):
+    """어느 동작에서든 움직이는 노드 · 속성의 쉬는 값(노드 TRS)을 키 1개로 담은 동작 __rest__ 를 더해요. 채널 수.
+    블렌더는 동작에 없는 노드 · 뼈를 앞 동작(가져올 때 붙는 승리 동작)의 값 그대로 두거나 묶은 자세(bind)로 돌려서,
+    게임(Unity: 동작에 없는 값은 프리팹 값)과 달랐어요 — 헤이즈 총 가방이 승리 동작처럼 몸 앞에 가로로 (12-04).
+    render_er 가 동작을 붙이기 전에 이걸 먼저 붙여요"""
+    nodes = g.get("nodes", [])
+    want = {}
+    for anim in g.get("animations", []):
+        if anim.get("name") == REST_ANIM:
+            return 0
+        for c in anim["channels"]:
+            nd, path = c["target"].get("node"), c["target"].get("path")
+            if nd is None or path not in ("translation", "rotation", "scale"):
+                continue
+            if "matrix" in nodes[nd]:
+                continue
+            want[(nd, path)] = True
+    if not want:
+        return 0
+    default = {"translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}
+    kind = {"translation": "VEC3", "rotation": "VEC4", "scale": "VEC3"}
+    zero = _add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
+    rest = {"name": REST_ANIM, "samplers": [], "channels": []}
+    for nd, path in sorted(want):
+        value = np.array([nodes[nd].get(path, default[path])], dtype=np.float32)
+        out = _add_accessor(g, b, value, kind[path])
+        rest["samplers"].append({"input": zero, "output": out, "interpolation": "STEP"})
+        rest["channels"].append(
+            {
+                "sampler": len(rest["samplers"]) - 1,
+                "target": {"node": nd, "path": path},
+            }
+        )
+    g["animations"].append(rest)
+    return len(rest["channels"])
+
+
 def _body_anim(a, name):
     return a.startswith(f"{name}_") and not a.startswith("WPA_")
 
@@ -859,6 +918,67 @@ def follow_bind(g, b, name):
 # 그 채널을 지우면 쉬는 자리(머리 위)에 그대로 있어요
 STILL_NODES = {"xiukai": ["Xiukai_Satgat"]}
 
+# 손을 그대로 따라가게 할 무기 뼈 (모델 이름 소문자 → (기준 동작, [(뼈, 손 노드)])). 니아 권총 뿌리(Pistol_L/R_Root) 동작 값은
+# 손이 아니라 몸 기준 자리(손 높이 0.85m)이고 공격(Atk01)에는 아예 없어서, 손에 붙이면 무릎 옆 · 머리 위 · 발밑에 떴어요
+# (12-04 검수). 기준 동작(서 있기)에서 몸 기준 자리에 있을 때의 손 기준 자리를 재서 그 자리로 손 아래에 옮기고 채널은 지워요
+HAND_FOLLOW = {
+    "niah": (
+        "Niah_Common_Wait",
+        [("Pistol_L_Root", "Weapon_L"), ("Pistol_R_Root", "Weapon_R")],
+    )
+}
+
+
+def hand_follow(g, b, name):
+    """HAND_FOLLOW 뼈를 손 아래로 옮겨요. 옮긴 뼈 수"""
+    spec = HAND_FOLLOW.get((name or "").lower())
+    if not spec:
+        return 0
+    ref_name, pairs = spec
+    nodes = g.get("nodes", [])
+    names = [n.get("name", "") for n in nodes]
+    parent = {c: i for i, n in enumerate(nodes) for c in n.get("children", [])}
+    ref = next((a for a in g.get("animations", []) if a["name"] == ref_name), None)
+    if ref is None:
+        return 0
+    posed = {}
+    for c in ref["channels"]:
+        nd, path = c["target"].get("node"), c["target"].get("path")
+        if nd is None or path not in ("translation", "rotation", "scale"):
+            continue
+        sp = ref["samplers"][c["sampler"]]
+        vals = _accessor_floats(g, b, sp["output"])
+        first = vals[1] if sp.get("interpolation") == "CUBICSPLINE" else vals[0]
+        posed.setdefault(nd, dict(nodes[nd]))[path] = [float(v) for v in first]
+
+    def local(i):
+        return _node_matrix(posed.get(i, nodes[i]))
+
+    def world(i):
+        return local(i) if i not in parent else world(parent[i]) @ local(i)
+
+    moved = set()
+    for bone_name, hand_name in pairs:
+        if bone_name not in names or hand_name not in names:
+            continue
+        bone, hand = names.index(bone_name), names.index(hand_name)
+        top = hand
+        while top in parent:
+            top = parent[top]
+        rel = np.linalg.inv(world(hand)) @ world(top) @ local(bone)
+        _set_node_matrix(nodes[bone], rel)
+        old = parent.get(bone)
+        if old is not None:
+            nodes[old]["children"] = [c for c in nodes[old]["children"] if c != bone]
+        nodes[hand].setdefault("children", []).append(bone)
+        parent[bone] = hand
+        moved.add(bone)
+    for anim in g.get("animations", []):
+        anim["channels"] = [
+            c for c in anim["channels"] if c["target"].get("node") not in moved
+        ]
+    return len(moved)
+
 
 def still_nodes(g, name):
     """STILL_NODES 노드를 움직이던 동작 채널을 지워요. 지운 채널 수"""
@@ -880,9 +1000,6 @@ def prepare(main, attaches, out_path, name):
     follow = follow_bind(g, b, name)
     if follow:
         notes.append(f"follow-bind\t{name}\tgroups={follow}")
-    stilled = still_nodes(g, name)
-    if stilled:
-        notes.append(f"still-nodes\t{name}\tchannels={stilled}")
     folded = fold_in_body_anims(g, b, name)
     if folded:
         notes.append(f"in-body-weapon\t{name}\tanims={folded}")
@@ -914,6 +1031,9 @@ def prepare(main, attaches, out_path, name):
                 # 게임처럼 손 자리(Equip_R)에 제자리로 붙여요 (12-03 검수: 채찍이 손에서 0.8m 떠 있었음)
                 for key in ("translation", "rotation", "scale", "matrix"):
                     node.pop(key, None)
+                turn = WEAPON_TURN.get((name or "").lower())
+                if turn:
+                    node["rotation"] = list(turn)
         namer = weapon_anim_namer(
             name,
             weapon,
@@ -953,6 +1073,16 @@ def prepare(main, attaches, out_path, name):
                 wanim[a["name"]] = act
         for k, v in wanim.items():
             side["activation"].setdefault(k, {}).update(v)
+    # 무기를 붙인 뒤에 (니아 권총 뼈도 무기 쪽 노드라서)
+    followed = hand_follow(g, b, name)
+    if followed:
+        notes.append(f"hand-follow\t{name}\tbones={followed}")
+    stilled = still_nodes(g, name)
+    if stilled:
+        notes.append(f"still-nodes\t{name}\tchannels={stilled}")
+    rested = add_rest_anim(g, b)
+    if rested:
+        notes.append(f"rest-anim\t{rested}")
     write_glb(g, b, out_path)
     return out_path, side, notes
 
@@ -968,7 +1098,12 @@ JUNK_RX = re.compile(r"(?i)(^|/)(fx_|e_camera|bg_)|post_?process")
 
 
 # 몸 모델 안에 든 Wp_Special 이 진짜 무기인 실험체 (블레어 쌍검 · 양날검 = Wp_Special_Blair_B_L/R + Pin). 모델 이름 소문자 → 메시 끝 이름 정규식
-KEEP_SPECIAL = {"blair": r"(?i)^wp_special_blair"}
+KEEP_SPECIAL = {
+    "blair": r"(?i)^wp_special_blair",
+    # 버니스 등 가방에 멘 저격총(WP_Bernice_SP02_Snipe_Lobby): 게임 안에도 같은 총(SP02_Snipe_LOD1)이 서 있기 무기 동작
+    # (WPA_Bernice_SP02_Snipe_LOD1_wait)과 함께 있어요 (12-04 검수). 손의 산탄총 · 독수리 · 로비 산탄총은 그대로 숨김
+    "bernice": r"(?i)^wp_special_bernice_01_02$",
+}
 
 
 def hidden_meshes(paths, body_root=None, name=""):

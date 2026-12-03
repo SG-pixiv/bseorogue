@@ -376,3 +376,109 @@ assert er_glb.still_nodes(g, "Aya") == 0 and len(g["animations"][0]["channels"])
 assert er_glb.still_nodes(g, "Xiukai") == 1
 assert [c["target"]["node"] for c in g["animations"][0]["channels"]] == [0]
 print("er_glb 움직이지 않는 노드 검사 통과")
+
+# 12-04 검수: 니아 권총 뿌리 뼈를 서 있기에서 잰 손 기준 자리로 손 아래에 옮기고 채널은 지워요
+import numpy as np
+
+g = {
+    "nodes": [
+        {"name": "L_Niah", "children": [1, 3]},
+        {"name": "Hand", "translation": [0.2, 0.9, 0.1], "children": [2]},
+        {"name": "Weapon_L", "children": [4]},
+        {"name": "Other"},
+        {
+            "name": "WP_Niah_S000_L_Pistol",
+            "rotation": [-0.7071, 0, 0, 0.7071],
+            "children": [5],
+        },
+        {"name": "Pistol_L_Root"},
+    ],
+    "scenes": [{"nodes": [0]}],
+    "accessors": [],
+    "bufferViews": [],
+    "animations": [],
+}
+b = bytearray()
+ti = er_glb._add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
+vi = er_glb._add_accessor(g, b, np.array([[0.25, 0.85, 0.1]], dtype=np.float32), "VEC3")
+g["animations"].append(
+    {
+        "name": "Niah_Common_Wait",
+        "samplers": [{"input": ti, "output": vi, "interpolation": "LINEAR"}],
+        "channels": [{"sampler": 0, "target": {"node": 5, "path": "translation"}}],
+    }
+)
+er_glb.HAND_FOLLOW["test"] = ("Niah_Common_Wait", [("Pistol_L_Root", "Weapon_L")])
+assert er_glb.hand_follow(g, b, "Test") == 1
+del er_glb.HAND_FOLLOW["test"]
+assert 5 in g["nodes"][2]["children"] and 5 not in g["nodes"][4]["children"]
+assert g["animations"][0]["channels"] == []
+t = g["nodes"][5]["translation"]
+assert abs(t[0] - 0.05) < 1e-6 and abs(t[1] + 0.05) < 1e-6 and abs(t[2]) < 1e-6, t
+assert "niah" in er_glb.HAND_FOLLOW
+
+# 쉬는 값 동작 __rest__: 어느 동작에서든 움직이는 노드 · 속성마다 노드 TRS 한 키 (헤이즈 총 가방)
+g = {
+    "nodes": [
+        {"name": "Bip001"},
+        {"name": "Weapon_Special_2", "translation": [1.0, 2.0, 3.0]},
+        {"name": "Guncase", "rotation": [0.0, 0.0, 0.7071, 0.7071]},
+    ],
+    "accessors": [],
+    "bufferViews": [],
+    "animations": [],
+}
+b = bytearray()
+for name, node, path in (
+    ("Haze_Gun_wait", 0, "rotation"),
+    ("Victory", 1, "translation"),
+    ("Victory2", 2, "rotation"),
+):
+    ti = er_glb._add_accessor(g, b, np.zeros((1, 1), dtype=np.float32), "SCALAR")
+    vi = er_glb._add_accessor(
+        g,
+        b,
+        np.zeros((1, 4 if path == "rotation" else 3), dtype=np.float32),
+        "VEC4" if path == "rotation" else "VEC3",
+    )
+    g["animations"].append(
+        {
+            "name": name,
+            "samplers": [{"input": ti, "output": vi, "interpolation": "LINEAR"}],
+            "channels": [{"sampler": 0, "target": {"node": node, "path": path}}],
+        }
+    )
+assert er_glb.add_rest_anim(g, b) == 3
+rest = g["animations"][-1]
+assert rest["name"] == er_glb.REST_ANIM
+vals = {
+    (c["target"]["node"], c["target"]["path"]): er_glb._accessor_floats(
+        g, b, rest["samplers"][c["sampler"]]["output"]
+    )[0].tolist()
+    for c in rest["channels"]
+}
+assert vals[(1, "translation")] == [1.0, 2.0, 3.0], vals
+assert abs(vals[(2, "rotation")][3] - 0.7071) < 1e-4 and vals[(0, "rotation")] == [
+    0,
+    0,
+    0,
+    1,
+], vals
+assert er_glb.add_rest_anim(g, b) == 0  # 두 번은 안 더해요
+
+# 르노어 바이올린 · 에스텔 방패와 도끼 · 수아 망치(게임 안 모델)는 몸 안 무기, 버니스 등 저격총은 보여요
+paths = [
+    "L_Lenore/L_Lenore/Wp_Special_Lenore_000",
+    "L_Estelle/Estelle_S000/Wp_Special_Estelle_000",
+    "L_Estelle/Estelle_S000/Wp_Special_Estelle_000_01",
+]
+assert not er_glb.hidden_meshes(paths[:1], "L_Lenore/", "Lenore")
+assert not er_glb.hidden_meshes(paths[1:], "L_Estelle/", "Estelle")
+assert er_glb.hidden_meshes(paths[1:], "L_Estelle/", "Aya") == set(paths[1:])
+assert er_glb.in_body_keep("Lenore") and er_glb.in_body_keep("Aya") is None
+bern = [
+    "V_Bernice/L_Bernice/Bernice_01/Root/Bip001/Bag/Weapon_Special_1/WP_Bernice_SP02_Snipe_Lobby/x/Wp_Special_Bernice_01_02",
+    "V_Bernice/L_Bernice/Bernice_01/Eagle/WP_Bernice_SP03_Eagle_Lobby/x/Wp_Special_Bernice_01_03",
+]
+assert er_glb.hidden_meshes(bern, "V_Bernice/", "Bernice") == {bern[1]}
+print("er_glb 12-04 검수 규칙 검사 통과")

@@ -325,6 +325,18 @@ check(
     {"r": "Rio_Bow_skill04"},
 )
 
+# 히스이: <실험체>_<무기>_<모습>_wait 가 스킬 중 대기(…_skill01_E_wait)보다 먼저 (12-04 SG "히스이 서있는자세가 저런건가?")
+hisui = [
+    "Hisui_2Hand_Sword03_skill01_E_wait",
+    "Hisui_2Hand_Sword03_skill02_1_C_default_wait",
+    "Hisui_2Hand_Sword03_wait",
+    "Hisui_2Hand_Sword03_atk01",
+    "Hisui_2Hand_Sword03_skill01_A",
+    "Hisui_Common_Death",
+]
+got = dict(pick_actions(hisui, "auto", weapon="2Hand"))
+assert got["idle"] == "Hisui_2Hand_Sword03_wait", got
+
 # all · 정규식
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]

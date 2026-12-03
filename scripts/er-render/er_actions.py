@@ -16,6 +16,8 @@ SLOTS = [
             # 딱 <실험체>_<무기>_Wait · <실험체>_Common_Wait 를 먼저 (유키 2Hand_skill02_upper_wait 같은 스킬 중 대기 뒤로)
             r"^[a-z]+_(?!common_)[a-z0-9]+_wait$",
             r"^[a-z]+_common_wait$",
+            # <실험체>_<무기>_<모습>_Wait (히스이 2Hand_Sword03_wait) 를 스킬 중 대기(…_skill01_E_wait)보다 먼저 (12-04 SG "히스이 서있는자세가 저런건가?")
+            r"^[a-z]+_(?!common_)[a-z0-9]+_[a-z0-9]+_wait$",
             r"_(?!common_)[a-z]+_wait$",
             r"_common_wait$",
             r"(^|_)idle(_?0?1)?$",
