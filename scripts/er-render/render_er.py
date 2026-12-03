@@ -78,6 +78,9 @@ def parse_args():
         "max-frames": "12",
         "outline": "0.006",
         "follow-root": "1",
+        # 동작이 화면 밖으로 나가면(점프 · 긴 무기 · 쓰러짐) 그 방향만 그림을 키워요. 1 m 당 픽셀은 그대로라
+        # 게임 크기는 안 바뀌어요. 최대 배수 (0 이면 안 키움, 12-03 91명 검수: 31명 중 25명이 가장자리에 잘림)
+        "fit": "2",
     }
     i = 0
     while i < len(argv):
@@ -382,6 +385,10 @@ HIDE_PARTS = {
     # 로비 모델의 기계 석궁 2개(쉬는 자세라 하나는 발밑에 놓임) — 게임 석궁(WP_Justyna_S000_SP02/SP03_Crossbow)을 따로 붙여요
     # (게임 석궁도 같은 메시 이름일 수 있어서 몸 모델 경로(L_Justyna/…)일 때만: "path:" 면 전체 경로로 찾아요)
     "justyna": r"path:(?i)^(V_Justyna/)?L_Justyna/.*/wp0[12]_special_justyna",
+    # 12-03 91명 렌더 검수: 매그너스 오토바이(궁극기 탈것, 서 있기에서도 다리 사이에 있음) · 발밑 소품,
+    # 자히르 로비 초승달 칼날 2개(몸 둘레를 멀리 돌아서 캐릭터가 작아짐)
+    "magnus": r"path:(?i)/Magnus_bike_01(/|$)|/Weapon_Special_Magnus_01$",
+    "zahir": r"path:(?i)/Weapon_Special_Zahir_02/",
 }
 
 
@@ -660,9 +667,10 @@ def spring_chains(arms, action):
             if b.parent.name not in keyed:
                 continue
             sub = [b, *b.children_recursive]
-            if HANG_RX.search(b.name) and sum(
-                1 for x in sub if SPRING_RX.search(x.name)
-            ) >= 2:
+            if (
+                HANG_RX.search(b.name)
+                and sum(1 for x in sub if SPRING_RX.search(x.name)) >= 2
+            ):
                 tops.append(b.name)
         out += [(arm, n) for n in tops]
     _CHAINS[key] = out
@@ -725,9 +733,7 @@ def follow_twists(arms, action):
             if limb is None:
                 continue
             pb.matrix = (
-                limb.matrix
-                @ limb.bone.matrix_local.inverted()
-                @ pb.bone.matrix_local
+                limb.matrix @ limb.bone.matrix_local.inverted() @ pb.bone.matrix_local
             )
             changed = True
     if changed:
@@ -740,7 +746,9 @@ def set_action(arms, action):
     빈 오브젝트(Root 등)도 같이 바꿔요 (전에는 가져올 때 붙은 동작이 그대로 남았어요)"""
     slots = list(getattr(action, "slots", None) or [])
     targets = list(arms) + [
-        o for o in bpy.data.objects if o.type == "EMPTY" and o.animation_data and o not in arms
+        o
+        for o in bpy.data.objects
+        if o.type == "EMPTY" and o.animation_data and o not in arms
     ]
     for ob in targets:
         ad = ob.animation_data or ob.animation_data_create()
@@ -784,7 +792,9 @@ def bone_curves(arm, action):
         for strip in layer.strips:
             for cb in strip.channelbags:
                 if cb.slot and cb.slot.identifier == "OB" + arm.name:
-                    return sum(1 for f in cb.fcurves if f.data_path.startswith("pose.bones"))
+                    return sum(
+                        1 for f in cb.fcurves if f.data_path.startswith("pose.bones")
+                    )
     fcurves = getattr(action, "fcurves", None) or []
     return sum(1 for f in fcurves if f.data_path.startswith("pose.bones"))
 
@@ -953,6 +963,58 @@ def pick_for(arms, opts, attaches):
     return actions, chosen
 
 
+def fit_frame(
+    meshes, side, rest, arms, loose, plans, cam_home, right, up, ortho, size, cap
+):
+    """모든 동작 · 장면에서 보이는 꼭짓점이 카메라 화면 안에 들어오는 정사각 그림.
+    돌려줌: (새 크기 px(256 배수), 새 ortho, 가운데 옮김(right, up) m). 1 m 당 픽셀은 그대로"""
+    sc = bpy.context.scene
+    half = ortho / 2
+    x0 = y0 = math.inf
+    x1 = y1 = -math.inf
+    for slot, name, action, frames, shifts, start in plans:
+        set_action(arms, action)
+        for i, fr in enumerate(frames):
+            sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+            settle_loose(arms, loose)
+            hang_springs(arms, action)
+            follow_twists(arms, action)
+            apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
+            dg = bpy.context.evaluated_depsgraph_get()
+            pts = [mesh_points(ob, dg) for ob in meshes if not ob.hide_render]
+            pts = [q for q in pts if len(q)]
+            if not pts:
+                continue
+            rel = np.concatenate(pts) - np.array(cam_home + shifts[i])
+            xs = rel @ np.array(right)
+            ys = rel @ np.array(up)
+            # 혼자 멀리 튄 꼭짓점 몇 개(0.02%)는 빼요
+            x0 = min(x0, float(np.percentile(xs, 0.02)))
+            x1 = max(x1, float(np.percentile(xs, 99.98)))
+            y0 = min(y0, float(np.percentile(ys, 0.02)))
+            y1 = max(y1, float(np.percentile(ys, 99.98)))
+    # 가장자리에서 2% 안쪽까지만 (테두리 선 · 몇 개 뺀 꼭짓점 몫)
+    pad = 0.02 * ortho
+    if x0 == math.inf:
+        return size, ortho, 0.0, 0.0
+    x0, x1, y0, y1 = x0 - pad, x1 + pad, y0 - pad, y1 + pad
+    if x0 >= -half and x1 <= half and y0 >= -half and y1 <= half:
+        return size, ortho, 0.0, 0.0
+    x0, x1 = min(x0, -half), max(x1, half)
+    y0, y1 = min(y0, -half), max(y1, half)
+    want = min(max(x1 - x0, y1 - y0), ortho * cap)
+    new_size = math.ceil(size * want / ortho / 256.0) * 256
+    new_ortho = ortho * new_size / size
+
+    # 가운데: 넘친 쪽으로 옮기되, 원래 화면(발 · 몸)은 꼭 담아요
+    def center(a, b):
+        c = (a + b) / 2
+        h = new_ortho / 2
+        return min(max(c, half - h), h - half)
+
+    return new_size, new_ortho, center(x0, x1), center(y0, y1)
+
+
 def main_arm(arms):
     return next((a for a in arms if body_tops(a)), arms[0] if arms else None)
 
@@ -970,7 +1032,9 @@ def main():
         # 무기 찾는 차례 (12-03 검수): 모델 폴더의 WP_<이름>_S000_<쪽>_<무기> → 이름 규칙이 다른 전용 무기(EXTRA_WEAPONS)
         # → 전용 무기 폴더(E:\er-render\weapons\dedicated, 뼈 없는 전용 무기) → 몸 안에 든 무기면 그것(IN_BODY_WEAPONS)
         # → 공용 무기(E:\er-render\weapons\glb). --attach 파일이름@쪽,… 로 직접 정할 수도 (히스이 칼 3자루 비교)
-        wroot = os.path.normpath(os.path.join(opts["model-dir"], "..", "..", "..", "weapons"))
+        wroot = os.path.normpath(
+            os.path.join(opts["model-dir"], "..", "..", "..", "weapons")
+        )
         cw = opts["common-weapons"]
         if cw == "auto":
             cw = os.path.join(wroot, "glb")
@@ -992,14 +1056,21 @@ def main():
         if not attaches:
             attaches = extra_attaches(folders, opts["name"], opts["weapon"])
         if not attaches and ded != "0":
-            attaches = dedicated_attaches(ded, opts["name"], opts["skin"], opts["weapon"])
+            attaches = dedicated_attaches(
+                ded, opts["name"], opts["skin"], opts["weapon"]
+            )
         if not attaches and in_body_weapon(opts["name"]):
-            print("[er-render] 몸 모델 안의 무기를 써요 (공용 무기 안 붙임)", flush=True)
+            print(
+                "[er-render] 몸 모델 안의 무기를 써요 (공용 무기 안 붙임)", flush=True
+            )
         elif not attaches and cw != "0":
             attaches = common_attaches(cw, opts["weapon"])
             how = "공용 무기"
         if attaches:
-            print(f"[er-render] {how}: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}", flush=True)
+            print(
+                f"[er-render] {how}: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}",
+                flush=True,
+            )
     else:
         body, attaches = opts["model"], []
     # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).
@@ -1019,7 +1090,9 @@ def main():
         actions, chosen = pick_for(arms, opts, attaches)
         idle_name = next((n2 for s2, n2 in chosen if s2 == "idle"), None)
         arm = main_arm(arms)
-        ratio = body_ratio(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1.0
+        ratio = (
+            body_ratio(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1.0
+        )
         tried.append((cand, ratio))
         if best is None or ratio > best[1]:
             best = (cand, ratio)
@@ -1092,7 +1165,9 @@ def main():
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
     debug_boxes(meshes, arms)
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
-    hidden = [mesh_path(ob) for ob in meshes if not rest[ob.name] or ob.name in FORCE_HIDE]
+    hidden = [
+        mesh_path(ob) for ob in meshes if not rest[ob.name] or ob.name in FORCE_HIDE
+    ]
     with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
         f.writelines(f"tidy\t{p}\t{why}\n" for p, why in tidy)
         if stray:
@@ -1132,12 +1207,19 @@ def main():
         "row_gap_px": 4,
         "views": {},
     }
+    base_ortho = cam.data.ortho_scale
     for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
         layout["views"][view] = []
+        cam.data.ortho_scale = base_ortho
+        sc.render.resolution_x = sc.render.resolution_y = size
         place_camera(cam, view, lo, hi, height)
         cam_home = cam.location.copy()
-        right = cam.matrix_world.to_3x3().col[0].normalized()
+        # matrix_world 는 장면이 다시 계산되기 전엔 옛값이라(앞 장면 · 처음엔 단위 행렬) 회전에서 바로 구해요
+        axes = cam.rotation_euler.to_matrix()
+        right = axes.col[0].normalized()
+        up = axes.col[1].normalized()
         rows_px, rows_thumb = [], []
+        plans = []
         for slot, name in chosen:
             action = by_name[name]
             set_action(arms, action)
@@ -1153,23 +1235,61 @@ def main():
             folder = os.path.join(opts["out"], view, slot)
             os.makedirs(folder, exist_ok=True)
             # 골반이 키의 25% 넘게 옆으로 가는 동작(대시 등)만 카메라가 따라가요. 작은 흔들림은 그대로
-            shifts = [0.0] * len(frames)
+            # 높이 뛰는 동작(아델라 R 4m)은 골반이 키의 40% 넘게 올라간 만큼만 카메라도 올라가요 (12-03)
+            side_x = [0.0] * len(frames)
+            rise = [0.0] * len(frames)
             if rb and idle:
                 for i, fr in enumerate(frames):
                     sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                     settle_loose(arms, loose)
                     hang_springs(arms, action)
                     follow_twists(arms, action)
-                    shifts[i] = (root_pos(rb) - root_rest).dot(right)
-                if max(abs(x) for x in shifts) < 0.25 * height:
-                    shifts = [0.0] * len(frames)
+                    moved = root_pos(rb) - root_rest
+                    side_x[i] = moved.dot(right)
+                    rise[i] = max(0.0, moved.dot(up) - 0.4 * height)
+                if max(abs(x) for x in side_x) < 0.25 * height:
+                    side_x = [0.0] * len(frames)
+            shifts = [right * x + up * z for x, z in zip(side_x, rise, strict=True)]
+            plans.append((slot, name, action, frames, shifts, start))
+        view_size, view_thumb = size, thumb_factor
+        cap = float(opts["fit"])
+        if cap > 1:
+            view_size, ortho, dx, dy = fit_frame(
+                meshes,
+                side,
+                rest,
+                arms,
+                loose,
+                plans,
+                cam_home,
+                right,
+                up,
+                base_ortho,
+                size,
+                cap,
+            )
+            if view_size != size:
+                cam.data.ortho_scale = ortho
+                sc.render.resolution_x = sc.render.resolution_y = view_size
+                cam_home = cam_home + right * dx + up * dy
+                view_thumb = max(1, view_size // max(1, int(opts["thumb"])))
+                print(
+                    f"[er-render] {view}: 동작이 화면 밖으로 나가서 그림을 {view_size}px 로 키워요 "
+                    f"(가운데 옮김 {dx:+.2f}, {dy:+.2f} m)",
+                    flush=True,
+                )
+        layout.setdefault("view_size", {})[view] = view_size
+        for slot, name, action, frames, shifts, start in plans:
+            set_action(arms, action)
+            count = len(frames)
+            folder = os.path.join(opts["out"], view, slot)
             imgs_px, imgs_thumb = [], []
             for i, fr in enumerate(frames):
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                 settle_loose(arms, loose)
                 hang_springs(arms, action)
                 follow_twists(arms, action)
-                cam.location = cam_home + right * shifts[i]
+                cam.location = cam_home + shifts[i]
                 apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
                 path = os.path.join(folder, f"{i:02d}.png")
                 sc.render.filepath = path
@@ -1177,7 +1297,7 @@ def main():
                 full = load_png(path)
                 if slot == chosen[0][0] and i == 0:
                     save_png(full, os.path.join(opts["out"], f"still_{view}.png"))
-                imgs_thumb.append(shrink(full, thumb_factor))
+                imgs_thumb.append(shrink(full, view_thumb))
                 if pixel:
                     px = to_pixel(full, pixel_factor)
                     save_png(px, os.path.join(folder, f"px_{i:02d}.png"))

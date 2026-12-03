@@ -163,6 +163,8 @@ def choose_models(folder, name, skin="S000", others=None):
             or m["name"].lower() != name.lower()
             or m["skin"].upper() != skin.upper()
             or "lobby" in f.lower()
+            # 화살은 활 쏠 때 손에 잡는 탄이라 무기로 안 붙여요 (12-03 나딘: 석궁 대신 화살만 들었어요)
+            or m["weapon"].lower() == "arrow"
         ):
             continue
         key = m["side"].upper()
@@ -361,6 +363,7 @@ def dedicated_attaches(folder, name, skin="S000", weapon=None):
             or m["name"].lower() != (name or "").lower()
             or m["skin"].upper() != skin.upper()
             or (want and m["weapon"].lower() not in want)
+            or m["weapon"].lower() == "arrow"
         ):
             continue
         side = m["side"].upper()
@@ -851,6 +854,24 @@ def follow_bind(g, b, name):
     return moved
 
 
+# 동작이 움직이지 않게 그대로 둘 노드 (모델 이름 소문자 → 노드 이름들). 시우카이 삿갓 Xiukai_Satgat 는 머리 아래에 있는데
+# 몸 동작(Xiukai_Spear_wait 등)의 삿갓 채널은 땅 기준 자리(높이 1.8m) 값이라 머리 기준으로 쓰면 옆에 떠요(12-03 91명 렌더).
+# 그 채널을 지우면 쉬는 자리(머리 위)에 그대로 있어요
+STILL_NODES = {"xiukai": ["Xiukai_Satgat"]}
+
+
+def still_nodes(g, name):
+    """STILL_NODES 노드를 움직이던 동작 채널을 지워요. 지운 채널 수"""
+    want = set(STILL_NODES.get((name or "").lower(), []))
+    ids = {i for i, n in enumerate(g.get("nodes", [])) if n.get("name") in want}
+    dropped = 0
+    for anim in g.get("animations", []):
+        keep = [c for c in anim["channels"] if c["target"].get("node") not in ids]
+        dropped += len(anim["channels"]) - len(keep)
+        anim["channels"] = keep
+    return dropped
+
+
 def prepare(main, attaches, out_path, name):
     """몸 + 무기를 합친 .glb 와 합친 sidecar 를 써요. 돌려줌: (경로, sidecar, 보고 줄들)"""
     g, b = read_glb(main)
@@ -859,6 +880,9 @@ def prepare(main, attaches, out_path, name):
     follow = follow_bind(g, b, name)
     if follow:
         notes.append(f"follow-bind\t{name}\tgroups={follow}")
+    stilled = still_nodes(g, name)
+    if stilled:
+        notes.append(f"still-nodes\t{name}\tchannels={stilled}")
     folded = fold_in_body_anims(g, b, name)
     if folded:
         notes.append(f"in-body-weapon\t{name}\tanims={folded}")

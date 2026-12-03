@@ -173,6 +173,14 @@ assert [(os.path.basename(a[0]), a[1]) for a in att] == [
     ("WP_Tia_S000_R_Bat_LOD.glb", "Weapon_R")
 ], att
 
+# 나딘: 화살(WP_Nadine_S000_R_Arrow)은 무기가 아니에요 → 다음 차례(공용 석궁)로
+d = tempfile.mkdtemp()
+mk(d, "Nadine_01.glb", ["L_Nadine/Nadine_01/Nadine_Body"], 500)
+touch(d, "WP_Nadine_S000_R_Arrow.glb")
+_, att = er_glb.choose_models(d, "Nadine", "S000")
+assert att == [], att
+assert er_glb.dedicated_attaches(d, "Nadine", "S000", "CrossBow") == []
+
 # 전용 무기 폴더: 대소문자 무시 · 무기가 정해지면 그 무기만 (카밀로 레이피어 ↔ 쌍검) · 사본보다 원본
 ded = tempfile.mkdtemp()
 for f in (
@@ -350,3 +358,21 @@ paths = [
 hide = er_glb.hidden_meshes(paths, "L_Chloe/", "Chloe")
 assert paths[1] not in hide and paths[3] in hide and paths[0] in hide, hide
 print("er_glb LOD 모델별 검사 통과")
+
+# 시우카이 삿갓: 동작 채널을 지워서 머리 위 쉬는 자리에 그대로 (12-03)
+g = {
+    "nodes": [{"name": "Bip001 Head"}, {"name": "Xiukai_Satgat"}],
+    "animations": [
+        {
+            "name": "Xiukai_Spear_wait",
+            "channels": [
+                {"sampler": 0, "target": {"node": 0, "path": "rotation"}},
+                {"sampler": 1, "target": {"node": 1, "path": "translation"}},
+            ],
+        }
+    ],
+}
+assert er_glb.still_nodes(g, "Aya") == 0 and len(g["animations"][0]["channels"]) == 2
+assert er_glb.still_nodes(g, "Xiukai") == 1
+assert [c["target"]["node"] for c in g["animations"][0]["channels"]] == [0]
+print("er_glb 움직이지 않는 노드 검사 통과")
