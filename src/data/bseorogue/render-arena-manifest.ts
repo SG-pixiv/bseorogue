@@ -11,10 +11,13 @@ export const BSEO_RENDER_ARENA_K = 6;
 /** 바이옴 키 → 지역 (assets/er/render/arena/<지역>.webp). 여기 없는 바이옴은 도트 배경 그대로 */
 export const BSEO_RENDER_ARENA: Readonly<Record<string, string>> = {
   abyss: "lab",
+  badlands: "gas",
   beach: "beach",
+  construction_site: "factory",
   desert: "beach",
   dojo: "police",
   end: "lab",
+  factory: "factory",
   fairy_cave: "hospital",
   forest: "forest",
   grass: "stream",
@@ -27,6 +30,7 @@ export const BSEO_RENDER_ARENA: Readonly<Record<string, string>> = {
   metropolis: "uptown",
   mountain: "temple",
   plains: "archery",
+  power_plant: "factory",
   ruins: "chapel",
   seabed: "barge",
   slum: "alley",
@@ -36,6 +40,7 @@ export const BSEO_RENDER_ARENA: Readonly<Record<string, string>> = {
   tall_grass: "forest",
   temple: "temple",
   town: "alley",
+  volcano: "fire",
   wasteland: "cemetery",
   well: "pond",
 };

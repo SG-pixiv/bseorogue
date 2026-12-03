@@ -197,8 +197,34 @@ def ground_z(sc, deps, xy, z_ref, skip, rad, from_above=40.0, lowest=False):
     return z_ref if found is None else found
 
 
-# 깃발(지역 가운데)이 건물 안이라 위에서 처음 만나는 면이 지붕인 지역: 가장 낮은 길바닥에 서요 (12-03 battle2: 주유소 6.1m · 소방서 · 공장 7.8m · 항구 4.2m · 창고 4.2m 지붕 위, 연구소 9m 헬기장은 그대로)
-LOW_GROUND = {"GasStation", "FireStation", "Factory", "Harbor", "Warehouse"}
+# 깃발(지역 가운데)이 건물 안이라 위에서 처음 만나는 면이 지붕인 지역 (12-03 battle2: 주유소 6.1m · 소방서 · 공장 7.8m ·
+# 항구 4.2m · 창고 4.2m 지붕 위, 연구소 9m 헬기장은 그대로). battle3 의 lowest(가장 낮은 면)는 주유소 · 소방서 · 공장은 됐지만
+# 항구 · 창고는 건물 밑 바닥판(-1.9 · -2.3m)까지 내려가 설 자리가 0곳 → STREET_LEVEL: 둘레 바닥 높이 중 가장 흔한 높이(길바닥)
+LOW_GROUND = {"GasStation", "FireStation", "Factory"}
+STREET_LEVEL = {"Harbor", "Warehouse"}
+
+
+def street_level(sc, deps, center, z_ref, rad, reach=30.0, step=2.5):
+    """깃발 둘레(reach m 안, step m 간격) 위에서 처음 만나는 땅 높이 중 가장 흔한 높이(0.5m 칸) — 길 · 광장이
+    지붕보다 넓으니까. 그 칸 높이들의 가운데 값"""
+    n = int(reach / step)
+    zs = []
+    for ix in range(-n, n + 1):
+        for iy in range(-n, n + 1):
+            if ix * ix + iy * iy > n * n:
+                continue
+            xy = Vector((center.x + ix * step, center.y + iy * step))
+            z = ground_z(sc, deps, xy, z_ref, set(), rad)
+            if z != z_ref:
+                zs.append(z)
+    if not zs:
+        return z_ref
+    bins = {}
+    for z in zs:
+        bins.setdefault(round(z * 2) / 2, []).append(z)
+    best = max(bins.values(), key=len)
+    best.sort()
+    return best[len(best) // 2]
 
 
 WATER_OBJ_RX = re.compile(r"(?i)water")
@@ -574,7 +600,10 @@ def main():
         deps = bpy.context.evaluated_depsgraph_get()
         # 가운데 땅 높이: 깃발 밑동(render_map 의 기준)은 땅속으로 몇 m 들어간 곳도 있어서 (골목길 -4.8m, 실제 땅 0.2m)
         # 깃발 자리에서 위에서 아래로 광선을 쏴서 처음 만나는 땅을 써요
-        ground = ground_z(sc, deps, c.xy, ground_of.get(area, c.z), set(), rad, lowest=area in LOW_GROUND)
+        if area in STREET_LEVEL:
+            ground = street_level(sc, deps, c, ground_of.get(area, c.z), rad)
+        else:
+            ground = ground_z(sc, deps, c.xy, ground_of.get(area, c.z), set(), rad, lowest=area in LOW_GROUND)
         mid = Vector((c.x, c.y, ground))
         print(f"[er-battle] {area}: 땅 높이 {ground:.2f} (깃발 밑동 {ground_of.get(area, c.z):.2f})", flush=True)
 

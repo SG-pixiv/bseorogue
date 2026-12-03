@@ -144,6 +144,64 @@
    ]
   }
  },
+ "factory": {
+  "area": "Factory",
+  "ko": "공장",
+  "yaw": 0.0,
+  "file": "Factory_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    176.929,
+    45.854,
+    0.392
+   ],
+   "yaw": 0.0,
+   "distance": 5.35,
+   "separation": 4.373,
+   "facing": 30.38,
+   "shift": [
+    -0.103,
+    0.052
+   ]
+  }
+ },
+ "fire": {
+  "area": "FireStation",
+  "ko": "소방서",
+  "yaw": 0.0,
+  "file": "FireStation_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -32.194,
+    95.846,
+    1.913
+   ],
+   "yaw": 0.0,
+   "distance": 5.549,
+   "separation": 4.107,
+   "facing": 35.66,
+   "shift": [
+    -0.0916,
+    0.0463
+   ]
+  }
+ },
  "forest": {
   "area": "Forest",
   "ko": "숲",
@@ -164,6 +222,35 @@
     1.86
    ],
    "yaw": 270.0,
+   "distance": 5.37,
+   "separation": 4.361,
+   "facing": 30.68,
+   "shift": [
+    -0.1022,
+    0.0539
+   ]
+  }
+ },
+ "gas": {
+  "area": "GasStation",
+  "ko": "주유소",
+  "yaw": 0.0,
+  "file": "GasStation_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -122.146,
+    115.686,
+    1.86
+   ],
+   "yaw": 0.0,
    "distance": 5.37,
    "separation": 4.361,
    "facing": 30.68,
