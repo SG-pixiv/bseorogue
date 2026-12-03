@@ -12,7 +12,7 @@
     },
     "2": {
       "label": "{{shuckleName}}[[과]] 싸운다",
-      "tooltip": "(-) 어려운 배틀\n(+) 특별한 보상",
+      "tooltip": "(-) 어려운 전투\n(+) 특별한 보상",
       "selected": "화가 난 {{shuckleName}}[[가]] 주스를 마시고 공격해 왔다!",
       "statBoost": "주스를 마신 {{shuckleName}}의 능력치가 올라갔다!"
     }

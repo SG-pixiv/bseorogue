@@ -118,7 +118,7 @@
     "description": "실험체를 테라스탈"
   },
   "stellarTerastallize": {
-    "name": "숨겨진 타입",
+    "name": "숨겨진 역할군",
     "description": "실험체를 스텔라 테라스탈"
   },
   "splice": {
@@ -185,42 +185,42 @@
   },
   "monoGenOne": {
     "name": "근본 라이벌",
-    "description": "1세대 챌린지 모드 클리어."
+    "description": "시즌 1 챌린지 모드 클리어."
   },
   "monoGenTwo": {
-    "name": "이거 1.5세대죠?",
-    "description": "2세대 챌린지 모드 클리어."
+    "name": "이거 1.5시즌죠?",
+    "description": "시즌 2 챌린지 모드 클리어."
   },
   "monoGenThree": {
     "name": "Too much water?",
-    "description": "3세대 챌린지 모드 클리어."
+    "description": "시즌 3 챌린지 모드 클리어."
   },
   "monoGenFour": {
     "name": "난천이 진짜 최강인가요?",
-    "description": "4세대 챌린지 모드 클리어."
+    "description": "시즌 4 챌린지 모드 클리어."
   },
   "monoGenFive": {
     "name": "100% 오리지널!",
-    "description": "5세대 챌린지 모드 클리어."
+    "description": "시즌 5 챌린지 모드 클리어."
   },
   "monoGenSix": {
     "name": "크루아상 안에 뭐 들었나요?",
-    "description": "6세대 챌린지 모드 클리어."
+    "description": "시즌 6 챌린지 모드 클리어."
   },
   "monoGenSeven": {
     "name": "스킬적으로는…",
-    "description": "7세대 챌린지 모드 클리어."
+    "description": "시즌 7 챌린지 모드 클리어."
   },
   "monoGenEight": {
     "name": "챔피언 타임!",
-    "description": "8세대 챌린지 모드 클리어."
+    "description": "시즌 8 챌린지 모드 클리어."
   },
   "monoGenNine": {
     "name": "걔, 봐 준 거야",
-    "description": "9세대 챌린지 모드 클리어."
+    "description": "시즌 9 챌린지 모드 클리어."
   },
   "monoType": {
-    "description": "{{type}} 타입 챌린지 모드 클리어."
+    "description": "{{type}} 역할군 챌린지 모드 클리어."
   },
   "monoNormal": {
     "name": "심플한 것이 가장 강한 것"
@@ -232,7 +232,7 @@
     "name": "추락하는 것은 날개가 있다"
   },
   "monoPoison": {
-    "name": "관동 지방 최애 타입"
+    "name": "관동 지방 최애 역할군"
   },
   "monoGround": {
     "name": "전기 안 통해요"
@@ -262,7 +262,7 @@
     "name": "찌릿찌릿"
   },
   "monoPsychic": {
-    "name": "1세대 최강"
+    "name": "시즌 1 최강"
   },
   "monoIce": {
     "name": "얼음땡"

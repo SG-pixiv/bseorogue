@@ -1,5 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
+import { BSEO_ENEMY_INFO_X, BSEO_ENEMY_INFO_Y } from "#data/bseorogue/battle-layout";
 import { Stat } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import { TypeHints } from "#enums/type-hints";
@@ -60,7 +61,8 @@ export class EnemyBattleInfo extends BattleInfo {
       },
     };
 
-    super(140, -141, false, posParams);
+    // 블서로그: 왼쪽 위 구석 (battle-layout.ts, 원래 (140, -141))
+    super(BSEO_ENEMY_INFO_X, BSEO_ENEMY_INFO_Y, false, posParams);
 
     this.ownedIcon = globalScene.add
       .sprite(0, 0, "icon_owned")

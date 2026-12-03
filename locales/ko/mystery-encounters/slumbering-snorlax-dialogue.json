@@ -6,7 +6,7 @@
   "option": {
     "1": {
       "label": "싸운다",
-      "tooltip": "(-) 잠자는 {{snorlaxName}}[[과]] 배틀\n(+) 특별한 보상",
+      "tooltip": "(-) 잠자는 {{snorlaxName}}[[과]] 전투\n(+) 특별한 보상",
       "selected": "용감하게 실험체에게 다가갔다."
     },
     "2": {

@@ -1,9 +1,9 @@
 {
-  "intro": "실험체 알을 잔뜩 가진 트레이너가 나타났다!",
-  "introDialogue": "안녕하세요, 트레이너!$당신의 몇몇 파트너 실험체가\n조금 기운 없어 보이네요.$저와 배틀을 해서\n기운이 나게끔 해주는 건 어떨까요?",
-  "introDialogue_female": "안녕하세요, 트레이너!$당신의 몇몇 파트너 실험체가\n조금 기운 없어 보이네요.$저와 배틀을 해서\n기운이 나게끔 해주는 건 어떨까요?",
+  "intro": "실험체 알을 잔뜩 가진 생존자가 나타났다!",
+  "introDialogue": "안녕하세요, 생존자!$당신의 몇몇 파트너 실험체가\n조금 기운 없어 보이네요.$저와 전투를 해서\n기운이 나게끔 해주는 건 어떨까요?",
+  "introDialogue_female": "안녕하세요, 생존자!$당신의 몇몇 파트너 실험체가\n조금 기운 없어 보이네요.$저와 전투를 해서\n기운이 나게끔 해주는 건 어떨까요?",
   "title": "전문 브리더",
-  "description": "브리더를 상대로 @[TOOLTIP_TITLE]{실험체 1마리만} 사용해서 승부해야 합니다. 조금 힘들겠지만, 선택한 실험체와 유대감이 더욱 깊어질 기회입니다!\n게다가 승리하면 @[TOOLTIP_TITLE]{실험체 알}까지 준다고 합니다!",
+  "description": "브리더를 상대로 @[TOOLTIP_TITLE]{실험체 1명만} 사용해서 승부해야 합니다. 조금 힘들겠지만, 선택한 실험체와 유대감이 더욱 깊어질 기회입니다!\n게다가 승리하면 @[TOOLTIP_TITLE]{실험체 알}까지 준다고 합니다!",
   "query": "어떤 실험체로 싸우겠습니까?",
   "cleffa1Nickname": "에이스",
   "cleffa2Nickname": "픽시짱",
@@ -11,15 +11,15 @@
   "option": {
     "1": {
       "label": "{{pokemon1Name}}",
-      "tooltipBase": "(-) 힘든 배틀\n(+) {{pokemon1Name}} 숙련도 상승"
+      "tooltipBase": "(-) 힘든 전투\n(+) {{pokemon1Name}} 숙련도 상승"
     },
     "2": {
       "label": "{{pokemon2Name}}",
-      "tooltipBase": "(-) 힘든 배틀\n(+) {{pokemon2Name}} 숙련도 상승"
+      "tooltipBase": "(-) 힘든 전투\n(+) {{pokemon2Name}} 숙련도 상승"
     },
     "3": {
       "label": "{{pokemon3Name}}",
-      "tooltipBase": "(-) 힘든 배틀\n(+) {{pokemon3Name}} 숙련도 상승"
+      "tooltipBase": "(-) 힘든 전투\n(+) {{pokemon3Name}} 숙련도 상승"
     },
     "selected": "그럼 갑니다!"
   },

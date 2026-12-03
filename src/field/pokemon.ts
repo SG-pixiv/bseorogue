@@ -41,7 +41,9 @@ import {
   TarShotTag,
   TrappedTag,
 } from "#data/battler-tags";
+import { BSEO_BOSS_INFO_SHIFT } from "#data/bseorogue/battle-layout";
 import { drawsOwnShadow } from "#data/bseorogue/placeholder-art";
+import { bseoRenderIdleKey, loadBseoRender, playBseoRenderDeath } from "#data/bseorogue/render-art";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillRecordMoves } from "#data/bseorogue/skill-record";
 import { playBseoVoice } from "#data/bseorogue/voice";
@@ -791,6 +793,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       ),
     );
 
+    // 블서로그 12-02: 3D 렌더 동작 묶음 (전투 자리 그림, 있는 실험체만 · 로더는 아래에서 시작)
+    loadBseoRender(this.getSpeciesForm(false, useIllusion).speciesId, this.isPlayer() ? "back" : "front");
     if (this.isPlayer() || this.getFusionSpeciesForm(false, useIllusion)) {
       globalScene.loadPokemonAtlas(
         this.getBattleSpriteKey(true, ignoreOverride),
@@ -1237,6 +1241,16 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   }
 
   playAnim(): void {
+    // 블서로그 12-02: 3D 렌더 서 있기 동작이 있으면 그것 (그림 자체가 숨쉬어서 숨쉬기 트윈은 안 해요)
+    const renderIdle = bseoRenderIdleKey(this.getSpeciesForm().speciesId, this.isPlayer(), this);
+    if (renderIdle) {
+      this.stopIdleBreath();
+      for (const s of [this.getSprite(), this.getTintSprite()]) {
+        s?.chain();
+      }
+      this.playSprite(this.getSprite(), this.getTintSprite(), renderIdle);
+      return;
+    }
     this.playSprite(this.getSprite(), this.getTintSprite(), this.getBattleSpriteKey());
     this.startIdleBreath();
   }
@@ -3388,7 +3402,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       this.battleInfo.setVisible(true);
       globalScene.tweens.add({
         targets: this.battleInfo,
-        x: this.isPlayer() ? "-=150" : `+=${this.isBoss() ? 246 : 150}`,
+        // 블서로그: 보스 창은 줄인 만큼만 더 들어와요 (원래 246 = 198 + 48)
+        x: this.isPlayer() ? "-=150" : `+=${this.isBoss() ? 198 + BSEO_BOSS_INFO_SHIFT : 150}`,
         duration: 1000,
         ease: "Cubic.easeOut",
       });
@@ -3401,7 +3416,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       if (this.battleInfo?.visible) {
         globalScene.tweens.add({
           targets: this.battleInfo,
-          x: this.isPlayer() ? "+=150" : `-=${this.isBoss() ? 246 : 150}`,
+          x: this.isPlayer() ? "+=150" : `-=${this.isBoss() ? 198 + BSEO_BOSS_INFO_SHIFT : 150}`,
           duration: 500,
           ease: "Cubic.easeIn",
           onComplete: () => {
@@ -4749,7 +4764,11 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     // 블서로그: 실험체는 울음소리 대신 쓰러질 때 대사 (대사가 끝나길 기다리지 않고 바로 쓰러져요)
     if (erCodeOfSpecies(this.species.speciesId) != null) {
       playBseoVoice(this.species.speciesId, "die");
-      callback();
+      // 12-02: 3D 렌더 쓰러짐 동작이 있으면 그게 끝난 뒤 (없으면 바로)
+      this.stopIdleBreath();
+      if (!playBseoRenderDeath(this, this.getSpeciesForm().speciesId, callback)) {
+        callback();
+      }
       return;
     }
     if (this.fusionSpecies && this.getSpeciesForm() !== this.getFusionSpeciesForm()) {

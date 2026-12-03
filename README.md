@@ -63,6 +63,7 @@ pnpm build         # dist/ 에 배포용 파일
 | 실험체 · 스킬 시트 → 게임 데이터 | `docs/sheets/실험체-스킬.xlsx` 를 고친 뒤 `python3 -I -B scripts/er-sheet/import_sheet.py` (→ `src/data/bseorogue/sheet-data.ts`) |
 | 실험체 도트 정리 (AI 밑그림 → 80×80 · 15색) | `python3 scripts/er-dot/clean_dot.py <그림> <ER번호>_<스킨>.png [--size S\|M\|L] [--icon]` (규격은 `docs/dot-guide/`) |
 | 실험체 도트 나란히 검수 | `python3 scripts/er-dot/lineup.py <폴더> -o lineup.png` (발밑 · 키 등급 선) |
+| 3D 모델 렌더 (게임 설치 폴더 → 전투 각도 2D 그림, 12-02~) | SG PC: `E:\er-render\run-eleven.bat` (= `scripts/er-render/run-character.ps1 -Name Eleven`: 고친 AnimeStudio 로 모델 · 동작을 `.glb` 로 꺼내고 블렌더 5.x 로 렌더). 렌더만: `blender -b -P scripts/er-render/render_er.py -- --model <모델.glb> --out <폴더>`. 고친 AnimeStudio 다시 만들기: `bash scripts/er-render/build-animestudio.sh` |
 | UI 그림 (창 · 바 · 커서 · 배지, ER 느낌) | `python3 scripts/er-ui/make_ui.py` (색 · 모양은 맨 위 `THEMES` · `TYPE_STYLE`, 글꼴은 npm `galmuri`) |
 | 아이템 아이콘 · 보급 상자 · 키 아이콘 · 알 · 실험체 색 | `python3 -I -B scripts/er-ui/make_items.py` (이름 → 모양 규칙은 `draw()`, 한눈에 보기 `docs/item-icons-preview.png`) |
 | 마우스로 누르는 칸 (화면마다) | `src/ui/mouse/mouse-screens.ts` (조작 규칙은 `mouse-controller.ts`, 브라우저로 칸 확인은 `scripts/browser-check/mouse_check.py`) |

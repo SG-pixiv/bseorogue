@@ -1,7 +1,7 @@
 {
   "intro": "사파리존이다!",
   "title": "사파리존",
-  "description": "여기에는 오만 가지 희귀하고 특별한 실험체들이 살고 있습니다! 특별한 실험체를 최대@[TOOLTIP_TITLE]{ {{numEncounters}}마리}까지 만나고 잡을 기회가 있답니다.\n\n하지만 조심하세요! 잡기도 전에 실험체가 도망칠 수도 있으니까요!",
+  "description": "여기에는 오만 가지 희귀하고 특별한 실험체들이 살고 있습니다! 특별한 실험체를 최대@[TOOLTIP_TITLE]{ {{numEncounters}}명}까지 만나고 잡을 기회가 있답니다.\n\n하지만 조심하세요! 잡기도 전에 실험체가 도망칠 수도 있으니까요!",
   "query": "들어가시겠습니까?",
   "option": {
     "1": {
@@ -23,12 +23,12 @@
     },
     "2": {
       "label": "먹이를 던진다",
-      "tooltip": "(+) 포획률 상승\n(-) 도망칠 확률 상승",
+      "tooltip": "(+) 영입률 상승\n(-) 도망칠 확률 상승",
       "selected": "먹이를 던졌다!"
     },
     "3": {
       "label": "진흙을 던진다",
-      "tooltip": "(+) 도망칠 확률 감소\n(-) 포획률 감소",
+      "tooltip": "(+) 도망칠 확률 감소\n(-) 영입률 감소",
       "selected": "진흙을 던졌다!"
     },
     "4": {
@@ -40,7 +40,7 @@
     "busyEating": "{{pokemonName}}[[가]] 먹이를 먹기 바쁘다!",
     "angry": "{{pokemonName}}[[가]] 화가 난 것 같다!",
     "besideItselfAngry": "{{pokemonName}}[[가]] 머리 끝까지 화가 난 것 같다!",
-    "remainingCount": "실험체가 {{remainingCount}}마리 남았다!"
+    "remainingCount": "실험체가 {{remainingCount}}명 남았다!"
   },
   "outro": "재미있는 사파리 체험이었다!"
 }

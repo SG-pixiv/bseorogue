@@ -1,6 +1,7 @@
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
+import { BSEO_INFO_SCALE, BSEO_PLAYER_INFO_X, BSEO_PLAYER_INFO_Y } from "#data/bseorogue/battle-layout";
 import { getLevelRelExp, getLevelTotalExp } from "#data/exp";
 import { ExpGainsSpeed } from "#enums/exp-gains-speed";
 import { Stat } from "#enums/stat";
@@ -64,7 +65,8 @@ export class PlayerBattleInfo extends BattleInfo {
         statOverflow: 1,
       },
     };
-    super(Math.floor(globalScene.scaledCanvas.width) - 10, -72, true, posParams);
+    // 블서로그: 오른쪽 아래 구석 (battle-layout.ts, 원래 (width - 10, -72))
+    super(BSEO_PLAYER_INFO_X, BSEO_PLAYER_INFO_Y, true, posParams);
 
     this.hpNumbersContainer = globalScene.add.container(-15, 10).setName("container_hp");
 
@@ -105,7 +107,7 @@ export class PlayerBattleInfo extends BattleInfo {
     this.statsBox.setTexture(`${this.getTextureName()}_stats`);
 
     if (this.player) {
-      this.y -= 12 * (mini ? 1 : -1);
+      this.y -= 12 * BSEO_INFO_SCALE * (mini ? 1 : -1);
       this.baseY = this.y;
     }
 

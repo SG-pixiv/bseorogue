@@ -1,0 +1,1329 @@
+# SPDX-FileCopyrightText: 2026 SG
+# SPDX-License-Identifier: AGPL-3.0-only
+"""블서로그: 이터널 리턴 3D 모델(.glb · .fbx)을 전투 화면 각도의 2D 그림으로 렌더해요 (블렌더 5.x).
+
+    blender -b -P render_er.py -- --model 모델.glb --out 폴더 [옵션]
+    blender -b -P render_er.py -- --model-dir export\\Animator --name Eleven --out 폴더   (몸 · 무기를 골라 합쳐요)
+
+  --model-dir · --name · --skin S000   AnimeStudio er-fix 가 꺼낸 폴더에서 몸(로비 고화질 우선) + 무기(WP_<이름>_<스킨>_R/L_*)를 골라
+                          무기는 손의 Weapon_R · Weapon_L 에 붙이고 무기 동작(WPA_…)도 같이 (er_glb.py)
+
+  --views front,back      front = 상대 자리(왼쪽 아래를 봄), back = 내 자리(오른쪽 위를 봄)
+  --actions auto          auto = 서 있기 · 기본 공격 · Q W E R · 쓰러짐 을 이름으로 골라요
+                          all = 전부, 그 밖에는 정규식
+  --size 1024             한 장 크기(정사각형). 서 있을 때 키 ≈ 1024/1.8 ≈ 570px = 1080p 화면 1:1 (12-02 SG: 픽셀 제한 없이 선명하게)
+  --thumb 256             확인용 한 장 그림(sheet_*)의 칸 크기
+  --pixel 0               0 = 끄기. 숫자를 주면 그 크기의 도트 판(px_NN.png · sheet_px_*.png)도 만들어요
+  --engine EEVEE          EEVEE(툰 셰이딩) · CYCLES · WORKBENCH
+  --textures 폴더          .glb 에 그림이 안 들어 있을 때 재질 이름으로 찾을 PNG 폴더
+  --min-frames 8 --max-frames 12
+  --follow-root 1          대시처럼 크게 움직이는 동작은 골반을 따라 카메라를 옆으로 옮겨 제자리처럼 (0 = 끄기)
+
+나오는 것 (폴더/):
+  actions.txt                      모델에 든 동작 이름 · 길이 · 고른 자리
+  <view>/<자리>/NN.png              본 그림: 매끈한 고해상도(안티에일리어싱, 투명 배경)
+  still_<view>.png                 서 있기 첫 장 (선명도 확인용, 본 그림과 같은 크기)
+  sheet_<view>.png                 자리마다 한 줄씩 줄인 확인용 (칸 = --thumb)
+  frames.json                      sheet 배치 (make_preview.py 가 다시 나눌 때)
+"""
+
+import json
+import math
+import os
+import re
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from er_actions import pick_actions
+from er_glb import (
+    JUNK_RX,
+    choose_models,
+    common_attaches,
+    dedicated_attaches,
+    extra_attaches,
+    find_glb,
+    hidden_meshes,
+    in_body_weapon,
+    looks_like_body,
+    prepare,
+)
+
+# ---------------------------------------------------------------- 인자
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    opts = {
+        "model": None,
+        "model-dir": "",
+        "name": "",
+        "skin": "S000",
+        "weapon": "",
+        "common-weapons": "auto",
+        "dedicated-weapons": "auto",
+        "attach": "",
+        "out": None,
+        "views": "front,back",
+        "actions": "auto",
+        "size": "1024",
+        "thumb": "256",
+        "pixel": "0",
+        "engine": "EEVEE",
+        "textures": "",
+        "min-frames": "8",
+        "max-frames": "12",
+        "outline": "0.006",
+        "follow-root": "1",
+        # 동작이 화면 밖으로 나가면(점프 · 긴 무기 · 쓰러짐) 그 방향만 그림을 키워요. 1 m 당 픽셀은 그대로라
+        # 게임 크기는 안 바뀌어요. 최대 배수 (0 이면 안 키움, 12-03 91명 검수: 31명 중 25명이 가장자리에 잘림)
+        "fit": "2",
+    }
+    i = 0
+    while i < len(argv):
+        key = argv[i].lstrip("-")
+        if key not in opts:
+            raise SystemExit(f"모르는 옵션: {argv[i]}")
+        opts[key] = argv[i + 1]
+        i += 2
+    if not (opts["model"] or (opts["model-dir"] and opts["name"])) or not opts["out"]:
+        raise SystemExit("--model (또는 --model-dir 과 --name) 과 --out 이 필요해요")
+    return opts
+
+
+# ---------------------------------------------------------------- 그림 도우미
+
+
+def load_png(path):
+    img = bpy.data.images.load(path, check_existing=False)
+    w, h = img.size
+    arr = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(arr)
+    bpy.data.images.remove(img)
+    return arr.reshape(h, w, 4)[::-1].copy()  # 위가 0번 줄
+
+
+def save_png(arr, path):
+    h, w = arr.shape[:2]
+    img = bpy.data.images.new("tmp_save", w, h, alpha=True)
+    img.pixels.foreach_set(np.ascontiguousarray(arr[::-1]).astype(np.float32).ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def shrink(arr, factor):
+    """확인용으로 줄이기: factor×factor 칸을 알파 곱해서 평균 (가장자리 색이 번지지 않게)."""
+    if factor <= 1:
+        return arr
+    h, w = arr.shape[:2]
+    h2, w2 = h // factor, w // factor
+    a = arr[: h2 * factor, : w2 * factor].reshape(h2, factor, w2, factor, 4)
+    alpha = a[..., 3]
+    out = np.zeros((h2, w2, 4), dtype=np.float32)
+    asum = alpha.sum(axis=(1, 3))
+    out[..., :3] = (a[..., :3] * alpha[..., None]).sum(axis=(1, 3)) / np.maximum(
+        asum, 1e-6
+    )[..., None]
+    out[..., 3] = alpha.mean(axis=(1, 3))
+    return out
+
+
+def to_pixel(arr, scale):
+    """고해상도 → 도트: scale×scale 칸 평균(투명 부분은 빼고) 뒤 알파를 0/1 로."""
+    h, w = arr.shape[:2]
+    h2, w2 = h // scale, w // scale
+    a = arr[: h2 * scale, : w2 * scale].reshape(h2, scale, w2, scale, 4)
+    alpha = a[..., 3]
+    cover = alpha.mean(axis=(1, 3))
+    wsum = alpha.sum(axis=(1, 3))
+    rgb = (a[..., :3] * alpha[..., None]).sum(axis=(1, 3)) / np.maximum(wsum, 1e-6)[
+        ..., None
+    ]
+    out = np.zeros((h2, w2, 4), dtype=np.float32)
+    keep = cover >= 0.45
+    out[keep, :3] = rgb[keep]
+    out[keep, 3] = 1.0
+    return out
+
+
+def strip(images, gap=2):
+    if not images:
+        return None
+    h = max(i.shape[0] for i in images)
+    w = sum(i.shape[1] for i in images) + gap * (len(images) - 1)
+    out = np.zeros((h, w, 4), dtype=np.float32)
+    x = 0
+    for im in images:
+        out[: im.shape[0], x : x + im.shape[1]] = im
+        x += im.shape[1] + gap
+    return out
+
+
+def stack(rows, gap=4):
+    rows = [r for r in rows if r is not None]
+    if not rows:
+        return None
+    w = max(r.shape[1] for r in rows)
+    h = sum(r.shape[0] for r in rows) + gap * (len(rows) - 1)
+    out = np.zeros((h, w, 4), dtype=np.float32)
+    y = 0
+    for r in rows:
+        out[y : y + r.shape[0], : r.shape[1]] = r
+        y += r.shape[0] + gap
+    return out
+
+
+# ---------------------------------------------------------------- 장면
+
+
+def import_model(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.import_scene.fbx(
+            filepath=path, automatic_bone_orientation=True, ignore_leaf_bones=True
+        )
+    arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    shapes = set()
+    for a in arms:
+        for pb in a.pose.bones:
+            if pb.custom_shape:
+                shapes.add(pb.custom_shape.name)
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.name not in shapes]
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name in shapes:
+            o.hide_render = True
+    REST.clear()
+    REST.update({o.name: o.matrix_basis.copy() for o in bpy.data.objects})
+    return arms, meshes
+
+
+# 가져온 직후 오브젝트 자리 (동작에 자기 칸이 없는 오브젝트를 되돌릴 때)
+REST = {}
+
+
+def find_texture(folder, mat):
+    if not folder or not os.path.isdir(folder):
+        return None
+    names = []
+    for item in mat.get("textures", []) or []:
+        dest, _, name = str(item).partition(":")
+        names.append((0 if dest == "0" else 1, name))
+    for _, name in sorted(names):
+        for cand in (name, os.path.splitext(name)[0] + ".png"):
+            p = os.path.join(folder, cand)
+            if os.path.exists(p):
+                return p
+    return None
+
+
+def base_image(mat):
+    if not mat.use_nodes:
+        return None
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image:
+            return node.image
+    return None
+
+
+def make_materials(meshes, engine, tex_folder):
+    """툰 느낌: 그림 색 × (빛 2단계). EEVEE 는 Shader to RGB, 나머지는 밝은 확산."""
+    done = {}
+    for ob in meshes:
+        for slot in ob.material_slots:
+            mat = slot.material
+            if mat is None or mat.name in done:
+                continue
+            img = base_image(mat)
+            if img is None:
+                p = find_texture(tex_folder, mat)
+                if p:
+                    img = bpy.data.images.load(p, check_existing=True)
+            nt = mat.node_tree if mat.use_nodes else None
+            if nt is None:
+                mat.use_nodes = True
+                nt = mat.node_tree
+            nt.nodes.clear()
+            out = nt.nodes.new("ShaderNodeOutputMaterial")
+            if img is not None:
+                tex = nt.nodes.new("ShaderNodeTexImage")
+                tex.image = img
+                tex.interpolation = "Linear"
+                color = tex.outputs["Color"]
+                alpha = tex.outputs["Alpha"]
+            else:
+                rgb = nt.nodes.new("ShaderNodeRGB")
+                rgb.outputs[0].default_value = (0.75, 0.75, 0.78, 1)
+                color = rgb.outputs[0]
+                alpha = None
+            if engine == "EEVEE":
+                diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
+                diff.inputs["Color"].default_value = (1, 1, 1, 1)
+                s2r = nt.nodes.new("ShaderNodeShaderToRGB")
+                nt.links.new(diff.outputs[0], s2r.inputs[0])
+                ramp = nt.nodes.new("ShaderNodeValToRGB")
+                ramp.color_ramp.interpolation = "CONSTANT"
+                ramp.color_ramp.elements[0].position = 0.0
+                ramp.color_ramp.elements[0].color = (0.62, 0.6, 0.7, 1)
+                ramp.color_ramp.elements[1].position = 0.18
+                ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+                nt.links.new(s2r.outputs["Color"], ramp.inputs["Fac"])
+                mul = nt.nodes.new("ShaderNodeMix")
+                mul.data_type = "RGBA"
+                mul.blend_type = "MULTIPLY"
+                mul.inputs["Factor"].default_value = 1.0
+                nt.links.new(color, mul.inputs["A"])
+                nt.links.new(ramp.outputs["Color"], mul.inputs["B"])
+                emit = nt.nodes.new("ShaderNodeEmission")
+                nt.links.new(mul.outputs["Result"], emit.inputs["Color"])
+                shader = emit.outputs[0]
+            else:
+                # CYCLES · WORKBENCH: 툰 노드가 없어서 "그림색 그대로(빛) + 확산" 을 더해 어둡지 않게
+                bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
+                nt.links.new(color, bsdf.inputs["Color"])
+                emit = nt.nodes.new("ShaderNodeEmission")
+                emit.inputs["Strength"].default_value = 0.6
+                nt.links.new(color, emit.inputs["Color"])
+                add = nt.nodes.new("ShaderNodeAddShader")
+                nt.links.new(emit.outputs[0], add.inputs[0])
+                nt.links.new(bsdf.outputs[0], add.inputs[1])
+                shader = add.outputs[0]
+            if (
+                alpha is not None
+                and img is not None
+                and img.depth in (32, 64, 128)
+                and img.alpha_mode != "NONE"
+            ):
+                # 머리카락 끝 같은 알파: 0.5 기준으로 자르기
+                cmp = nt.nodes.new("ShaderNodeMath")
+                cmp.operation = "GREATER_THAN"
+                cmp.inputs[1].default_value = 0.5
+                nt.links.new(alpha, cmp.inputs[0])
+                tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+                mix = nt.nodes.new("ShaderNodeMixShader")
+                nt.links.new(cmp.outputs[0], mix.inputs["Fac"])
+                nt.links.new(tr.outputs[0], mix.inputs[1])
+                nt.links.new(shader, mix.inputs[2])
+                shader = mix.outputs[0]
+            nt.links.new(shader, out.inputs["Surface"])
+            done[mat.name] = mat
+
+
+def add_outline(meshes, thickness):
+    mat = bpy.data.materials.new("er_outline")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (0.07, 0.06, 0.1, 1)
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    # 뒤집은 껍데기: 카메라 쪽 면(뒷면)은 투명, 건너편 면만 테두리로 보여요
+    nt.links.new(geo.outputs["Backfacing"], mix.inputs["Fac"])
+    nt.links.new(emit.outputs[0], mix.inputs[1])
+    nt.links.new(tr.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    for ob in meshes:
+        ob.data.materials.append(mat)
+        mod = ob.modifiers.new("er_outline", "SOLIDIFY")
+        mod.thickness = thickness
+        mod.offset = 1.0
+        mod.use_flip_normals = True
+        mod.use_rim = False
+        mod.material_offset = len(ob.data.materials) - 1
+        mod.material_offset_rim = len(ob.data.materials) - 1
+
+
+def mesh_points(ob, dg=None):
+    """평가된(동작 · 모디파이어 적용) 월드 좌표 꼭짓점 (N, 3)"""
+    dg = dg or bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    n = len(me.vertices)
+    co = np.empty(n * 3, dtype=np.float64)
+    me.vertices.foreach_get("co", co)
+    ev.to_mesh_clear()
+    co = co.reshape(n, 3)
+    mw = np.array(ev.matrix_world)
+    return co @ mw[:3, :3].T + mw[:3, 3]
+
+
+def world_bbox(meshes, trim=0.5):
+    """보이는 메시 상자. 양 끝 trim% 꼭짓점은 빼요 (하트 사탕 · 펜리르 꼬리처럼 혼자 멀리 떨어진 몇 개 때문에
+    키가 두 배가 되던 것, 12-02)"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts = [mesh_points(ob, dg) for ob in meshes]
+    pts = [p for p in pts if len(p)]
+    if not pts:
+        return Vector((0, 0, 0)), Vector((0, 0, 1))
+    allp = np.concatenate(pts)
+    lo = np.percentile(allp, trim, axis=0) if trim else allp.min(axis=0)
+    hi = np.percentile(allp, 100 - trim, axis=0) if trim else allp.max(axis=0)
+    return Vector(lo.tolist()), Vector(hi.tolist())
+
+
+# 몸 메시 (끝 이름): Hart_01_Body · YuMin_000_Face · Fennir_000_Body02 · Isaac_S000_LOD1 같은 한 덩어리는 가장 큰 것
+CORE_RX = re.compile(r"(?i)(^|_)(body|face|hair|head)(_?\d+)?$")
+# 동작 켜기 곡선과 상관없이 늘 숨기는 메시 이름 (tidy_parts 가 채워요)
+FORCE_HIDE = set()
+# anchor_loose_bones 가 몸 뼈 밑으로 옮긴 뼈 {뼈대: [뼈]} — 몸 뼈대 상자에서는 빼요 (펜리르 TailEcc 꼬리가 15m 옆)
+MOVED = {}
+# 캐릭터별로 늘 숨기는 로비 소품 (모델 이름 소문자 → 메시 끝 이름 정규식). 몸 옆에 떠 있어서 규칙으로 못 거르는 것만
+HIDE_PARTS = {
+    "xuelin": r"(?i)_cup$",  # 로비에서 들고 있는 찻잔, 레이피어 자세에선 허리 옆에 떠 있어요
+    "yumin": r"(?i)_cloud_\d+$",  # 로비 구름, PC 모델에선 몸 바로 옆 땅에 있어서 떨어짐 규칙에 안 걸려요 (12-02 밤)
+    "niah": r"(?i)_chair$",  # 게이밍 의자 (SG 11:12 "감정 표현 모션일 테니 없는 걸로")
+    # 로비 모델의 기계 석궁 2개(쉬는 자세라 하나는 발밑에 놓임) — 게임 석궁(WP_Justyna_S000_SP02/SP03_Crossbow)을 따로 붙여요
+    # (게임 석궁도 같은 메시 이름일 수 있어서 몸 모델 경로(L_Justyna/…)일 때만: "path:" 면 전체 경로로 찾아요)
+    "justyna": r"path:(?i)^(V_Justyna/)?L_Justyna/.*/wp0[12]_special_justyna",
+    # 12-03 91명 렌더 검수: 매그너스 오토바이(궁극기 탈것, 서 있기에서도 다리 사이에 있음) · 발밑 소품,
+    # 자히르 로비 초승달 칼날 2개(몸 둘레를 멀리 돌아서 캐릭터가 작아짐)
+    "magnus": r"path:(?i)/Magnus_bike_01(/|$)|/Weapon_Special_Magnus_01$",
+    "zahir": r"path:(?i)/Weapon_Special_Zahir_02/",
+    # 세레스 로비 다과 탁자 · 인형(Lucia_000_Item) · 회중시계 — 모든 동작에서 몸 앞을 가려요 (12-03 91명 검수)
+    "seres": r"(?i)^(Lucia_000_Item|Seres_000_Item_Alpha|Seres_000_PoketWatch)$",
+}
+
+
+def body_tops(arm):
+    """몸 뼈대 맨 위 뼈들. Bip001 뼈가 있으면 그것, 뼈대 오브젝트 이름이 Bip001 이면(glTF 가 Bip001 마디를 뼈대로 만듦)
+    부모 없는 뼈들. 몸 뼈대가 아니면 []"""
+    b = arm.data.bones.get("Bip001") or arm.data.bones.get("Bip01")
+    if b is not None:
+        return [b.name]
+    if re.fullmatch(r"Bip0*1(\.\d+)?", arm.name) or arm.data.bones.get("Bip001 Pelvis"):
+        return [x.name for x in arm.data.bones if x.parent is None]
+    return []
+
+
+def skeleton_box(arms):
+    """몸 뼈대(Bip001 아래) 뼈 머리 · 꼬리 위치 상자. 메시에 혼자 멀리 떨어진 꼭짓점이 많아도(펜리르 꼬리) 흔들리지 않아요"""
+    pts = []
+    for arm in arms:
+        mw = arm.matrix_world
+        moved = set(MOVED.get(arm.name, []))
+        for top in body_tops(arm):
+            main = arm.pose.bones[top]
+            for pb in [main, *main.children_recursive]:
+                if pb.name not in moved:
+                    pts += [mw @ pb.head, mw @ pb.tail]
+    if not pts:
+        return None
+    a = np.array([tuple(p) for p in pts])
+    return Vector(a.min(axis=0).tolist()), Vector(a.max(axis=0).tolist())
+
+
+def core_meshes(meshes):
+    shown = [ob for ob in meshes if not ob.hide_render]
+    core = [ob for ob in shown if CORE_RX.search(mesh_path(ob).split("/")[-1])]
+    return core or ([max(shown, key=lambda o: len(o.data.vertices))] if shown else [])
+
+
+def body_box(meshes, arms):
+    """몸 상자: 뼈대 상자가 있으면 그것(머리 꼭대기 · 발끝 조금 넓혀서), 없으면 몸 메시 상자(양 끝 2% 빼고)"""
+    sk = skeleton_box(arms)
+    if sk is not None:
+        lo, hi = sk
+        h = max(hi.z - lo.z, 1e-3)
+        return lo - Vector((0.1, 0.1, 0.05)) * h, hi + Vector((0.1, 0.1, 0.1)) * h
+    core = core_meshes(meshes)
+    return world_bbox(core, trim=2.0) if core else None
+
+
+def tidy_parts(meshes, rest, arms, name=""):
+    """서 있기 첫 장에서 몸 상자를 재고, 몸에서 떨어진 것(옆 · 머리 위 · 발보다 아래에만 있는 것)을 숨겨요
+    (설린 칼 · 컵이 6m 옆, 유민 구름이 땅 아래, 헨리 머리 위 나뭇잎 · 소품, 12-02). 숨긴 것 [(경로, 이유)]"""
+    notes = []
+    rx = HIDE_PARTS.get(name.lower())
+    whole = bool(rx and rx.startswith("path:"))
+    if whole:
+        rx = rx[len("path:") :]
+    for ob in meshes:
+        target = mesh_path(ob) if whole else mesh_path(ob).split("/")[-1]
+        if rx and not ob.hide_render and re.search(rx, target):
+            rest[ob.name] = False
+            FORCE_HIDE.add(ob.name)
+            ob.hide_render = True
+            notes.append((mesh_path(ob), "로비 소품"))
+    box = body_box(meshes, arms)
+    if box is None:
+        return notes
+    clo, chi = box
+    core = set(core_meshes(meshes))
+    h = max(chi.z - clo.z, 1e-3)
+    side_m = up_m = 0.15 * h
+    for ob in [o for o in meshes if not o.hide_render and o not in core]:
+        lo, hi = world_bbox([ob], trim=0.0)
+        far = (
+            lo.x > chi.x + side_m
+            or hi.x < clo.x - side_m
+            or lo.y > chi.y + side_m
+            or hi.y < clo.y - side_m
+            or lo.z > chi.z + up_m
+        )
+        below = hi.z < clo.z + 0.05 * h
+        if far or below:
+            rest[ob.name] = False
+            FORCE_HIDE.add(ob.name)
+            ob.hide_render = True
+            notes.append((mesh_path(ob), "멀리 떨어짐" if far else "발보다 아래"))
+    return notes
+
+
+def mask_stray_bones(meshes, arms):
+    """몸 메시에서, 서 있기 첫 장에 몸 뼈대 상자에서 멀리(키의 50% 넘게) 떨어진 뼈에 붙은 꼭짓점을 지워요
+    (하트 Bone_candy 가 발 아래 1.7m, 펜리르 TailEcc 꼬리가 15m 옆 → 점 · 긴 선으로 찍혔어요). 지운 뼈 이름들"""
+    box = body_box(meshes, arms)
+    if box is None:
+        return []
+    clo, chi = box
+    h = max(chi.z - clo.z, 1e-3)
+    m = 0.5 * h
+    far = set()
+    for arm in arms:
+        for pb in arm.pose.bones:
+            p = arm.matrix_world @ pb.head
+            if (
+                p.x < clo.x - m
+                or p.x > chi.x + m
+                or p.y < clo.y - m
+                or p.y > chi.y + m
+                or p.z < clo.z - m
+                or p.z > chi.z + m
+            ):
+                far.add(pb.name)
+    if not far:
+        return []
+    used = set()
+    for ob in core_meshes(meshes):
+        idx = {vg.index: vg.name for vg in ob.vertex_groups if vg.name in far}
+        if not idx:
+            continue
+        stray = []
+        for v in ob.data.vertices:
+            best = max(v.groups, key=lambda g: g.weight, default=None)
+            if best is not None and best.group in idx:
+                stray.append(v.index)
+                used.add(idx[best.group])
+        if not stray:
+            continue
+        vg = ob.vertex_groups.new(name="er_stray")
+        vg.add(stray, 1.0, "REPLACE")
+        mod = ob.modifiers.new("er_stray", "MASK")
+        mod.vertex_group = vg.name
+        mod.invert_vertex_group = True
+    bpy.context.view_layer.update()
+    return sorted(used)
+
+
+def debug_boxes(meshes, arms):
+    """ER_DEBUG=1 이면 보이는 메시마다 상자를 찍어요"""
+    if not os.environ.get("ER_DEBUG"):
+        return
+    box = body_box(meshes, arms)
+    if box:
+        print("[er-debug] body", [round(x, 2) for x in (*box[0], *box[1])], flush=True)
+    for ob in meshes:
+        if ob.hide_render:
+            continue
+        lo, hi = world_bbox([ob], trim=0.0)
+        print(
+            "[er-debug] mesh",
+            len(ob.data.vertices),
+            [round(x, 2) for x in (*lo, *hi)],
+            mesh_path(ob)[-80:],
+            flush=True,
+        )
+
+
+def anchor_loose_bones(arms, meshes):
+    """몸 뼈대에서 Bip001 아래가 아닌데 메시가 붙은 뼈 묶음(아비게일 망토 Root/Helper_dummy/Handle_Main_C/…/Spring_Cape_*)을
+    쉬는 자세 기준 가장 가까운 Bip001 뼈 밑으로 옮겨요. 게임에서는 물리(스프링)로 몸을 따라가는데 블렌더에선 Root 에
+    남아 몸이 뛰면 망토가 땅까지 늘어났어요 (12-02 SG "무기 · 모델 늘어난 부분"). 옮긴 뼈는 동작 키를 안 쓰고 몸을 그대로 따라가요.
+    돌려주는 값: {뼈대 이름: [옮긴 뼈와 그 아래 뼈 이름]}"""
+    weighted = {vg.name for ob in meshes for vg in ob.vertex_groups}
+    loose = {}
+    for arm in arms:
+        bones = arm.data.bones
+        main = bones.get("Bip001") or bones.get("Bip01")
+        if main is None:
+            continue  # 무기 뼈대 등
+        main_set = {main.name} | {b.name for b in main.children_recursive}
+        tops = []
+        for b in bones:
+            if b.name in main_set or b.parent is None:
+                continue
+            if not ({b.name} | {d.name for d in b.children_recursive}) & weighted:
+                continue
+            top = b
+            while (
+                top.parent is not None
+                and top.parent.parent is not None
+                and top.parent.name not in main_set
+            ):
+                top = top.parent
+            if top.name not in main_set and top.name not in tops:
+                tops.append(top.name)
+        # 다른 top 의 아래에 있는 것은 빼요
+        tops = [
+            t
+            for t in tops
+            if not any(
+                t in {d.name for d in bones[o].children_recursive}
+                for o in tops
+                if o != t
+            )
+        ]
+        if not tops:
+            continue
+        bpy.context.view_layer.objects.active = arm
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        arm.select_set(True)
+        bpy.ops.object.mode_set(mode="EDIT")
+        eb = arm.data.edit_bones
+        names = []
+        for t in tops:
+            e = eb.get(t)
+            if e is None:
+                continue
+            best = min(
+                (m for m in main_set if m in eb),
+                key=lambda m: (eb[m].head - e.head).length,
+            )
+            e.use_connect = False
+            e.parent = eb[best]
+            names.append(t)
+            print(f"[er-render] 망토 · 장식 뼈 {t} → {best} 에 붙임", flush=True)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        loose[arm.name] = sorted(
+            {
+                n
+                for t in names
+                for n in [t] + [d.name for d in arm.data.bones[t].children_recursive]
+            }
+        )
+    return loose
+
+
+def settle_loose(arms, loose):
+    """옮긴 뼈는 동작 키 대신 쉬는 자세로 (부모 = 몸을 그대로 따라감)"""
+    if not loose:
+        return
+    for arm in arms:
+        for n in loose.get(arm.name, []):
+            pb = arm.pose.bones.get(n)
+            if pb is not None:
+                pb.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+
+
+def keyed_bones(arm, action):
+    """그 뼈대 칸에서 키가 있는 뼈 이름들"""
+    names = set()
+    for layer in getattr(action, "layers", None) or []:
+        for strip in layer.strips:
+            for cb in strip.channelbags:
+                if cb.slot and cb.slot.identifier == "OB" + arm.name:
+                    names.update(
+                        f.data_path.split('"')[1]
+                        for f in cb.fcurves
+                        if f.data_path.startswith('pose.bones["')
+                    )
+    return names
+
+
+SPRING_RX = re.compile(r"(?i)spring")
+# 아래로 늘어뜨리는 것: 긴 머리 · 꼬리 · 리본만. 치마 · 망토 · 가슴은 쉬는 자세 그대로가 더 자연스러워요
+HANG_RX = re.compile(r"(?i)pony|braid|tail|ribbon")
+_CHAINS = {}
+
+
+def spring_chains(arms, action):
+    """동작 키가 없는 흔들림 뼈 묶음(이름에 Spring) 맨 위 뼈들 [(뼈대, 뼈 이름)]. 게임에선 물리로 아래로 늘어지는데
+    블렌더에선 쉬는 자세 그대로 옆으로 뻗어 있었어요 (12-02 설린 포니테일)"""
+    key = action.name
+    if key in _CHAINS:
+        return _CHAINS[key]
+    out = []
+    for arm in arms:
+        if not body_tops(arm):
+            continue
+        keyed = keyed_bones(arm, action)
+        if not keyed:
+            continue
+        moved = set(MOVED.get(arm.name, []))
+        tops = []
+        for b in arm.data.bones:
+            if b.name in keyed or b.name in moved or b.parent is None:
+                continue
+            if b.parent.name not in keyed:
+                continue
+            sub = [b, *b.children_recursive]
+            if (
+                HANG_RX.search(b.name)
+                and sum(1 for x in sub if SPRING_RX.search(x.name)) >= 2
+            ):
+                tops.append(b.name)
+        out += [(arm, n) for n in tops]
+    _CHAINS[key] = out
+    return out
+
+
+def hang_springs(arms, action):
+    """키 없는 긴 머리 · 꼬리 흔들림 뼈 묶음이 옆 · 위로 뻗어 있으면(아래와 60도 넘게) 85% 만큼 아래로 돌려요"""
+    chains = spring_chains(arms, action) if action else []
+    if not chains:
+        return
+    bpy.context.view_layer.update()
+    for arm, name in chains:
+        pb = arm.pose.bones.get(name)
+        if pb is None:
+            continue
+        head = pb.head.copy()
+        if not pb.children_recursive:
+            continue
+        # 꼬리(tail)는 가져오기가 지어낸 방향이라 믿을 수 없어서, 가장 먼 아래 뼈 머리(관절)로 방향을 재요
+        tip = max(
+            (x.head for x in pb.children_recursive),
+            key=lambda t: (t - head).length,
+        )
+        d = tip - head
+        if d.length < 1e-4:
+            continue
+        down = arm.matrix_world.to_3x3().inverted() @ Vector((0, 0, -1))
+        if d.angle(down) < math.radians(60):
+            continue
+        t = d.normalized().lerp(down.normalized(), 0.85).normalized()
+        q = d.normalized().rotation_difference(t)
+        pb.matrix = (
+            Matrix.Translation(head)
+            @ q.to_matrix().to_4x4()
+            @ Matrix.Translation(-head)
+            @ pb.matrix
+        )
+    bpy.context.view_layer.update()
+
+
+TWIST_RX = re.compile(r"^(Bip0*1) ?([LR]) ?(Calf|Thigh|Forearm|UpperArm)Twist$")
+
+
+def follow_twists(arms, action):
+    """키 없는 비틀림 뼈 묶음(Bip001 RCalfTwist → RCalfTwist1 … 9)을 그 팔다리 뼈와 같이 움직여요.
+    게임에선 스크립트가 종아리 · 발 사이를 따라가게 하는데, 블렌더에선 부모(허벅지)를 따라 쉬는 자세로 곧게 남아
+    무릎을 굽히면 발목 쪽(Twist9 에 붙은 아야 레그 워머 · 재키 장화)이 다리에서 떨어져 옆으로 늘어났어요
+    (12-03 SG "모델링이 깨진 부분"). 팔다리 뼈의 쉬는 자세 → 지금 자세 변화를 비틀림 뿌리 뼈에 그대로 줘요"""
+    if not action:
+        return
+    changed = False
+    for arm in arms:
+        keyed = keyed_bones(arm, action)
+        for pb in arm.pose.bones:
+            m = TWIST_RX.match(pb.name)
+            if not m or pb.name in keyed:
+                continue
+            limb = arm.pose.bones.get(f"{m.group(1)} {m.group(2)} {m.group(3)}")
+            if limb is None:
+                continue
+            pb.matrix = (
+                limb.matrix @ limb.bone.matrix_local.inverted() @ pb.bone.matrix_local
+            )
+            changed = True
+    if changed:
+        bpy.context.view_layer.update()
+
+
+def set_action(arms, action):
+    """동작을 붙여요. 칸(slot)은 이름이 꼭 맞는 것만: 맞는 칸이 없는 뼈대에 첫 칸(OBRoot)을 붙이면
+    Root 회전이 한 번 더 들어가 몸 전체가 거꾸로 됐어요 (12-02 아드리아나). 칸이 없는 오브젝트는 가져온 자리로.
+    빈 오브젝트(Root 등)도 같이 바꿔요 (전에는 가져올 때 붙은 동작이 그대로 남았어요)"""
+    slots = list(getattr(action, "slots", None) or [])
+    targets = list(arms) + [
+        o
+        for o in bpy.data.objects
+        if o.type == "EMPTY" and o.animation_data and o not in arms
+    ]
+    for ob in targets:
+        ad = ob.animation_data or ob.animation_data_create()
+        for tr in ad.nla_tracks:
+            tr.mute = True
+        if not slots or not hasattr(ad, "action_slot"):
+            ad.action = action
+            continue
+        slot = next((sl for sl in slots if sl.identifier == "OB" + ob.name), None)
+        if slot is None and len(slots) == 1 and ob.type == "ARMATURE":
+            slot = slots[0]
+        if slot is None:
+            ad.action = None
+            if ob.name in REST:
+                ob.matrix_basis = REST[ob.name]
+            if ob.type == "ARMATURE":
+                for pb in ob.pose.bones:
+                    pb.matrix_basis = Matrix.Identity(4)
+            continue
+        ad.action = action
+        ad.action_slot = slot
+
+
+# 팔다리 뼈: 이게 안 움직이면 동작이 몸에 안 붙은 것 (블레어 V_Blair 는 머리 · 척추 6개만 → 팔을 벌린 채 서 있었어요)
+LIMB_RX = re.compile(r"^Bip0*1 [LR] (UpperArm|Forearm|Thigh|Calf)$")
+
+
+def body_ratio(arm, action):
+    """팔다리 뼈(Bip001 L/R UpperArm · Forearm · Thigh · Calf) 중 그 동작에 키가 있는 비율.
+    팔다리 뼈가 없는 뼈대면 뼈 곡선이 하나라도 있으면 1"""
+    limbs = [b.name for b in arm.data.bones if LIMB_RX.match(b.name)]
+    if not limbs:
+        return 1.0 if bone_curves(arm, action) else 0.0
+    keyed = keyed_bones(arm, action)
+    return sum(1 for n in limbs if n in keyed) / len(limbs)
+
+
+def bone_curves(arm, action):
+    """그 뼈대 칸에 든 뼈(pose.bones) 곡선 수"""
+    for layer in getattr(action, "layers", None) or []:
+        for strip in layer.strips:
+            for cb in strip.channelbags:
+                if cb.slot and cb.slot.identifier == "OB" + arm.name:
+                    return sum(
+                        1 for f in cb.fcurves if f.data_path.startswith("pose.bones")
+                    )
+    fcurves = getattr(action, "fcurves", None) or []
+    return sum(1 for f in fcurves if f.data_path.startswith("pose.bones"))
+
+
+def setup_scene(opts, lo, hi):
+    sc = bpy.context.scene
+    engine = opts["engine"].upper()
+    sc.render.engine = {
+        "EEVEE": "BLENDER_EEVEE",
+        "CYCLES": "CYCLES",
+        "WORKBENCH": "BLENDER_WORKBENCH",
+    }[engine]
+    if engine == "CYCLES":
+        sc.cycles.samples = 48
+        sc.cycles.use_denoising = False
+    elif engine == "EEVEE":
+        sc.eevee.taa_render_samples = 32  # 가장자리 매끈하게
+    size = int(opts["size"])
+    sc.render.resolution_x = size
+    sc.render.resolution_y = size
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = True
+    sc.render.filter_size = 1.5
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGBA"
+    world = bpy.data.worlds.new("er_world")
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs["Color"].default_value = (0.55, 0.55, 0.6, 1)
+        bg.inputs["Strength"].default_value = 0.6 if engine != "EEVEE" else 0.0
+    sc.world = world
+    sun = bpy.data.objects.new("er_sun", bpy.data.lights.new("er_sun", "SUN"))
+    sun.data.energy = 3.0
+    sun.rotation_euler = (math.radians(50), math.radians(-25), math.radians(-35))
+    sc.collection.objects.link(sun)
+    cam = bpy.data.objects.new("er_cam", bpy.data.cameras.new("er_cam"))
+    cam.data.type = "ORTHO"
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    height = max(hi.z - lo.z, 1e-3)
+    # 칼 · 스킬 동작이 화면 밖으로 안 나가게 키의 1.8배를 담고, 발은 아래에서 12% 위
+    cam.data.ortho_scale = height * 1.8
+    return cam, height
+
+
+def place_camera(cam, view, lo, hi, height):
+    # 캐릭터 정면 = -Y. front: 상대 자리 — 화면 왼쪽 아래(플레이어)를 봐요 → 카메라는 캐릭터 왼쪽 앞(+X 쪽)
+    # back: 내 자리 — 화면 오른쪽 위(상대)를 봐요 → 카메라는 캐릭터 오른쪽 뒤
+    # (12-03 SG "서로 다른 곳을 보고 있으니 어색하다": 12-02 까지 -35 · 145 로 둘 다 반대쪽을 봤어요)
+    yaw = {"front": 35.0, "back": -145.0}[view]
+    pitch = 18.0
+    cx = (lo.x + hi.x) / 2
+    cy = (lo.y + hi.y) / 2
+    target = Vector(
+        (cx, cy, lo.z + cam.data.ortho_scale * 0.5 - cam.data.ortho_scale * 0.12)
+    )
+    dist = height * 10
+    y = math.radians(yaw)
+    p = math.radians(pitch)
+    direction = Vector(
+        (math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p))
+    )
+    cam.location = target + direction * dist
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.clip_end = dist * 3
+
+
+# ---------------------------------------------------------------- 보이기 · 숨기기
+# AnimeStudio er-fix 가 .glb 옆에 쓰는 <모델>.active.json: 처음에 꺼져 있는 메시 · 동작 중에 켜고 끄는 오브젝트
+
+
+def mesh_path(ob):
+    return str(ob.get("erPath") or ob.name.removeprefix("mesh:"))
+
+
+def rest_visible(ob, side, hidden):
+    path = mesh_path(ob)
+    if path in hidden:
+        return False  # 낮은 LOD · 로비 소품
+    if ob.get("erVisible") is not None:
+        return bool(ob.get("erVisible"))
+    return bool(side["meshVisible"].get(path, True))
+
+
+def visible_at(ob, side, base, action_name, t):
+    """동작의 GameObject 켜기/끄기 곡선(그 메시나 위 오브젝트) 중 하나라도 꺼져 있으면 숨겨요."""
+    acts = side["activation"].get(action_name) or {}
+    path = mesh_path(ob)
+    values = []
+    for go_path, keys in acts.items():
+        if keys and (path == go_path or path.startswith(go_path + "/")):
+            value = keys[0][1]
+            for kt, kv in keys:
+                if kt <= t + 1e-4:
+                    value = kv
+                else:
+                    break
+            values.append(value)
+    if not values:
+        return base
+    return all(v >= 0.5 for v in values)
+
+
+def apply_visibility(meshes, side, rest, action_name, t):
+    for ob in meshes:
+        ob.hide_render = ob.name in FORCE_HIDE or not visible_at(
+            ob, side, rest[ob.name], action_name, t
+        )
+
+
+# ---------------------------------------------------------------- 골반 따라가기
+def root_bone(arms):
+    best = None
+    for arm in arms:
+        for pb in arm.pose.bones:
+            name = pb.name.lower()
+            rank = (
+                0
+                if ("pelvis" in name or "hips" in name)
+                else 1
+                if re.search(r"bip0*1$|^root$|cog", name)
+                else 2
+            )
+            key = (rank, -len(pb.bone.children_recursive))
+            if best is None or key < best[0]:
+                best = (key, arm, pb)
+    return (best[1], best[2]) if best else None
+
+
+def root_pos(rb):
+    arm, pb = rb
+    return arm.matrix_world @ pb.head
+
+
+def load_body(opts, body, attaches):
+    """몸 모델을 합쳐 가져와요. (arms, meshes, side, notes, model_path)"""
+    if body.lower().endswith(".glb"):
+        model_path, side, notes = prepare(
+            body, attaches, os.path.join(opts["out"], "_model.glb"), opts["name"] or ""
+        )
+    else:
+        model_path, side, notes = (
+            body,
+            {"meshVisible": {}, "activation": {}},
+            [f"body\t{os.path.basename(body)}"],
+        )
+    arms, meshes = import_model(model_path)
+    return arms, meshes, side, notes
+
+
+def pick_for(arms, opts, attaches):
+    actions = sorted(bpy.data.actions, key=lambda a: a.name)
+    names = [a.name for a in actions]
+    chosen = pick_actions(
+        names,
+        opts["actions"],
+        prefer=attaches[0][2] if attaches else None,
+        weapon=opts["weapon"] or None,
+    )
+    if opts["actions"] == "auto" and len(chosen) < 4:
+        # 이름 규칙으로 자리를 거의 못 찾으면: 남은 동작을 이름 그대로 최대 24개까지 같이 렌더
+        picked = {n for _, n in chosen}
+        chosen += [(n, n) for n in names if n not in picked][: max(0, 24 - len(chosen))]
+    return actions, chosen
+
+
+def fit_frame(
+    meshes, side, rest, arms, loose, plans, cam_home, right, up, ortho, size, cap
+):
+    """모든 동작 · 장면에서 보이는 꼭짓점이 카메라 화면 안에 들어오는 정사각 그림.
+    돌려줌: (새 크기 px(256 배수), 새 ortho, 가운데 옮김(right, up) m). 1 m 당 픽셀은 그대로"""
+    sc = bpy.context.scene
+    half = ortho / 2
+    x0 = y0 = math.inf
+    x1 = y1 = -math.inf
+    for slot, name, action, frames, shifts, start in plans:
+        set_action(arms, action)
+        for i, fr in enumerate(frames):
+            sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+            settle_loose(arms, loose)
+            hang_springs(arms, action)
+            follow_twists(arms, action)
+            apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
+            dg = bpy.context.evaluated_depsgraph_get()
+            pts = [mesh_points(ob, dg) for ob in meshes if not ob.hide_render]
+            pts = [q for q in pts if len(q)]
+            if not pts:
+                continue
+            rel = np.concatenate(pts) - np.array(cam_home + shifts[i])
+            xs = rel @ np.array(right)
+            ys = rel @ np.array(up)
+            # 혼자 멀리 튄 꼭짓점 몇 개(0.02%)는 빼요
+            x0 = min(x0, float(np.percentile(xs, 0.02)))
+            x1 = max(x1, float(np.percentile(xs, 99.98)))
+            y0 = min(y0, float(np.percentile(ys, 0.02)))
+            y1 = max(y1, float(np.percentile(ys, 99.98)))
+    # 가장자리에서 2% 안쪽까지만 (테두리 선 · 몇 개 뺀 꼭짓점 몫)
+    pad = 0.02 * ortho
+    if x0 == math.inf:
+        return size, ortho, 0.0, 0.0
+    x0, x1, y0, y1 = x0 - pad, x1 + pad, y0 - pad, y1 + pad
+    if x0 >= -half and x1 <= half and y0 >= -half and y1 <= half:
+        return size, ortho, 0.0, 0.0
+    x0, x1 = min(x0, -half), max(x1, half)
+    y0, y1 = min(y0, -half), max(y1, half)
+    want = min(max(x1 - x0, y1 - y0), ortho * cap)
+    new_size = math.ceil(size * want / ortho / 256.0) * 256
+    new_ortho = ortho * new_size / size
+
+    # 가운데: 넘친 쪽으로 옮기되, 원래 화면(발 · 몸)은 꼭 담아요
+    def center(a, b):
+        c = (a + b) / 2
+        h = new_ortho / 2
+        return min(max(c, half - h), h - half)
+
+    return new_size, new_ortho, center(x0, x1), center(y0, y1)
+
+
+def main_arm(arms):
+    return next((a for a in arms if body_tops(a)), arms[0] if arms else None)
+
+
+def main():
+    opts = parse_args()
+    os.makedirs(opts["out"], exist_ok=True)
+    others = []
+    if opts["model-dir"]:
+        body, attaches = choose_models(
+            opts["model-dir"], opts["name"], opts["skin"], others
+        )
+        if not body:
+            raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
+        # 무기 찾는 차례 (12-03 검수): 모델 폴더의 WP_<이름>_S000_<쪽>_<무기> → 이름 규칙이 다른 전용 무기(EXTRA_WEAPONS)
+        # → 전용 무기 폴더(E:\er-render\weapons\dedicated, 뼈 없는 전용 무기) → 몸 안에 든 무기면 그것(IN_BODY_WEAPONS)
+        # → 공용 무기(E:\er-render\weapons\glb). --attach 파일이름@쪽,… 로 직접 정할 수도 (히스이 칼 3자루 비교)
+        wroot = os.path.normpath(
+            os.path.join(opts["model-dir"], "..", "..", "..", "weapons")
+        )
+        cw = opts["common-weapons"]
+        if cw == "auto":
+            cw = os.path.join(wroot, "glb")
+        ded = opts["dedicated-weapons"]
+        if ded == "auto":
+            ded = os.path.join(wroot, "dedicated")
+        folders = [opts["model-dir"], ded if ded != "0" else ""]
+        how = "전용 무기"
+        if opts["attach"]:
+            attaches = []
+            for spec in opts["attach"].split(","):
+                stem, _, hand = spec.strip().partition("@")
+                hand = (hand or "R").upper()
+                path = find_glb(folders + [cw], stem)
+                if not path:
+                    raise SystemExit(f"--attach 무기 파일을 못 찾았어요: {stem}")
+                attaches.append((path, "Weapon_" + hand, opts["weapon"] or "", hand))
+            how = "정한 무기"
+        if not attaches:
+            attaches = extra_attaches(folders, opts["name"], opts["weapon"])
+        if not attaches and ded != "0":
+            attaches = dedicated_attaches(
+                ded, opts["name"], opts["skin"], opts["weapon"]
+            )
+        if not attaches and in_body_weapon(opts["name"]):
+            print(
+                "[er-render] 몸 모델 안의 무기를 써요 (공용 무기 안 붙임)", flush=True
+            )
+        elif not attaches and cw != "0":
+            attaches = common_attaches(cw, opts["weapon"])
+            how = "공용 무기"
+        if attaches:
+            print(
+                f"[er-render] {how}: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}",
+                flush=True,
+            )
+    else:
+        body, attaches = opts["model"], []
+    # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).
+    # 다 모자라면 가장 많이 움직이는 것 (12-02 미르카 L_Mirka · 블레어 V_Blair 팔다리 0개 → Mirka.glb · Blair.glb)
+    tried = []
+    # 다음 후보는 몸이 든 모델만 (설린: 찻잔만 든 모델이 동작은 붙어서 뽑혔는데 그림이 비었어요)
+    cands = [body] + [o for o in others if looks_like_body(o)][:4]
+    best = None
+    for n, cand in enumerate(cands):
+        if best is not None and n > 0:
+            print(
+                f"[er-render] {os.path.basename(tried[-1][0])}: 서 있기 동작이 팔다리 뼈를 {tried[-1][1]:.0%} 만 움직여요 → 다음 몸 모델",
+                flush=True,
+            )
+        loaded = load_body(opts, cand, attaches)
+        arms, meshes, side, notes = loaded
+        actions, chosen = pick_for(arms, opts, attaches)
+        idle_name = next((n2 for s2, n2 in chosen if s2 == "idle"), None)
+        arm = main_arm(arms)
+        ratio = (
+            body_ratio(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1.0
+        )
+        tried.append((cand, ratio))
+        if best is None or ratio > best[1]:
+            best = (cand, ratio)
+        if ratio >= 0.5:
+            break
+    body = tried[-1][0]
+    if tried[-1][1] < 0.5 and best[0] != body:
+        body = best[0]
+        arms, meshes, side, notes = load_body(opts, body, attaches)
+        actions, chosen = pick_for(arms, opts, attaches)
+    if len(tried) > 1:
+        notes.append(
+            "body-tried\t"
+            + " ".join(f"{os.path.basename(c)}:{r:.2f}" for c, r in tried)
+        )
+    for line in notes:
+        print("[er-render] " + line.replace("\t", " "), flush=True)
+    loose = anchor_loose_bones(arms, meshes)
+    MOVED.clear()
+    MOVED.update(loose)
+    notes.append("loose\t" + " ".join(f"{a}:{len(v)}" for a, v in loose.items()))
+    paths = [mesh_path(ob) for ob in meshes]
+    body_root = next(
+        (
+            k.split("/")[0] + "/"
+            for k in side["meshVisible"]
+            if "/" in k and not k.startswith("WP")
+        ),
+        None,
+    )
+    hide = hidden_meshes(paths, body_root, opts["name"] or "")
+    FORCE_HIDE.clear()
+    FORCE_HIDE.update(
+        ob.name
+        for ob in meshes
+        if JUNK_RX.search(mesh_path(ob))
+        and (not body_root or mesh_path(ob).startswith(body_root))
+    )
+    rest = {ob.name: rest_visible(ob, side, hide) for ob in meshes}
+    sc = bpy.context.scene
+    sc.render.fps = 30
+    by_name = {a.name: a for a in actions}
+
+    with open(os.path.join(opts["out"], "actions.txt"), "w", encoding="utf-8") as f:
+        f.write(f"model\t{os.path.basename(body)}\n")
+        f.writelines(n + "\n" for n in notes)
+        f.write(
+            f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
+        )
+        f.writelines(f"pick\t{slot}\t{name}\n" for slot, name in chosen)
+        for a in actions:
+            s, e = a.frame_range
+            f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
+
+    make_materials(meshes, opts["engine"].upper(), opts["textures"])
+    # 서 있는 자세(고른 서 있기 동작 첫 장)로 키를 재요
+    idle = next(
+        (by_name[n] for s, n in chosen if s == "idle"), actions[0] if actions else None
+    )
+    if idle and arms:
+        set_action(arms, idle)
+        sc.frame_set(int(idle.frame_range[0]))
+        settle_loose(arms, loose)
+        hang_springs(arms, idle)
+        follow_twists(arms, idle)
+    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    # 몸에서 멀리 떨어진 부품 · 뼈 정리 (12-02 하트 · 헨리 · 유민 · 설린 · 펜리르)
+    stray = mask_stray_bones(meshes, arms)
+    tidy = tidy_parts(meshes, rest, arms, opts["name"] or "")
+    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    debug_boxes(meshes, arms)
+    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    hidden = [
+        mesh_path(ob) for ob in meshes if not rest[ob.name] or ob.name in FORCE_HIDE
+    ]
+    with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+        f.writelines(f"tidy\t{p}\t{why}\n" for p, why in tidy)
+        if stray:
+            f.write("stray-bones\t" + " ".join(stray) + "\n")
+        f.writelines(f"hidden\t{p}\n" for p in hidden)
+    for p, why in tidy:
+        print(f"[er-render] 숨김 ({why}): {p}", flush=True)
+    if stray:
+        print(f"[er-render] 멀리 떨어진 뼈 꼭짓점 지움: {' '.join(stray)}", flush=True)
+    shown = [ob for ob in meshes if not ob.hide_render] or meshes
+    lo, hi = world_bbox(shown)
+    height = hi.z - lo.z
+    add_outline(meshes, height * float(opts["outline"]))
+    cam, height = setup_scene(opts, lo, hi)
+    size = int(opts["size"])
+    thumb_factor = max(1, size // max(1, int(opts["thumb"])))
+    pixel = int(opts["pixel"])
+    pixel_factor = max(1, size // pixel) if pixel else 0
+    mn, mx = int(opts["min-frames"]), int(opts["max-frames"])
+
+    rb = root_bone(arms) if opts["follow-root"] != "0" else None
+    if idle and rb:
+        set_action(arms, idle)
+        sc.frame_set(int(idle.frame_range[0]))
+        settle_loose(arms, loose)
+        hang_springs(arms, idle)
+        follow_twists(arms, idle)
+        root_rest = root_pos(rb)
+
+    layout = {
+        "size": size,
+        "cell": size // thumb_factor,
+        "gap": 8,
+        "row_gap": 16,
+        "pixel_cell": (size // pixel_factor) if pixel else 0,
+        "gap_px": 2,
+        "row_gap_px": 4,
+        "views": {},
+    }
+    base_ortho = cam.data.ortho_scale
+    for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
+        layout["views"][view] = []
+        cam.data.ortho_scale = base_ortho
+        sc.render.resolution_x = sc.render.resolution_y = size
+        place_camera(cam, view, lo, hi, height)
+        cam_home = cam.location.copy()
+        # matrix_world 는 장면이 다시 계산되기 전엔 옛값이라(앞 장면 · 처음엔 단위 행렬) 회전에서 바로 구해요
+        axes = cam.rotation_euler.to_matrix()
+        right = axes.col[0].normalized()
+        up = axes.col[1].normalized()
+        rows_px, rows_thumb = [], []
+        plans = []
+        for slot, name in chosen:
+            action = by_name[name]
+            set_action(arms, action)
+            start, end = action.frame_range
+            length = max(end - start, 1)
+            seconds = length / 24.0  # glTF 가져오기는 24fps 로 키를 놓아요
+            count = int(min(mx, max(mn, round(seconds * 10))))
+            loop = slot == "idle"
+            frames = [
+                start + length * i / (count if loop else max(count - 1, 1))
+                for i in range(count)
+            ]
+            folder = os.path.join(opts["out"], view, slot)
+            os.makedirs(folder, exist_ok=True)
+            # 골반이 키의 25% 넘게 옆으로 가는 동작(대시 등)만 카메라가 따라가요. 작은 흔들림은 그대로
+            # 높이 뛰는 동작(아델라 R 4m)은 골반이 키의 40% 넘게 올라간 만큼만 카메라도 올라가요 (12-03)
+            side_x = [0.0] * len(frames)
+            rise = [0.0] * len(frames)
+            if rb and idle:
+                for i, fr in enumerate(frames):
+                    sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                    settle_loose(arms, loose)
+                    hang_springs(arms, action)
+                    follow_twists(arms, action)
+                    moved = root_pos(rb) - root_rest
+                    side_x[i] = moved.dot(right)
+                    rise[i] = max(0.0, moved.dot(up) - 0.4 * height)
+                if max(abs(x) for x in side_x) < 0.25 * height:
+                    side_x = [0.0] * len(frames)
+            shifts = [right * x + up * z for x, z in zip(side_x, rise, strict=True)]
+            plans.append((slot, name, action, frames, shifts, start))
+        view_size, view_thumb = size, thumb_factor
+        cap = float(opts["fit"])
+        if cap > 1:
+            view_size, ortho, dx, dy = fit_frame(
+                meshes,
+                side,
+                rest,
+                arms,
+                loose,
+                plans,
+                cam_home,
+                right,
+                up,
+                base_ortho,
+                size,
+                cap,
+            )
+            if view_size != size:
+                cam.data.ortho_scale = ortho
+                sc.render.resolution_x = sc.render.resolution_y = view_size
+                cam_home = cam_home + right * dx + up * dy
+                view_thumb = max(1, view_size // max(1, int(opts["thumb"])))
+                print(
+                    f"[er-render] {view}: 동작이 화면 밖으로 나가서 그림을 {view_size}px 로 키워요 "
+                    f"(가운데 옮김 {dx:+.2f}, {dy:+.2f} m)",
+                    flush=True,
+                )
+        layout.setdefault("view_size", {})[view] = view_size
+        for slot, name, action, frames, shifts, start in plans:
+            set_action(arms, action)
+            count = len(frames)
+            folder = os.path.join(opts["out"], view, slot)
+            imgs_px, imgs_thumb = [], []
+            for i, fr in enumerate(frames):
+                sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+                settle_loose(arms, loose)
+                hang_springs(arms, action)
+                follow_twists(arms, action)
+                cam.location = cam_home + shifts[i]
+                apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
+                path = os.path.join(folder, f"{i:02d}.png")
+                sc.render.filepath = path
+                bpy.ops.render.render(write_still=True)
+                full = load_png(path)
+                if slot == chosen[0][0] and i == 0:
+                    save_png(full, os.path.join(opts["out"], f"still_{view}.png"))
+                imgs_thumb.append(shrink(full, view_thumb))
+                if pixel:
+                    px = to_pixel(full, pixel_factor)
+                    save_png(px, os.path.join(folder, f"px_{i:02d}.png"))
+                    imgs_px.append(px)
+            layout["views"][view].append(
+                {"slot": slot, "name": name, "count": len(frames)}
+            )
+            rows_thumb.append(strip(imgs_thumb, gap=layout["gap"]))
+            if pixel:
+                rows_px.append(strip(imgs_px, gap=layout["gap_px"]))
+            print(f"[er-render] {view} {slot} {name}: {count}장", flush=True)
+        cam.location = cam_home
+        sheet = stack(rows_thumb, gap=layout["row_gap"])
+        if sheet is not None:
+            save_png(sheet, os.path.join(opts["out"], f"sheet_{view}.png"))
+        if pixel:
+            sheet = stack(rows_px, gap=layout["row_gap_px"])
+            if sheet is not None:
+                save_png(sheet, os.path.join(opts["out"], f"sheet_px_{view}.png"))
+    # 한 장 그림(sheet_*)을 다시 칸으로 나눌 때 쓰는 배치 (make_preview.py)
+    with open(os.path.join(opts["out"], "frames.json"), "w", encoding="utf-8") as f:
+        json.dump(layout, f, ensure_ascii=False, indent=1)
+    print("[er-render] 끝", flush=True)
+
+
+if __name__ == "__main__":
+    main()

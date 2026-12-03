@@ -15,6 +15,8 @@ import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { BSEO_ART_SKINS, BSEO_ICON_FRAMES } from "#data/bseorogue/art-manifest";
 import { BSEO_DOT_ICON_FRAMES, BSEO_DOT_SKINS } from "#data/bseorogue/dot-manifest";
+import { addHiResFrame, bseoRenderCode, bseoRenderFile, setHiRes } from "#data/bseorogue/render-art";
+import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BOSS_TYPE, Role, WILD_TYPE } from "#data/bseorogue/roles";
 import { BSEO_ALL_IDS, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { skinEvolutionOf } from "#data/bseorogue/skin-evolution";
@@ -349,6 +351,65 @@ export function drawsOwnShadow(speciesId: SpeciesId): boolean {
   return !REAL_ART.has(speciesId);
 }
 
+/**
+ * 3D 렌더 서 있기 첫 장으로 그 열쇠의 그림을 만들어요 (렌더 그림이 없는 실험체면 false).
+ * 그림은 k 배 크기 그대로 두고 프레임만 96칸 크기로 (render-art.ts addHiResFrame) — 고르기 · 정보 화면에서도 선명하게.
+ * 받기 전까지는 카드
+ */
+function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolean): boolean {
+  const view = back ? "back" : "front";
+  const code = bseoRenderCode(speciesId, view);
+  const still = code == null ? undefined : BSEO_RENDER[code]?.[view];
+  if (code == null || !still) {
+    return false;
+  }
+  const textures = globalScene.textures;
+  const [dx, dy, w, h] = still;
+  const k = BSEO_RENDER_K;
+  const tex = textures.createCanvas(spriteKey, w, h);
+  if (!tex) {
+    return true;
+  }
+  try {
+    // 발 기준점 위에 64칸 카드
+    const ctx = tex.getContext();
+    ctx.save();
+    ctx.translate(-dx - 32 * k, -dy - 64 * k);
+    ctx.scale(k, k);
+    drawCard(ctx, 64, 64, speciesDataRegistry.getSpecies(speciesId).name, colorOf(speciesId), back);
+    ctx.restore();
+  } catch {
+    // 검사 환경(가짜 캔버스)
+  }
+  addHiResFrame(tex, "0001.png", [0, 0, w, h, dx, dy], k);
+  tex.refresh();
+  // 캔버스는 다시 올릴 때마다 NEAREST 로 돌아가서 매번 다시 걸어요
+  setHiRes(tex, k);
+  const stillKey = `bseo_still_${code}_${view}`;
+  const draw = () => {
+    try {
+      const img = textures.get(stillKey).getSourceImage() as HTMLImageElement;
+      const ctx = tex.getContext();
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      tex.refresh();
+      setHiRes(tex, k);
+    } catch {
+      // 그림을 못 그리면 카드 그대로
+    }
+  };
+  if (textures.exists(stillKey)) {
+    draw();
+  } else {
+    globalScene.load.once(`filecomplete-image-${stillKey}`, draw);
+    globalScene.load.image(stillKey, getCachedUrl(bseoRenderFile(code, view, "still")));
+    if (!globalScene.load.isLoading()) {
+      globalScene.load.start();
+    }
+  }
+  return true;
+}
+
 /** 실험체 · 동물 · 보스 전투 그림 (앞 · 뒤). 포켓로그 그림 파일을 쓰는 종이면 false */
 export function ensureBseoSprite(spriteKey: string, speciesId: SpeciesId, back: boolean): boolean {
   if (REAL_ART.has(speciesId)) {
@@ -358,7 +419,8 @@ export function ensureBseoSprite(spriteKey: string, speciesId: SpeciesId, back: 
     return true;
   }
   const textures = globalScene.textures;
-  if (!textures.exists(spriteKey)) {
+  // 블서로그 12-02: 3D 렌더 그림이 있는 실험체는 서 있기 첫 장 (render-art.ts)
+  if (!textures.exists(spriteKey) && !ensureRenderStill(spriteKey, speciesId, back)) {
     const species = speciesDataRegistry.getSpecies(speciesId);
     const isBoss = species.subLegendary;
     const file = bseoArtFile(speciesId);

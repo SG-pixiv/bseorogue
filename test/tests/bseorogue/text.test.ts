@@ -9,7 +9,7 @@ import { EFFECTIVE_STATS, Stat } from "#enums/stat";
 import { getEnumValues } from "#utils/enums";
 import { toCamelCase } from "#utils/strings";
 // 블서로그 글: 포켓몬 느낌 말(성격 · 만났다 · 가랏 · 놓아준다 …)을 이리 느낌으로 바꾼 것이 그대로 있는지 (11-18 SG)
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -63,5 +63,23 @@ describe("블서로그 글 (이리 느낌)", () => {
     const summary = read("pokemon-summary");
     expect(summary.metFragment.normal).toContain("합류했다");
     expect(read("battle").playerGo).toBe("나가자, {{pokemonName}}!");
+  });
+
+  it("한국어 글 전체에 포켓몬 용어가 없어요 (scripts/text/er_terms.py, 포켓몬 이름 · 사람 이름 파일은 빼고)", () => {
+    const skip = new Set(["pokemon.json", "trainer-names.json"]);
+    const words = /포켓몬|트레이너|특성|타입|배틀|세대|나무열매|몬스터볼|체육관|사천왕|울음소리|포획|스타팅/;
+    const files = readdirSync(KO, { recursive: true, encoding: "utf8" }).filter(f => f.endsWith(".json"));
+    expect(files.length).toBeGreaterThan(50);
+    const found: string[] = [];
+    for (const f of files) {
+      if (skip.has(f.split(/[\\/]/).pop()!)) {
+        continue;
+      }
+      const m = readFileSync(resolve(KO, f), "utf8").match(words);
+      if (m) {
+        found.push(`${f}: ${m[0]}`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 });

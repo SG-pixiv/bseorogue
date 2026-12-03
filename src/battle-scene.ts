@@ -1757,9 +1757,10 @@ export class BattleScene extends SceneBase {
         return resolve();
       }
 
-      const defaultWidth = this.arenaBg.width * 6;
+      // 블서로그: 렌더 배경(1920px, 칸 1 = 6px)은 텍스처 폭이 6배라 배경 폭 대신 화면 폭(320칸)으로
+      const defaultWidth = this.scaledCanvas.width * 6;
       const defaultHeight = 132 * 6;
-      const scaledWidth = this.arenaBg.width * scale;
+      const scaledWidth = this.scaledCanvas.width * scale;
       const scaledHeight = 132 * scale;
 
       this.tweens.add({
