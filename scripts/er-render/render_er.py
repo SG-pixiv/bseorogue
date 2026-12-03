@@ -389,6 +389,8 @@ HIDE_PARTS = {
     # 자히르 로비 초승달 칼날 2개(몸 둘레를 멀리 돌아서 캐릭터가 작아짐)
     "magnus": r"path:(?i)/Magnus_bike_01(/|$)|/Weapon_Special_Magnus_01$",
     "zahir": r"path:(?i)/Weapon_Special_Zahir_02/",
+    # 세레스 로비 다과 탁자 · 인형(Lucia_000_Item) · 회중시계 — 모든 동작에서 몸 앞을 가려요 (12-03 91명 검수)
+    "seres": r"(?i)^(Lucia_000_Item|Seres_000_Item_Alpha|Seres_000_PoketWatch)$",
 }
 
 
