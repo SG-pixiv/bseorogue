@@ -291,10 +291,16 @@ IN_BODY_WEAPONS = {
     ),
 }
 
-# 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → 쿼터니언 x, y, z, w). 공용 망치(Weapon_Hammer_01)는 쥐는
-# 자리가 머리에서 0.49m · 손잡이 1.27m 라 매그너스 · 수아 서 있기에서 머리를 쥐고 긴 손잡이가 머리 위로 솟았어요 →
-# Y 축 180° 뒤집어 손잡이가 땅 쪽으로 (12-04 검수, SG 03:04 "남은거 알아서" — 미르카는 그대로가 자연스러워서 안 바꿔요)
-WEAPON_TURN = {"magnus": (0.0, 1.0, 0.0, 0.0), "sua": (0.0, 1.0, 0.0, 0.0)}
+# 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → {"rotation": 쿼터니언 x, y, z, w, "grip": m}).
+# 공용 망치(Weapon_Hammer_01)는 쥐는 자리가 머리에서 0.49m · 손잡이 1.27m 라 매그너스 · 수아 서 있기에서 머리를 쥐고 긴
+# 손잡이가 머리 위로 솟았어요 (12-04 검수). 미르카는 그대로가 자연스러워서 안 바꿔요.
+#   수아: Y 축 180° 뒤집어 손잡이가 땅 쪽 (SG 03:18 "나머지는 괜찮은거같아")
+#   매그너스: SG 03:18 "매그너스 망치 앞으로 들게" → 손잡이 끝(grip 1.2m 밀기)을 쥐고 머리가 몸 앞 아래(땅)로.
+#     돌림은 서 있기(Magnus_Hammer_wait) 첫 자세의 Weapon_R 축에서 계산: 머리 방향 = 앞 0.77 · 아래 0.62 · 오른쪽 0.15
+WEAPON_TURN = {
+    "magnus": {"rotation": (0.0, 0.0931, 0.2194, 0.9712), "grip": 1.2},
+    "sua": {"rotation": (0.0, 1.0, 0.0, 0.0)},
+}
 
 
 def find_glb(folders, stem):
@@ -1034,7 +1040,13 @@ def prepare(main, attaches, out_path, name):
                     node.pop(key, None)
                 turn = WEAPON_TURN.get((name or "").lower())
                 if turn:
-                    node["rotation"] = list(turn)
+                    rot = [float(v) for v in turn["rotation"]]
+                    node["rotation"] = rot
+                    grip = float(turn.get("grip", 0.0))
+                    if grip:
+                        # 손이 무기 X 축으로 grip 만큼 손잡이 쪽(-X)을 쥐게: 무기를 돌린 +X 쪽으로 grip 만큼 밀어요
+                        mat = _node_matrix({"rotation": rot})
+                        node["translation"] = [float(v) for v in mat[:3, 0] * grip]
         namer = weapon_anim_namer(
             name,
             weapon,

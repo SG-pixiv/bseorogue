@@ -400,29 +400,64 @@ HIDE_PARTS = {
 
 
 # 흔들림 물리로 늘어지는 머리 뼈 (게임은 물리, 렌더는 물리가 없어서 쉬는 자세로 옆에 뻣뻣하게 뻗어요).
-# 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1). 그 뼈들이 아래(땅 쪽)를 향하게 Damped Track 을 걸어요 (12-04 니키 땋은 머리).
+# 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1, 바깥쪽, 앞쪽). 그 뼈들이 아래 + 몸 바깥(이름의 L · R 쪽) + 앞을 향하게
+# Damped Track 을 걸어요 (12-04 니키 땋은 머리: 곧장 아래면 등 뒤에 숨어서 SG "머리카락 보이게").
 # 3ds Max 뼈라 사슬 방향(다음 뼈 쪽)이 뼈의 X 축 (블렌더 뼈 Y 축이 아님)
-DROOP = {"nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85)}
+DROOP = {"nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85, 0.45, 0.15)}
+SIDE_RX = re.compile(r"(?:^|[ _])B?([LR])(?:[ _]|$)")
+
+
+def body_frame(arm):
+    """쉬는 자세의 몸 앞 · 오른쪽 방향 (월드, 수평). 발 → 발끝 = 앞, 왼 허벅지 → 오른 허벅지 = 오른쪽"""
+    bones = arm.data.bones
+    mw = arm.matrix_world
+
+    def at(n):
+        b = bones.get(n)
+        return mw @ b.head_local if b else None
+
+    lt, rt = at("Bip001 L Thigh"), at("Bip001 R Thigh")
+    feet = [(at(f"Bip001 {s} Foot"), at(f"Bip001 {s} Toe0")) for s in "LR"]
+    if lt is None or rt is None or any(f is None or t is None for f, t in feet):
+        return None
+    right = rt - lt
+    fwd = sum(((t - f) for f, t in feet), Vector())
+    right.z = fwd.z = 0
+    if right.length < 1e-6 or fwd.length < 1e-6:
+        return None
+    return fwd.normalized(), right.normalized()
 
 
 def droop_bones(arms, name):
-    """DROOP 뼈에 아래를 향하는 Damped Track. 건 뼈 수"""
+    """DROOP 뼈에 아래(+ 바깥 · 앞)를 향하는 Damped Track. 건 뼈 수"""
     spec = DROOP.get((name or "").lower())
     if not spec:
         return 0
-    rx, power = re.compile(spec[0]), spec[1]
-    down = bpy.data.objects.new("ER_Down", None)
-    bpy.context.scene.collection.objects.link(down)
-    down.location = (0.0, 0.0, -1000.0)
+    rx, power, out, ahead = re.compile(spec[0]), spec[1], spec[2], spec[3]
     n = 0
+    targets = {}
     for arm in arms:
+        frame = body_frame(arm)
         for pb in arm.pose.bones:
-            if rx.search(pb.name):
-                c = pb.constraints.new("DAMPED_TRACK")
-                c.target = down
-                c.track_axis = "TRACK_X"
-                c.influence = power
-                n += 1
+            if not rx.search(pb.name):
+                continue
+            side = SIDE_RX.search(pb.name)
+            sign = {"L": -1.0, "R": 1.0}.get(side.group(1) if side else "", 0.0)
+            key = (arm.name, sign)
+            if key not in targets:
+                d = Vector((0.0, 0.0, -1.0))
+                if frame:
+                    fwd, right = frame
+                    d = d + right * (out * sign) + fwd * ahead
+                t = bpy.data.objects.new(f"ER_Down_{len(targets)}", None)
+                bpy.context.scene.collection.objects.link(t)
+                t.location = d.normalized() * 1000.0
+                targets[key] = t
+            c = pb.constraints.new("DAMPED_TRACK")
+            c.target = targets[key]
+            c.track_axis = "TRACK_X"
+            c.influence = power
+            n += 1
     bpy.context.view_layer.update()
     return n
 
@@ -747,7 +782,12 @@ def hang_springs(arms, action):
     bpy.context.view_layer.update()
 
 
-TWIST_RX = re.compile(r"^(Bip0*1) ?([LR]) ?(Calf|Thigh|Forearm|UpperArm)Twist$")
+TWIST_RX = re.compile(
+    r"^(Bip0*1) ?([LR]) ?(Calf|Thigh|Forearm|Fore|UpperArm|UpArm)Twist$"
+)
+# 3ds Max 이름은 줄여 써요: Bip001 L ForeTwist(아래팔) · Bip001 LUpArmTwist(위팔). 12-04 SG "니키 손(수정)": ForeTwist 를
+# 못 찾아서 니키 왼팔 소매가 팔꿈치부터 손까지 가시처럼 늘어났어요 (가넷 · 설린 · 유민 · 버니스도 서 있기에 ForeTwist 키 없음)
+TWIST_LIMB = {"Fore": "Forearm", "UpArm": "UpperArm"}
 
 
 def follow_twists(arms, action):
@@ -764,7 +804,8 @@ def follow_twists(arms, action):
             m = TWIST_RX.match(pb.name)
             if not m or pb.name in keyed:
                 continue
-            limb = arm.pose.bones.get(f"{m.group(1)} {m.group(2)} {m.group(3)}")
+            part = TWIST_LIMB.get(m.group(3), m.group(3))
+            limb = arm.pose.bones.get(f"{m.group(1)} {m.group(2)} {part}")
             if limb is None:
                 continue
             pb.matrix = (
