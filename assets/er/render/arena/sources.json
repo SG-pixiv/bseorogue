@@ -1,0 +1,31 @@
+{
+ "alley": {
+  "area": "Alley",
+  "ko": "골목길",
+  "yaw": 0.0,
+  "file": "Alley_000.png",
+  "player_px": [
+   636.0,
+   870.0
+  ],
+  "enemy_px": [
+   1416.0,
+   486.0
+  ],
+  "camera": {
+   "location": [
+    -83.142,
+    164.889,
+    1.667
+   ],
+   "yaw": 0.0,
+   "distance": 4.748,
+   "separation": 3.869,
+   "facing": 30.49,
+   "shift": [
+    -0.1026,
+    0.0557
+   ]
+  }
+ }
+}

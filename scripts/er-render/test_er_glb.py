@@ -331,11 +331,22 @@ cn = er_glb.weapon_anim_namer(
 assert (
     cn("Chloe_Shriken_atk01") == ["Nina_Common_atk01"] and cn("Nina_Common_wait") == []
 )
-# 몸 Root 에 붙는 전용 무기 ("@Root")
+# 몸 노드에 붙는 전용 무기 ("@Weapon_Special_2")
 ded2 = tempfile.mkdtemp()
 touch(ded2, "WP_Justyna_S000_SP02_Crossbow.glb")
 got = er_glb.extra_attaches([ded2], "Justyna", "CrossBow")
 assert [(os.path.basename(a[0]), a[1], a[3]) for a in got] == [
-    ("WP_Justyna_S000_SP02_Crossbow.glb", "Root", "Root")
+    ("WP_Justyna_S000_SP02_Crossbow.glb", "Weapon_Special_2", "Weapon_Special_2")
 ], got
-print("er_glb 동료 · Root 무기 검사 통과")
+print("er_glb 동료 · 몸 노드 무기 검사 통과")
+
+# LOD 는 같은 모델 안에서만: 클로에 몸의 로비 니나(LOD 0)가 붙인 니나(LOD1)를 숨기면 안 돼요
+paths = [
+    "L_Chloe/Chloe_S000/Wp_Special_Chloe_000",
+    "Chloe_Nina/Chloe_Nina_S000_LOD1/Wp_Special_Chloe_000_LOD1",
+    "L_Chloe/Chloe_S000/Chloe_Body_LOD0",
+    "L_Chloe/Chloe_S000/Chloe_Body_LOD1",
+]
+hide = er_glb.hidden_meshes(paths, "L_Chloe/", "Chloe")
+assert paths[1] not in hide and paths[3] in hide and paths[0] in hide, hide
+print("er_glb LOD 모델별 검사 통과")

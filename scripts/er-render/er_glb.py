@@ -243,18 +243,22 @@ EXTRA_WEAPONS = {
     ],
     "priya": [("WP_Priya_S000_Guitar_01_LOD", "R", "Guitar", None)],
     "adriana": [("WP_Throw_Adriana_01", "R", "Throw", None)],
+    # 히스이: 칼 3자루(자세마다 다른 칼) 중 SG 가 고를 때까지 지금 고른 동작(Sword03 자세)의 3번 칼. 무기 동작은
+    # 몸 동작과 같은 이름(Hisui_2Hand_Sword03_…)이라 저절로 합쳐져요
+    "hisui": [("WP_Hisui_S000_SP03_Sword03", "R", "2Hand", None)],
     # 유스티나 기계 석궁 2개 (SG 14:52 "유스티나 움직임 꺼내 줘"): extra-1203 이 Animator 로 꺼낸 것 + 무기 동작
-    # WPA_Justyna_SP02/SP03_Crossbow_<동작> · _Common_<동작>. 손이 아니라 몸 Root 에 붙여요 ("@노드 이름")
+    # WPA_Justyna_SP02/SP03_Crossbow_<동작> (날개 · 방아쇠). 손이 아니라 몸 노드에 붙여요 ("@노드 이름"):
+    # 몸 동작이 Weapon_Special_2 · 3 을 몸 양옆 어깨 높이(±0.5m, 1.1m)로 옮겨요 = 게임에서 석궁이 떠 있는 자리
     "justyna": [
         (
             "WP_Justyna_S000_SP02_Crossbow",
-            "@Root",
+            "@Weapon_Special_2",
             "CrossBow",
             ["WPA_Justyna_SP02_{weapon}_{rest}"],
         ),
         (
             "WP_Justyna_S000_SP03_Crossbow",
-            "@Root",
+            "@Weapon_Special_3",
             "CrossBow",
             ["WPA_Justyna_SP03_{weapon}_{rest}"],
         ),
@@ -313,9 +317,11 @@ def extra_attaches(folders, name, weapon=None):
 # (모델 폴더의 파일 이름, 붙일 몸 노드, 위치(그 노드 기준 m), 동료 동작 이름 틀들). 몸 동작 <이름>_<무기>_<x> 에
 # Nina_Common_<x> 를 합치고, 없으면(Q · R) 니나 서 있기 첫 자세로 멈춰 있게
 COMPANIONS = {
+    # 붙일 노드는 Root 의 부모(Chloe_S000): 니나 모델에도 회전이 든 자기 Root 가 있어서
+    # 클로에 Root 에 붙이면 두 번 돌아 거꾸로 섰어요 (12-03 검수 3차: 발밑 아래에 눈만 보였음)
     "chloe": (
         "Chloe_Nina_S000_LOD1",
-        "Root",
+        "Chloe_S000",
         (-0.75, 0.0, 0.15),
         ["Nina_Common_{rest}"],
     ),
@@ -579,13 +585,16 @@ def _first_anim(weapon_anims, names):
 
 
 def _accessor_floats(g, b, index):
-    """float 접근자(VEC3 · VEC4 · SCALAR)의 값들 → numpy (개수, 성분)"""
+    """float 접근자(SCALAR · VEC2~4 · MAT4)의 값들 → numpy (개수, 성분)"""
     acc = g["accessors"][index]
-    comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+    comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
     view = g["bufferViews"][acc["bufferView"]]
     start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
     stride = view.get("byteStride", 4 * comps)
     raw = np.frombuffer(bytes(b), dtype=np.uint8)
+    if stride == 4 * comps:
+        flat = raw[start : start + acc["count"] * stride].tobytes()
+        return np.frombuffer(flat, dtype="<f4").reshape(acc["count"], comps).copy()
     rows = [
         np.frombuffer(
             raw[start + i * stride : start + i * stride + 4 * comps].tobytes(),
@@ -708,11 +717,148 @@ def fold_in_body_anims(g, b, name):
     return count
 
 
+# 몸을 따라가게 다시 붙일 뼈 묶음 (SG 11:12 "펜리르 꼬리도 추가"). 모델 이름 소문자 → [(묶음 맨 위 노드, 새 부모 노드)].
+# 펜리르 꼬리 Tail_Root 는 Root 아래에 로비 장면 자리(몸에서 10m 넘게)로 있고, 게임에선 스크립트(SOX)가 골반을 따라가게 해요.
+# 블렌더에선 15m 옆에 남아서 꼬리를 지우고 렌더했어요(mask_stray_bones). 스킨의 bind 자세(골반 ↔ 꼬리 뼈)대로
+# 골반 아래로 옮기고, 그 묶음을 움직이던 동작 채널(장면 자리 값)은 지워요
+FOLLOW_BIND = {
+    "fenrir": [("Tail_Root", "Bip001 Pelvis"), ("TailEcc_Root", "Bip001 Pelvis")]
+}
+
+
+def _node_matrix(node):
+    if "matrix" in node:
+        return np.array(node["matrix"], dtype=np.float64).reshape(4, 4).T
+    t = node.get("translation", [0, 0, 0])
+    x, y, z, w = node.get("rotation", [0, 0, 0, 1])
+    sc = node.get("scale", [1, 1, 1])
+    rot = np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+    m = np.eye(4)
+    m[:3, :3] = rot * np.array(sc, dtype=np.float64)
+    m[:3, 3] = t
+    return m
+
+
+def _set_node_matrix(node, m):
+    """4x4 → translation · rotation · scale (그림자 없는 회전 + 양수 크기)"""
+    for k in ("matrix", "translation", "rotation", "scale"):
+        node.pop(k, None)
+    t = m[:3, 3]
+    sc = np.linalg.norm(m[:3, :3], axis=0)
+    r = m[:3, :3] / sc
+    tr = np.trace(r)
+    if tr > 0:
+        q = np.sqrt(tr + 1.0) * 2
+        w, x, y, z = (
+            0.25 * q,
+            (r[2, 1] - r[1, 2]) / q,
+            (r[0, 2] - r[2, 0]) / q,
+            (r[1, 0] - r[0, 1]) / q,
+        )
+    elif r[0, 0] > r[1, 1] and r[0, 0] > r[2, 2]:
+        q = np.sqrt(1.0 + r[0, 0] - r[1, 1] - r[2, 2]) * 2
+        w, x, y, z = (
+            (r[2, 1] - r[1, 2]) / q,
+            0.25 * q,
+            (r[0, 1] + r[1, 0]) / q,
+            (r[0, 2] + r[2, 0]) / q,
+        )
+    elif r[1, 1] > r[2, 2]:
+        q = np.sqrt(1.0 + r[1, 1] - r[0, 0] - r[2, 2]) * 2
+        w, x, y, z = (
+            (r[0, 2] - r[2, 0]) / q,
+            (r[0, 1] + r[1, 0]) / q,
+            0.25 * q,
+            (r[1, 2] + r[2, 1]) / q,
+        )
+    else:
+        q = np.sqrt(1.0 + r[2, 2] - r[0, 0] - r[1, 1]) * 2
+        w, x, y, z = (
+            (r[1, 0] - r[0, 1]) / q,
+            (r[0, 2] + r[2, 0]) / q,
+            (r[1, 2] + r[2, 1]) / q,
+            0.25 * q,
+        )
+    node["translation"] = [float(v) for v in t]
+    node["rotation"] = [float(v) for v in (x, y, z, w)]
+    node["scale"] = [float(v) for v in sc]
+
+
+def follow_bind(g, b, name):
+    """FOLLOW_BIND 의 뼈 묶음을 bind 자세대로 새 부모 아래로. 옮긴 묶음 수"""
+    specs = FOLLOW_BIND.get((name or "").lower(), [])
+    if not specs:
+        return 0
+    nodes = g.get("nodes", [])
+    names = [n.get("name", "") for n in nodes]
+    parent = {c: i for i, n in enumerate(nodes) for c in n.get("children", [])}
+    binds = {}
+    for sk in g.get("skins", []):
+        if "inverseBindMatrices" not in sk:
+            continue
+        ibm = _accessor_floats(g, b, sk["inverseBindMatrices"]).astype(np.float64)
+        for k, j in enumerate(sk["joints"]):
+            binds.setdefault(j, np.linalg.inv(ibm[k].reshape(4, 4).T))
+    moved = 0
+    for top_name, new_parent_name in specs:
+        if top_name not in names or new_parent_name not in names:
+            continue
+        top, newp = names.index(top_name), names.index(new_parent_name)
+        if newp not in binds:
+            continue
+        # top 아래에서 bind 가 있는 첫 뼈(너비 우선)와 top → 그 뼈 사이 노드 변환
+        queue = [(c, _node_matrix(nodes[c])) for c in nodes[top].get("children", [])]
+        first = None
+        while queue:
+            i, chain = queue.pop(0)
+            if i in binds:
+                first = (i, chain)
+                break
+            queue += [
+                (c, chain @ _node_matrix(nodes[c]))
+                for c in nodes[i].get("children", [])
+            ]
+        if first is None:
+            continue
+        j0, chain = first
+        local = np.linalg.inv(binds[newp]) @ binds[j0] @ np.linalg.inv(chain)
+        _set_node_matrix(nodes[top], local)
+        old = parent.get(top)
+        if old is not None:
+            nodes[old]["children"] = [c for c in nodes[old]["children"] if c != top]
+        else:
+            for sc in g.get("scenes", []):
+                sc["nodes"] = [c for c in sc.get("nodes", []) if c != top]
+        nodes[newp].setdefault("children", []).append(top)
+        # 묶음을 움직이던 동작 채널 지우기
+        group = {top}
+        stack = [top]
+        while stack:
+            for c in nodes[stack.pop()].get("children", []):
+                group.add(c)
+                stack.append(c)
+        for anim in g.get("animations", []):
+            anim["channels"] = [
+                c for c in anim["channels"] if c["target"].get("node") not in group
+            ]
+        moved += 1
+    return moved
+
+
 def prepare(main, attaches, out_path, name):
     """몸 + 무기를 합친 .glb 와 합친 sidecar 를 써요. 돌려줌: (경로, sidecar, 보고 줄들)"""
     g, b = read_glb(main)
     notes = [f"body\t{os.path.basename(main)}\tibmFixed={fix_ibm(g, b)}"]
     side = read_sidecar(main)
+    follow = follow_bind(g, b, name)
+    if follow:
+        notes.append(f"follow-bind\t{name}\tgroups={follow}")
     folded = fold_in_body_anims(g, b, name)
     if folded:
         notes.append(f"in-body-weapon\t{name}\tanims={folded}")
@@ -816,7 +962,9 @@ def hidden_meshes(paths, body_root=None, name=""):
         last = p.split("/")[-1]
         m = LOD_RX.search(last)
         level = int(m.group(1)) if m else 0
-        base = LOD_RX.sub("", last)
+        # 같은 모델(맨 위 이름) 안에서만 비교해요: 클로에 몸의 로비 니나(Wp_Special_Chloe_000) 때문에
+        # 따로 붙인 니나(Chloe_Nina/…/Wp_Special_Chloe_000_LOD1)가 '높은 LOD' 로 숨겨졌어요 (12-03)
+        base = p.split("/")[0] + "|" + LOD_RX.sub("", last)
         groups.setdefault(base, []).append((level, p))
     for items in groups.values():
         low = min(level for level, _ in items)

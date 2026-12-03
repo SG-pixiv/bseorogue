@@ -1,6 +1,7 @@
 import { audioManager } from "#app/global-audio-manager";
 import { timedEventManager } from "#app/global-event-manager";
 import { ER_BGM_FILES, ER_SOUND_FILES } from "#data/bseorogue/er-sound-manifest";
+import { bseoArenaFile, setBseoArenaHiRes } from "#data/bseorogue/render-arena";
 import { coerceArray } from "#utils/array";
 import { getCachedUrl } from "#utils/fetch-utils";
 import Phaser from "phaser";
@@ -32,6 +33,9 @@ export class SceneBase extends Phaser.Scene {
   }
 
   public loadImage(key: string, folder: string, filename = `${key}.png`): this {
+    if (folder === "arenas" && this.loadBseoArena(key)) {
+      return this;
+    }
     const eventReplacment = timedEventManager.getEventImageReplacement(key);
     if (eventReplacment) {
       folder = "events";
@@ -60,7 +64,29 @@ export class SceneBase extends Phaser.Scene {
     return this;
   }
 
+  /**
+   * 블서로그: 렌더 전투 배경이 있는 바이옴이면 배경은 렌더 그림, 도트 발판 · 소품은 투명 그림으로 (render-arena.ts)
+   * @returns 대신 불렀으면 true
+   */
+  private loadBseoArena(key: string): boolean {
+    const arena = bseoArenaFile(key);
+    if (!arena) {
+      return false;
+    }
+    if (this.textures.exists(key)) {
+      return true;
+    }
+    this.load.image(key, getCachedUrl(arena.file));
+    if (arena.hiRes) {
+      this.load.once(`filecomplete-image-${key}`, () => setBseoArenaHiRes(this.textures.get(key)));
+    }
+    return true;
+  }
+
   public loadAtlas(key: string, folder: string, filenameRoot = key): this {
+    if (folder === "arenas" && this.loadBseoArena(key)) {
+      return this;
+    }
     if (folder) {
       folder += "/";
     }

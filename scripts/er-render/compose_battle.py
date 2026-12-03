@@ -6,7 +6,7 @@
 
 - render_battle.py 의 battle.json 에 그림마다 두 발 화면 위치 · 키(px)가 있어요. 그 자리에 발(그림 칸의 발 기준점)을 맞춰요.
 - 크기: 실험체 그림은 서 있는 키가 앞 80칸 · 뒤 90칸 (k 배 픽셀) 이라, 키(px) ÷ (칸 × k) 배로 늘려요.
-  --game-size 면 지금 게임 크기 그대로 (적 480px · 플레이어 540px), 아니면 원근대로 (가까운 플레이어가 더 커요).
+  --game-size 면 지금 게임 크기 그대로 (적 420px · 플레이어 570px), 아니면 원근대로 (가까운 플레이어가 더 커요).
 - --pair <그림>=<플레이어 ER번호>:<적 ER번호> (없으면 차례로 돌려 써요). 플레이어는 뒷모습, 적은 앞모습 idle 첫 장.
 - --renders <E:\\er-render> 면 게임 묶음(k=3) 대신 원본 렌더(1024px, 키 ≈ 569px)를 써서 더 선명하게
   (--pair 에 ER번호 대신 폴더 이름: Alley_000.png=jackie:aya). 발밑 그림자는 부드럽게 (가운데 진하고 가장자리 흐리게).
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-VIEW_H = {"front": 80, "back": 90}
+VIEW_H = {"front": 70, "back": 95}
 DEFAULT_PAIRS = [(1, 2), (7, 11), (3, 4), (23, 16), (20, 9), (13, 12)]
 
 
@@ -217,7 +217,7 @@ def main():
         # 발판이 있으면 포켓몬처럼 게임 그림 크기 그대로 (발판 크기를 그 키에 맞춰 놨어요)
         game = args.game_size or im.get("platform")
         ph = info.get("player_h_game", 540) if game else im["player_h"]
-        eh = info.get("enemy_h", 480) if game else im["enemy_h"]
+        eh = info.get("enemy_h", 420) if game else im["enemy_h"]
         # 먼 쪽(적)을 먼저, 가까운 쪽(플레이어)을 나중에
         if args.renders:
             fr = f"{args.frame:02d}.png"

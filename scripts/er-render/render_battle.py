@@ -9,10 +9,10 @@ SG 12-03 09:19 "렌더된 캐릭터와 맵을 합쳐서 보여줘" · "최대한
 render_map.py 의 지역 그림은 62m 밖에서 넓게 찍은 것이라 실험체를 바닥에 맞춰 놓으면 키가 50px 안팎으로 아주 작아요.
 그래서 전투 화면용으로 카메라를 따로 풀어요:
 - 게임 화면(320×180 칸 × 6 = 1920×1080)에서 실험체 발 위치는 정해져 있어요 (pokemon.ts: 플레이어 106,148 · 적 236,84,
-  발 기준점은 그림 칸 아래에서 3칸 위). 적(앞모습)의 키는 80칸 = 480px.
+  발 기준점은 그림 칸 아래에서 3칸 위). 적(앞모습)의 키는 70칸 = 420px (12-03 11:10 전엔 80칸 = 480px).
 - 실험체 렌더와 같은 기울기(pitch 18°)로, 두 실험체가 땅 위 두 점(서로 마주 봄)에 서 있다고 놓고
   카메라 거리 · 두 점 사이 거리 · 마주 보는 각 · 화면 밀기(shift x, y) 5개를 풀어서
-  두 발이 게임 위치에, 적의 키(--human m)가 480px 이 되게 맞춰요. 플레이어 키는 원근으로 정해져요 (fov 가 넓을수록 커요).
+  두 발이 게임 위치에, 적의 키(--human m)가 420px 이 되게 맞춰요. 플레이어 키는 원근으로 정해져요 (fov 가 넓을수록 커요).
 - 설 자리는 깃발 자리부터 가까운 순서로 2m 칸마다 찾아요 (--search m 안): 깃발 땅과 같은 높이(±1.2m)의 평평한 길바닥
   (지붕 · 물 위 안 됨), 두 사람 둘레 1m 와 카메라 → 두 사람 시선이 트여 있고, 화면 앞쪽(플레이어보다 가까운 곳)에 벽이
   안 들어오는 곳. 통과한 12곳 중 화면 위쪽에 건물이 많이 보이고 깃발에 가까운 곳을 골라요.
@@ -37,8 +37,10 @@ import render_map as RM  # noqa: E402
 # 게임 화면 (1920×1080) 의 발 위치 · 적 키
 PLAYER_FOOT = (106 * 6, (148 - 3) * 6)
 ENEMY_FOOT = (236 * 6, (84 - 3) * 6)
-ENEMY_H = 80 * 6
-PLAYER_H = 90 * 6
+# SG 12-03 11:10 "실험체 크기를 전체적으로 조금만 줄여서 한눈에 들어오게" → 적 80 → 70칸(420px), 플레이어 뒷모습 95칸(570px)
+# (견본2 는 적 480 · 플레이어 650). pack_render.py 의 VIEW_H 와 같게
+ENEMY_H = 70 * 6
+PLAYER_H = 95 * 6
 
 
 def parse_args():
@@ -60,7 +62,7 @@ def parse_args():
         "search": "30",
         "platform": "1",
         "depth": "1",
-        "player-h": "650",
+        "player-h": "570",
     }
     i = 0
     while i < len(argv):
@@ -628,7 +630,7 @@ def main():
                 top_name, top_tile, rim_name = PLATFORM_TEX.get(area, PLATFORM_DEFAULT)
                 top_mat = tex_material("ER_PlatTop", opts["tex-dir"], top_name, top_tile)
                 rim_mat = tex_material("ER_PlatRim", opts["tex-dir"], rim_name, 1.2, 0.9, (0.72, 0.72, 0.75))
-                # 화면에서 발판 폭 ≈ 그림 키의 1.3배 (플레이어) · 1.5배 (적) — 그릴 키(--player-h · 480px) 기준
+                # 화면에서 발판 폭 ≈ 그림 키의 1.3배 (플레이어) · 1.5배 (적) — 그릴 키(--player-h · ENEMY_H) 기준
                 ppm_p = view.f / max((player - cam_pos).dot(view.fwd), 0.1)
                 ppm_e = view.f / max((enemy - cam_pos).dot(view.fwd), 0.1)
                 r_p = min(1.4, max(0.45, player_draw_h * 1.3 / ppm_p / 2))

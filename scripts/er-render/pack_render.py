@@ -32,7 +32,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 SLOTS = ("idle", "attack", "q", "w", "e", "r", "death")
-VIEW_H = {"front": 80, "back": 90}
+# SG 12-03 11:10 "실험체 크기를 전체적으로 조금만 줄여서" → 적(앞) 80 → 70칸, 내 쪽(뒤) 90 → 95칸 (render_battle.py 와 같게)
+VIEW_H = {"front": 70, "back": 95}
 # render_er.py: 한 장에 키의 1.8배 → 1024 / 1.8
 RENDER_UNIT = 1024 / 1.8
 SOLID = 16
