@@ -195,7 +195,8 @@ COMMON_WEAPONS = {
     "onehandsword": [("Weapon_OneHandSword_01", "R")],
     "spear": [("Weapon_Spear_01", "R")],
     "polearm": [("Weapon_Polearm_01", "R")],
-    "whip": [("Weapon_Whip_01", "R")],
+    # 채찍은 공용 무기를 안 붙여요: Weapon_Whip_01 은 0.5m 뼈다귀 모양 막대(UV 가 한 점, 줄 없음)라 손에 들면 틀려 보여요
+    # (12-03 검수 마이). 레녹스 · 라우라는 전용 채찍
     "bat": [("Weapon_Bat_01", "R")],
     "nunchaku": [("Weapon_Nunchaku_01", "R")],
     "bow": [("Weapon_Bow_01", "L")],
