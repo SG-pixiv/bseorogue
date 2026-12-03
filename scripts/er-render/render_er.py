@@ -400,7 +400,8 @@ HIDE_PARTS = {
 
 
 # 흔들림 물리로 늘어지는 머리 뼈 (게임은 물리, 렌더는 물리가 없어서 쉬는 자세로 옆에 뻣뻣하게 뻗어요).
-# 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1). 그 뼈들이 아래(땅 쪽)를 향하게 Damped Track 을 걸어요 (12-04 니키 땋은 머리)
+# 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1). 그 뼈들이 아래(땅 쪽)를 향하게 Damped Track 을 걸어요 (12-04 니키 땋은 머리).
+# 3ds Max 뼈라 사슬 방향(다음 뼈 쪽)이 뼈의 X 축 (블렌더 뼈 Y 축이 아님)
 DROOP = {"nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85)}
 
 
@@ -419,6 +420,7 @@ def droop_bones(arms, name):
             if rx.search(pb.name):
                 c = pb.constraints.new("DAMPED_TRACK")
                 c.target = down
+                c.track_axis = "TRACK_X"
                 c.influence = power
                 n += 1
     bpy.context.view_layer.update()

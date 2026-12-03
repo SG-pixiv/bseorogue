@@ -482,3 +482,10 @@ bern = [
 ]
 assert er_glb.hidden_meshes(bern, "V_Bernice/", "Bernice") == {bern[1]}
 print("er_glb 12-04 검수 규칙 검사 통과")
+
+# 매그너스 · 수아 공용 망치 뒤집기 (Y 180°), 미르카는 그대로
+assert (
+    er_glb.WEAPON_TURN["magnus"] == (0.0, 1.0, 0.0, 0.0)
+    and "mirka" not in er_glb.WEAPON_TURN
+)
+print("er_glb 공용 무기 돌리기 검사 통과")
