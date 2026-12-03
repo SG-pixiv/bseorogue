@@ -235,7 +235,7 @@
  },
  "27_back_twohandsword": {
   "name": "alex",
-  "frames": 72,
+  "frames": 74,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -259,7 +259,7 @@
  },
  "27_front_twohandsword": {
   "name": "alex",
-  "frames": 72,
+  "frames": 74,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
