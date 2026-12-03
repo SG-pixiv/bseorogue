@@ -39,7 +39,14 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
-from er_glb import JUNK_RX, choose_models, hidden_meshes, looks_like_body, prepare
+from er_glb import (
+    JUNK_RX,
+    choose_models,
+    common_attaches,
+    hidden_meshes,
+    looks_like_body,
+    prepare,
+)
 
 # ---------------------------------------------------------------- 인자
 
@@ -52,6 +59,7 @@ def parse_args():
         "name": "",
         "skin": "S000",
         "weapon": "",
+        "common-weapons": "auto",
         "out": None,
         "views": "front,back",
         "actions": "auto",
@@ -945,6 +953,14 @@ def main():
         )
         if not body:
             raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
+        # 전용 무기가 없으면 공용 무기 (E:\er-render\<이름>\export\Animator → E:\er-render\weapons\glb)
+        cw = opts["common-weapons"]
+        if cw == "auto":
+            cw = os.path.normpath(os.path.join(opts["model-dir"], "..", "..", "..", "weapons", "glb"))
+        if not attaches and cw != "0":
+            attaches = common_attaches(cw, opts["weapon"])
+            if attaches:
+                print(f"[er-render] 공용 무기: {', '.join(os.path.basename(a[0]) + ' → ' + a[1] for a in attaches)}", flush=True)
     else:
         body, attaches = opts["model"], []
     # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).

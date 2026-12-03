@@ -175,6 +175,51 @@ def choose_models(folder, name, skin="S000", others=None):
     return (os.path.join(folder, body) if body else None), attach
 
 
+# 공용 무기 (SG 12-03 11:09 "아야 무기는 어디로 갔어?"): 전용 무기(WP_<이름>_…)가 없는 70명쯤은 게임 공용 무기를
+# 손에 들어요. weapon-1203.ps1 이 resources.assets 에서 꺼낸 무기 프리팹 .glb (Weapon_<종류>_01, 텍스처 포함)
+# ← 동작 이름의 무기 마디 (대소문자 무시). 쪽 = 손 (활은 왼손)
+COMMON_WEAPONS = {
+    "axe": [("Weapon_Axe_01", "R")],
+    "snipe": [("Weapon_SniperRifle_01", "R")],
+    "sniperrifle": [("Weapon_SniperRifle_01", "R")],
+    "gun": [("Weapon_AssaultRifle_01", "R")],
+    "assaultrifle": [("Weapon_AssaultRifle_01", "R")],
+    "pistol": [("Weapon_Pistol_01", "R")],
+    "rapier": [("Weapon_Rapier_01", "R")],
+    "hammer": [("Weapon_Hammer_01", "R")],
+    "2hand": [("Weapon_TwoHandSword_01", "R")],
+    "twohandsword": [("Weapon_TwoHandSword_01", "R")],
+    "onehandsword": [("Weapon_OneHandSword_01", "R")],
+    "spear": [("Weapon_Spear_01", "R")],
+    "polearm": [("Weapon_Polearm_01", "R")],
+    "whip": [("Weapon_Whip_01", "R")],
+    "bat": [("Weapon_Bat_01", "R")],
+    "nunchaku": [("Weapon_Nunchaku_01", "R")],
+    "bow": [("Weapon_Bow_01", "L")],
+    "crossbow": [("Weapon_CrossBow_01", "R")],
+    "guitar": [("Weapon_Guitar_01", "R")],
+}
+# 붙인 공용 무기 맨 위 노드 이름 앞에 붙여요: 손의 Weapon_R 아래라도 '로비 소품' 숨기기에 안 걸리게
+COMMON_PREFIX = "CW_"
+
+
+def common_attaches(folder, weapon):
+    """공용 무기 [(경로, 마운트, 무기 이름, 쪽)] — 파일이 있는 것만"""
+    out = []
+    if not folder or not weapon:
+        return out
+    for stem, side in COMMON_WEAPONS.get(weapon.lower(), []):
+        p = os.path.join(folder, stem + ".glb")
+        if os.path.exists(p):
+            out.append((p, "Weapon_" + side, weapon, side))
+    return out
+
+
+def is_common(path):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return any(stem == s for items in COMMON_WEAPONS.values() for s, _ in items)
+
+
 # ---------------------------------------------------------------- 합치기
 
 
@@ -328,6 +373,10 @@ def prepare(main, attaches, out_path, name):
     side = read_sidecar(main)
     for path, mount, weapon, hand in attaches:
         g2, b2 = read_glb(path)
+        if is_common(path):
+            for root in g2["scenes"][g2.get("scene", 0)]["nodes"]:
+                node = g2["nodes"][root]
+                node["name"] = COMMON_PREFIX + node.get("name", "weapon")
         namer = weapon_anim_namer(name, weapon, hand)
         ok, merged = merge(g, b, g2, b2, mount, namer)
         notes.append(
@@ -378,6 +427,8 @@ def hidden_meshes(paths, body_root=None, name=""):
     for p in paths:
         if body_root and not p.startswith(body_root):
             continue  # 붙인 무기는 그대로
+        if "/" + COMMON_PREFIX in p:
+            continue  # 손에 붙인 공용 무기 (Weapon_R 아래라도 보여요)
         if keep and re.search(keep, p.split("/")[-1]):
             continue
         if LOBBY_RX.search(p) or JUNK_RX.search(p):
