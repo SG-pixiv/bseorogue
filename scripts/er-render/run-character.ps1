@@ -230,6 +230,8 @@ function Render-With($engine, $out, $w) {
     $log = Join-Path $logs "blender-$($Name.ToLower())$tag-$engine-$stamp.txt"
     $argList = @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", $skinTag, "--out", $out, "--engine", $engine)
     if ($w) { $argList += @("--weapon", $w) }
+    # 무기 폴더는 늘 E:\er-render\weapons (render_er.py 는 모델 폴더 세 칸 위를 봐서, skins\<이름>\export\… 면 못 찾아요 — 12-10 재키 S003 맨손)
+    $argList += @("--common-weapons", (Join-Path $Root "weapons\glb"), "--dedicated-weapons", (Join-Path $Root "weapons\dedicated"))
     $code = Run $Blender $argList $log
     $sheet = Join-Path $out "sheet_front.png"
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))

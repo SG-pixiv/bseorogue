@@ -354,13 +354,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
   private setupFilterBar(): FilterBar {
     const filterBar = new FilterBar(Math.min(speciesContainerX, teamWindowX), 1, 210, filterBarHeight);
 
-    // gen filter
-    const genOptions: DropDownOption[] = Array.from(
-      { length: 9 },
-      (_, i) => new DropDownOption(i + 1, new DropDownLabel(i18next.t(`starterSelectUiHandler:gen${i + 1}`))),
-    );
-    const genDropDown: DropDown = new DropDown(0, 0, genOptions, () => this.updateStarters(), DropDownType.HYBRID);
-    filterBar.addFilter(DropDownColumn.GEN, i18next.t("filterBar:genFilter"), genDropDown);
+    // 블서로그 12-10: '시즌'(포켓몬 세대) 거르기는 뺐어요 (SG "시즌필터없애고"). ER 출시 시즌 자료가 생기면 다시
 
     // type filter
     // 블서로그 12-10: 포켓몬 타입 대신 이터널 리턴 역할군만 (roles.ts bseoRoleFilterTypes). 값은 타입 + 1 (거르는 쪽이 -1)
@@ -2372,9 +2366,6 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       const caughtAttr = dexEntry?.caughtAttr ?? BigInt(0);
       const isStarterProgressable = Object.hasOwn(speciesEggMoves, starterId);
 
-      // Gen filter
-      const fitsGen = this.filterBar.getVals(DropDownColumn.GEN).includes(species.generation);
-
       // Type filter
       const fitsType = this.filterBar
         .getVals(DropDownColumn.TYPES)
@@ -2530,8 +2521,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       });
 
       if (
-        fitsGen
-        && fitsType
+        fitsType
         && fitsCaught
         && fitsPassive
         && fitsCostReduction
