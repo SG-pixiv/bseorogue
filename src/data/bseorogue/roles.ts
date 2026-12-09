@@ -46,6 +46,15 @@ const ROLE_CHART: Partial<Record<Role, Partial<Record<Role, number>>>> = {
 const BSEO_TYPES = new Set<PokemonType>([...Object.values(Role), WILD_TYPE, BOSS_TYPE]);
 
 /**
+ * 시작 고르기 · 도감의 '역할군' 거르기에 보일 것 (12-10 SG "도감창에서 이터널리턴역할군이 아닌 기존 포켓몬 역할군이잇는데"):
+ * 이터널 리턴 역할군 6개 차례대로, 도감은 야생동물 · 보스도 (포켓몬 타입 18개는 안 보여요)
+ */
+export function bseoRoleFilterTypes(withEnemies: boolean): readonly PokemonType[] {
+  const roles = [Role.TANK, Role.BRUISER, Role.ASSASSIN, Role.MARKSMAN, Role.MAGE, Role.SUPPORT];
+  return withEnemies ? [...roles, WILD_TYPE, BOSS_TYPE] : roles;
+}
+
+/**
  * 블서로그 상성 배율. 맞는 쪽이 블서로그 타입이면 숫자(역할군끼리만 상성, 나머지 1배),
  * 아니면 null (포켓로그 표를 그대로 써요)
  */

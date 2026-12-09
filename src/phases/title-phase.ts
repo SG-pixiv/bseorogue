@@ -16,6 +16,7 @@ import { Gender } from "#data/gender";
 import { BattleType } from "#enums/battle-type";
 import { GameModes } from "#enums/game-modes";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
+import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { Unlockables } from "#enums/unlockables";
 import { getBiomeKey } from "#field/arena";
@@ -226,6 +227,10 @@ export class TitlePhase extends Phase {
         keepOpen: true,
       },
     );
+    // 블서로그 12-10: 로비의 첫 줄(이어하기 · 새 게임)은 금색 '게임 시작' 판이라 글자를 어둡게 (lobby.ts)
+    if (BSEO.lobbyTitle && options[0]) {
+      options[0] = { ...options[0], color: TextStyle.WINDOW_ALT };
+    }
     const config: OptionSelectModeConfig = { options, blockCancelButton: true };
     await ui.setMode(UiMode.TITLE, config);
   }

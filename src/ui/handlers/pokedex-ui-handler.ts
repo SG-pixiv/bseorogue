@@ -3,6 +3,7 @@ import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { speciesEggMoves } from "#balance/egg-moves";
 import { getStarterValueFriendshipCap, POKERUS_STARTER_COUNT } from "#balance/starters";
+import { bseoRoleFilterTypes } from "#data/bseorogue/roles";
 import { allAbilities, allMoves, catchableSpecies } from "#data/data-lists";
 import type { PokemonForm, PokemonSpecies } from "#data/pokemon-species";
 import { normalForm } from "#data/pokemon-species";
@@ -328,17 +329,14 @@ export class PokedexUiHandler extends MessageUiHandler {
     this.filterBar.addFilter(DropDownColumn.GEN, i18next.t("filterBar:genFilter"), genDropDown);
 
     // type filter
-    const typeKeys = Object.keys(PokemonType).filter(v => Number.isNaN(Number(v)));
+    // 블서로그 12-10: 포켓몬 타입 대신 이터널 리턴 역할군만 (roles.ts bseoRoleFilterTypes). 값은 타입 + 1 (거르는 쪽이 -1)
     const typeOptions: DropDownOption[] = [];
-    typeKeys.forEach((type, index) => {
-      if (index === 0 || index === 19) {
-        return;
-      }
+    for (const type of bseoRoleFilterTypes(true)) {
       const typeSprite = globalScene.add.sprite(0, 0, getLocalizedSpriteKey("types"));
       typeSprite.setScale(0.5);
-      typeSprite.setFrame(type.toLowerCase());
-      typeOptions.push(new DropDownOption(index, new DropDownLabel("", typeSprite)));
-    });
+      typeSprite.setFrame(PokemonType[type].toLowerCase());
+      typeOptions.push(new DropDownOption(type + 1, new DropDownLabel("", typeSprite)));
+    }
     this.filterBar.addFilter(
       DropDownColumn.TYPES,
       i18next.t("filterBar:typeFilter"),

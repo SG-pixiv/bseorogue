@@ -38,8 +38,9 @@ VIEW_H = {"front": 70, "back": 95}
 RENDER_UNIT = 1024 / 1.8
 SOLID = 16
 PAD = 2
-SHADOW_ALPHA = 0.3
-SHADOW_H = 6  # 칸
+SHADOW_ALPHA = 0.42  # 가운데 진하기 (가장자리로 옅어져요, 12-10)
+SHADOW_H = 6  # 칸 (가장 얇을 때)
+SHADOW_RATIO = 0.3  # 그림자 높이 / 폭 (카메라가 18° 로 내려다봐요)
 ATLAS_W = 2048
 MAX_SIDE = 4096
 
@@ -83,16 +84,29 @@ def solid_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
 
 
 def anchor_of(img: Image.Image) -> tuple[float, float, float]:
-    """서 있기 첫 장의 발 기준점 (렌더 픽셀): 발 가운데 x, 발바닥 y, 발 폭"""
+    """서 있기 첫 장의 발 기준점 (렌더 픽셀): 발 가운데 x, 발이 땅에 닿는 가운데 y, 발 폭.
+    12-10 SG "렌더링된 모델이 좀 붕 떠있는거처럼 보이는 문제": 예전에는 가장 아래 픽셀(앞발 끝)을 기준으로
+    그림자를 그 아래까지 깔아서, 비스듬히 내려다보는 그림에서 뒷발 · 몸이 그림자 위에 떠 보였어요.
+    맨 아래 15% 띠에서 칸(세로줄)마다 가장 아래 픽셀을 보고, 띠 아래쪽 절반까지 내려온 칸(= 땅에 닿은 발)들의
+    가장 앞 · 가장 뒤 가운데를 땅 높이로 써요 (두 발 · 네 발이 앞뒤로 벌어져 있어도 그 가운데)"""
     a = np.asarray(img.getchannel("A"))
     box = solid_bbox(a)
     if box is None:
         return img.width / 2, img.height * 0.88, img.width * 0.1
     _, y0, _, y1 = box
-    top = y1 - max(1, round((y1 - y0) * 0.15))
-    _, xs = np.nonzero(a[top:y1] > SOLID)
-    left, right = int(xs.min()), int(xs.max()) + 1
-    return (left + right) / 2, float(y1), float(right - left)
+    band = max(2, round((y1 - y0) * 0.15))
+    top = y1 - band
+    region = a[top:y1] > SOLID
+    cols = np.nonzero(region.any(axis=0))[0]
+    # 칸마다 가장 아래 픽셀 (띠 안 줄 번호)
+    bottoms = band - 1 - np.argmax(region[::-1, cols], axis=0)
+    feet = cols[bottoms >= band // 2]
+    feet_bottoms = bottoms[bottoms >= band // 2]
+    if len(feet) == 0:
+        feet, feet_bottoms = cols, bottoms
+    left, right = int(feet.min()), int(feet.max()) + 1
+    ground = top + (int(feet_bottoms.max()) + int(feet_bottoms.min())) / 2 + 1
+    return (left + right) / 2, float(ground), float(right - left)
 
 
 def shrink(img: Image.Image, scale: float) -> Image.Image:
@@ -103,12 +117,20 @@ def shrink(img: Image.Image, scale: float) -> Image.Image:
 
 
 def with_shadow(img: Image.Image, cx: float, cy: float, w: float, k: float) -> Image.Image:
-    """발밑 그림자를 그림 뒤에"""
-    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(shadow)
+    """발밑 그림자를 그림 뒤에. 12-10: 납작한 띠(높이 6칸 고정) 대신 땅을 18° 로 내려다본 타원(폭의 0.3)에
+    가운데가 진하고 가장자리로 갈수록 옅어지는 그림자 — 발이 땅에 닿아 보이게"""
     rx = w / 2
-    ry = SHADOW_H * k / 2
-    d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=(0, 0, 0, round(255 * SHADOW_ALPHA)))
+    ry = max(SHADOW_H * k / 2, rx * SHADOW_RATIO)
+    x0, x1 = max(0, int(cx - rx) - 1), min(img.width, int(cx + rx) + 2)
+    y0, y1 = max(0, int(cy - ry) - 1), min(img.height, int(cy + ry) + 2)
+    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    if x1 > x0 and y1 > y0:
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        r2 = ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2
+        alpha = np.clip(1.0 - r2, 0.0, 1.0) ** 0.7 * (255 * SHADOW_ALPHA)
+        patch = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
+        patch[..., 3] = alpha.astype(np.uint8)
+        shadow.paste(Image.fromarray(patch, "RGBA"), (x0, y0))
     shadow.alpha_composite(img)
     return shadow
 

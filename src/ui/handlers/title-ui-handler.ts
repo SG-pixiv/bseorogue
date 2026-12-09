@@ -8,6 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { bypassLogin, isBeta, isDev } from "#constants/app-constants";
+import { BseoLobby, LOBBY_BAR_H } from "#data/bseorogue/lobby";
 import { getSplashMessages } from "#data/splash-messages";
 import { SpeciesId } from "#enums/species-id";
 import { TextStyle } from "#enums/text-style";
@@ -34,6 +35,8 @@ export class TitleUiHandler extends OptionSelectUiHandler {
   private splashMessageText: Phaser.GameObjects.Text;
 
   private splashMessage: string;
+  /** 블서로그 12-10: 이터널 리턴 로비처럼 (lobby.ts) */
+  private lobby: BseoLobby | null = null;
 
   private titleStatsTimer: NodeJS.Timeout | null;
 
@@ -120,6 +123,21 @@ export class TitleUiHandler extends OptionSelectUiHandler {
       this.appVersionText,
     ]);
 
+    // 블서로그 12-10: ER 로비 — 로고 · 판 번호는 위 띠 왼쪽, 한마디는 왼쪽 소식판, 이름은 위 띠 오른쪽
+    // (테스트의 가짜 Phaser 에는 graphics 가 없어서 예전 타이틀 그대로)
+    if (BSEO.lobbyTitle && typeof globalScene.add.graphics === "function") {
+      this.lobby = new BseoLobby();
+      this.titleContainer.addAt(this.lobby.container, 0);
+      const logoH = LOBBY_BAR_H - 4;
+      logo
+        .setOrigin(0, 0.5)
+        .setPosition(5, LOBBY_BAR_H / 2)
+        .setScale(logoH / Math.max(1, logo.height));
+      this.appVersionText.setOrigin(0, 0.5).setPosition(logo.x + logo.displayWidth + 4, LOBBY_BAR_H / 2 + 1);
+      this.splashMessageText.setVisible(false);
+      globalScene.tweens.killTweensOf(this.splashMessageText);
+    }
+
     eventBus.on("settings/update/success", ({ key }: SettingsUpdateEventArgs) => {
       if (key === "hideUsername" || key === "playerGender") {
         this.updateUsername();
@@ -183,6 +201,11 @@ export class TitleUiHandler extends OptionSelectUiHandler {
 
     this.updateUsername();
 
+    if (this.lobby) {
+      this.showLobby();
+      return true;
+    }
+
     // Move username and player count to top of the menu and sort it,
     // to display the shorter one on top
     const UPPER_LABEL = scaledHeight - 23 - windowHeight;
@@ -230,8 +253,44 @@ export class TitleUiHandler extends OptionSelectUiHandler {
     return true;
   }
 
+  /** 블서로그 로비 (show 나머지 대신): 이름 · 판 번호 · 소식판 · 실험체 · ER 버튼 */
+  private showLobby(): void {
+    const ui = this.getUi();
+    this.usernameLabel.setY(3);
+    this.splashMessage = randItem(getSplashMessages());
+    const betaText = isBeta || isDev ? " (Beta)" : "";
+    this.appVersionText.setText("v" + version + betaText);
+    this.lobby?.refresh(i18next.t(this.splashMessage, this.getSplashMessageI18nParams()));
+    this.drawLobbyButtons();
+    globalScene.tweens.add({
+      targets: [this.titleContainer, ui.getMessageHandler().bg],
+      duration: fixedInt(325),
+      alpha: (target: any) => (target === this.titleContainer ? 1 : 0),
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  private drawLobbyButtons(): void {
+    this.lobby?.drawButtons(
+      this.optionSelectContainer,
+      this.optionSelectBg,
+      this.optionSelectText,
+      this.getRowPitch(),
+      this.cursor,
+    );
+  }
+
+  public override setCursor(cursor: number): boolean {
+    const ret = super.setCursor(cursor);
+    if (this.lobby && this.optionSelectText) {
+      this.drawLobbyButtons();
+    }
+    return ret;
+  }
+
   public override clear(): void {
     super.clear();
+    this.lobby?.clear();
 
     this.snow?.destroy();
 

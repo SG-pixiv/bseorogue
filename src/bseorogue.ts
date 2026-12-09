@@ -40,6 +40,8 @@ export const BSEO = {
   pokerogueFinale: false,
   /** 루미(경계 모드) 최종 보스 2단계 연출 (12-04, src/data/bseorogue/lumi-finale.ts) */
   lumiFinale: true,
+  /** 시작 화면을 이터널 리턴 로비처럼 (12-10, src/data/bseorogue/lobby.ts) */
+  lobbyTitle: true,
   /**
    * 팀 전투 자리 (팀마다 실험체 3명, 무명섬 관리 화면에서 정해요).
    * 11-19 부터 티어마다 사기 실험체(영입 불가 보스) · 마스터즈 팀 · KEL 팀 중 무엇이 나올지 달라요
