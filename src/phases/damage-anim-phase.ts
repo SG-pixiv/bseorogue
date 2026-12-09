@@ -1,8 +1,10 @@
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
+import { bseoLumiNeedsPhaseTwo, bseoStartLumiPhaseTwo } from "#data/bseorogue/lumi-finale";
 import type { BattlerIndex } from "#enums/battler-index";
 import { HitResult } from "#enums/hit-result";
+import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import type { DamageResult } from "#types/damage-result";
 import { fixedInt } from "#utils/common";
@@ -107,8 +109,12 @@ export class DamageAnimPhase extends PokemonPhase {
   }
 
   public override end() {
+    const pokemon = this.getPokemon();
     if (globalScene.currentBattle.isClassicFinalBoss) {
-      globalScene.initFinalBossPhaseTwo(this.getPokemon());
+      globalScene.initFinalBossPhaseTwo(pokemon);
+    } else if (pokemon && bseoLumiNeedsPhaseTwo(pokemon)) {
+      // 블서로그 12-04: 루미 경계 모드 2단계 (lumi-finale.ts)
+      bseoStartLumiPhaseTwo(pokemon as EnemyPokemon, () => super.end());
     } else {
       super.end();
     }

@@ -100,10 +100,8 @@ def sheet_values() -> dict[int, dict]:
 
 
 def make() -> None:
-    skins, art = er_skins()
     rows = main_rows()
     kept = sheet_values()
-    most = max(len(skins.get(r["code"], [])) - 1 for r in rows)
 
     wb = Workbook()
     rd = wb.active
@@ -124,7 +122,17 @@ def make() -> None:
         rd.cell(i, 1, t).font = Font(name=F, size=13 if bold else 10, bold=bold)
     rd.column_dimensions["A"].width = 110
 
-    ws = wb.create_sheet("스킨 진화")
+    add_evo_sheet(wb, "스킨 진화", rows, kept)
+    SHEET.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(SHEET)
+    print(f"{SHEET.relative_to(ROOT)}: 실험체 {len(rows)}명 (SG 값 그대로 {len(kept)}명)")
+
+
+def add_evo_sheet(wb, title: str, rows: list[dict], kept: dict[int, dict]):
+    """노란 칸(진화 스킨 · 레벨 · 후 역할군 · 메모) + 오른쪽 ER 스킨 목록 시트를 wb 에 더해요 (SG-정할-것-2.xlsx 도 씀)"""
+    skins, art = er_skins()
+    most = max(len(skins.get(r["code"], [])) - 1 for r in rows)
+    ws = wb.create_sheet(title)
     names = [*HEAD_COLS, *(f"스킨 {k}" for k in range(1, most + 1))]
     widths = [7, 10, 10, 7, 24, 9, 12, 24, 9, 12, 22, *([22] * most)]
     for c, (h, w) in enumerate(zip(names, widths), 1):
@@ -203,9 +211,7 @@ def make() -> None:
             font=Font(name=F, size=9, bold=True),
         ),
     )
-    SHEET.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(SHEET)
-    print(f"{SHEET.relative_to(ROOT)}: 실험체 {len(rows)}명 · 스킨 칸 {most}개 (SG 값 그대로 {len(kept)}명)")
+    return ws
 
 
 def do_import() -> None:

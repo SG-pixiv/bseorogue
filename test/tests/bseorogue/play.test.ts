@@ -6,6 +6,7 @@
 // 블서로그 한 판 흐름: 스킨 진화 · 최종 보스 승리 · 전멸 패배
 import { isOpWave } from "#data/bseorogue/difficulty";
 import { MASTERS_TEAMS, OP_DEFAULT_SEGMENTS } from "#data/bseorogue/difficulty-sheet";
+import { bseoLumiInPhaseTwo } from "#data/bseorogue/lumi-finale";
 import { BSEO_STARTER_IDS, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { setRunTier } from "#data/bseorogue/tiers";
 import { allMoves } from "#data/data-lists";
@@ -113,6 +114,17 @@ describe("블서로그 한 판 흐름", () => {
     expect(lumi.species.speciesId).toBe(SpeciesId.BSEO_LUMI);
     expect(lumi.isBoss()).toBe(true);
 
+    // 12-04: 루미는 2단계 (1단계는 체력 1 남기고 버텨요 → 경계 모드로 다시 가득, lumi-finale.ts)
+    lumi.hp = 1;
+    lumi.bossSegmentIndex = 0;
+    game.move.select(MoveId.HAMMER_ARM);
+    await game.setTurnOrder([BattlerIndex.PLAYER, BattlerIndex.ENEMY]);
+    await game.move.forceHit();
+    await game.toNextTurn();
+    expect(lumi.isFainted()).toBe(false);
+    expect(bseoLumiInPhaseTwo(lumi)).toBe(true);
+    expect(lumi.hp).toBe(lumi.getMaxHp());
+
     lumi.hp = 1;
     lumi.bossSegmentIndex = 0;
     game.move.select(MoveId.HAMMER_ARM);
@@ -171,9 +183,16 @@ describe("블서로그 한 판 흐름", () => {
       if (wave === 50) {
         const lumi = game.field.getEnemyPokemon();
         expect(lumi.species.speciesId).toBe(SpeciesId.BSEO_LUMI);
-        lumi.hp = 1;
-        lumi.bossSegmentIndex = 0;
-        game.move.select(MoveId.BODY_SLAM);
+        // 1단계 → 경계 모드 2단계 → 쓰러짐 (12-04 lumi-finale.ts)
+        for (let phase = 0; phase < 2; phase++) {
+          lumi.hp = 1;
+          lumi.bossSegmentIndex = 0;
+          game.move.select(MoveId.BODY_SLAM);
+          if (phase === 0) {
+            await game.toNextTurn();
+            expect(bseoLumiInPhaseTwo(lumi)).toBe(true);
+          }
+        }
         await game.phaseInterceptor.to("GameOverPhase", false);
         break;
       }

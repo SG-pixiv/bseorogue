@@ -8,7 +8,7 @@ import { BSEO } from "#app/bseorogue";
 import { mumeiConnected, submitScore } from "#app/bseorogue-api";
 import { globalScene } from "#app/global-scene";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
-import { getRunTier, tierName, unlockNextTier } from "#data/bseorogue/tiers";
+import { eternityMissing, getRunTier, tierName, unlockNextTier } from "#data/bseorogue/tiers";
 import { UiMode } from "#enums/ui-mode";
 
 const NICK_KEY = "bseo.nickname";
@@ -45,9 +45,13 @@ export async function offerRanking(isVictory: boolean): Promise<void> {
     return;
   }
   if (isVictory) {
-    const next = unlockNextTier();
+    const record = { fainted: globalScene.bseoRunFainted, recruited: globalScene.bseoRunRecruited };
+    const missing = eternityMissing(record);
+    const next = unlockNextTier(record);
     if (next != null) {
       await say(`${tierName(getRunTier())} 클리어!\n다음 티어 「${tierName(next)}」가 열렸어요!`);
+    } else if (missing.length > 0) {
+      await say(`${tierName(getRunTier())} 클리어!\n이터니티 승급 조건을 못 채웠어요: ${missing.join(" · ")}`);
     }
   }
   if (!mumeiConnected) {

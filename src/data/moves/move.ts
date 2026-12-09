@@ -30,6 +30,7 @@ import {
   TypeBoostTag,
 } from "#data/battler-tags";
 import { getBerryEffectFunc } from "#data/berry";
+import { bseoWeaponFormPower } from "#data/bseorogue/weapon-forms";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { SpeciesFormChangeRevertWeatherFormTrigger } from "#data/form-change-triggers";
 import { getNonVolatileStatusEffects, getStatusEffectHealText, isNonVolatileStatusEffect } from "#data/status-effect";
@@ -1181,6 +1182,9 @@ export abstract class Move implements Localizable {
     if (source.getTag(HelpingHandTag)) {
       power.value *= 1.5;
     }
+
+    // 블서로그 12-04: 무기 모습 효과 (리오 장궁 · 헤이즈 기관단총 · 로켓 · 나딘 활, weapon-forms.ts)
+    power.value *= bseoWeaponFormPower(source, source.species.speciesId, this.id);
 
     power.value *= (source.getTag(BattlerTagType.SUPREME_OVERLORD) as SupremeOverlordTag | undefined)?.getBoost() ?? 1;
 

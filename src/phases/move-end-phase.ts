@@ -1,5 +1,6 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
+import { bseoAfterMove } from "#data/bseorogue/weapon-forms";
 import type { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import type { Pokemon } from "#field/pokemon";
@@ -36,6 +37,8 @@ export class MoveEndPhase extends PokemonPhase {
 
     if (!this.wasFollowUp && pokemon?.isActive(true)) {
       pokemon.lapseTags(BattlerTagLapseType.AFTER_MOVE);
+      // 블서로그 12-04: 스킬에 따라 무기 모습이 바뀌는 실험체 (리오 · 알렉스 · 블레어 · 헤이즈 · 히스이)
+      bseoAfterMove(pokemon);
     }
 
     // Remove effects which were set on a Pokemon which removes them on summon (i.e. via Mold Breaker)

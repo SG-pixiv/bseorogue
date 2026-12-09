@@ -18,7 +18,7 @@ import type { CommandPhase } from "#phases/command-phase";
 import { GameManager } from "#test/framework/game-manager";
 import type { CommandUiHandler } from "#ui/command-ui-handler";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 describe("블서로그 판 중 영입", () => {
   let phaserGame: Phaser.Game;
@@ -66,7 +66,18 @@ describe("블서로그 판 중 영입", () => {
     expect(game.scene.pokeballCounts[PokeballType.POKEBALL]).toBe(balls);
   });
 
-  it("전투에서: 두 번 실패하면 세 번째 볼은 반드시 잡히고, 잡은 실험체는 시작 실험체로 열려요", async () => {
+  it("확정 영입은 꺼져 있어요 (SG 12-04: 포켓로그 확률만)", () => {
+    expect(BSEO.catchGuaranteedThrow).toBe(0);
+    game.scene.bseoCatchFails = 10;
+    expect(bseoNextThrowGuaranteed()).toBe(false);
+  });
+
+  it("(확정을 켜면) 두 번 실패하면 세 번째 볼은 반드시 잡히고, 잡은 실험체는 시작 실험체로 열려요", async () => {
+    const bseo = BSEO as { catchGuaranteedThrow: number };
+    bseo.catchGuaranteedThrow = 3;
+    onTestFinished(() => {
+      bseo.catchGuaranteedThrow = 0;
+    });
     game.override.enemySpecies(SpeciesId.BSEO_JACKIE);
     await game.classicMode.startBattle(SpeciesId.BSEO_ELEVEN);
     const enemy = game.field.getEnemyPokemon();

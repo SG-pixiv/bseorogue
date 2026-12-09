@@ -18,10 +18,11 @@
  */
 import { globalScene } from "#app/global-scene";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
-import { erCodeOfSpecies } from "#data/bseorogue/roster";
+import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
+import { BSEO_FORM_RULES, bseoBaseForm, bseoFormNames, bseoWeaponForm } from "#data/bseorogue/weapon-forms";
 import type { MoveId } from "#enums/move-id";
-import type { SpeciesId } from "#enums/species-id";
+import { SpeciesId } from "#enums/species-id";
 import { getCachedUrl } from "#utils/fetch-utils";
 import Phaser from "phaser";
 
@@ -40,19 +41,37 @@ const MAX_LOADED = 10;
 const DEATH_WAIT_MS = 2500;
 
 /**
- * 스킬에 따라 무기 모습이 바뀌는 실험체 (ER 번호 → 규칙). 모습 이름은 렌더한 무기 이름 소문자 (BSEO_RENDER_FORMS)
- * - toggle: 이 자리 동작을 쓰고 나면 다음 모습으로 (기본 → 첫째 → … → 기본)
- *
- * 블레어 84 (SG 12-02 19:03 "블레어 무기도 스킬따라 달라지게"): 게임에선 D(시프트 러시)로 쌍검 ↔ 양날검을 바꾸고
- * Q W E 가 모습마다 달라요. 블서로그엔 D 가 없어서 Q W E 를 쓸 때마다 모습이 바뀌어요 (스킬 → 시프트 → 다음 스킬 순서).
- * R · 기본 공격은 지금 모습 그대로.
- * 리오 31 (SG 19:41): Q 를 쓰면 장궁(rong, 기본) ↔ 단궁(short). 효과(장궁 = 스킬 피해, 단궁 = 속도 버프)는 나중에
- * 알렉스 27 (SG 19:41): E 를 쓸 때마다 권총(기본) → 표창 → 톤파 → 양손검 → 권총. 무기마다 다른 효과는 나중에
+ * 스킬에 따라 무기 모습이 바뀌는 실험체의 규칙 · 효과는 weapon-forms.ts (12-04 SG 엑셀 '무기 모습 효과')
+ * 리오 31 · 알렉스 27 · 블레어 84 · 헤이즈 58 · 히스이 78 · 나딘 6(두 번째 진화 = 활)
  */
-export const BSEO_RENDER_FORM_RULES: Readonly<Record<number, { readonly toggle: readonly BseoRenderSlot[] }>> = {
-  27: { toggle: ["e"] },
-  31: { toggle: ["q"] },
-  84: { toggle: ["q", "w", "e"] },
+
+/**
+ * 실험체가 아닌 렌더 (12-04 보스 · 야생동물, scripts/er-render/extras.tsv): 종 → 9xx 번호.
+ * 기술 순서대로 Q W E R 동작 (보스 · 동물 기술 표 roster.ts), 그 밖은 기본 공격
+ */
+export const BSEO_EXTRA_RENDER: Readonly<Partial<Record<SpeciesId, number>>> = {
+  [SpeciesId.BSEO_ALPHA]: 901,
+  [SpeciesId.BSEO_OMEGA]: 902,
+  [SpeciesId.BSEO_GAMMA]: 903,
+  [SpeciesId.BSEO_WICKELINE]: 904,
+  [SpeciesId.BSEO_LUMI]: 905,
+  [SpeciesId.BSEO_CHICKEN]: 911,
+  [SpeciesId.BSEO_BAT]: 912,
+  [SpeciesId.BSEO_BOAR]: 913,
+  [SpeciesId.BSEO_WILD_DOG]: 914,
+  [SpeciesId.BSEO_WOLF]: 915,
+  [SpeciesId.BSEO_BEAR]: 916,
+};
+
+/**
+ * 스킬로 따로 나오는 물체 (12-04 SG "코렐라인은 w가 아마 따로 렌더될꺼야 거울 생성 버프기라"):
+ * ER 번호 → 물체 렌더 번호 · 나오는 스킬 자리 · 실험체 옆 자리(칸, 상대 쪽으로).
+ * 물체는 나타나기(w) → 떠 있기(idle), 그 실험체가 다시 기술을 쓰면 같이 공격(attack). 교체 · 쓰러짐 · 전투 끝에 사라져요
+ */
+export const BSEO_RENDER_PROPS: Readonly<
+  Record<number, { code: number; slot: BseoRenderSlot; dx: number; dy: number }>
+> = {
+  87: { code: 921, slot: "w", dx: 44, dy: -8 },
 };
 
 /** 묶음 JSON: 자리마다 [x, y, w, h, dx, dy] (묶음 픽셀, dx · dy = 조각 왼쪽 위가 발 기준점에서 떨어진 거리) */
@@ -71,7 +90,7 @@ export interface BseoRenderActor {
 
 /** 렌더 그림이 있는 실험체의 ER 번호 (없으면 null) */
 export function bseoRenderCode(speciesId: SpeciesId, view: BseoRenderView): number | null {
-  const code = erCodeOfSpecies(speciesId);
+  const code = erCodeOfSpecies(speciesId) ?? BSEO_EXTRA_RENDER[speciesId] ?? null;
   return code != null && BSEO_RENDER[code]?.[view] ? code : null;
 }
 
@@ -95,23 +114,16 @@ export function bseoRenderAnimKey(code: number, view: BseoRenderView, slot: Bseo
   return `${bseoRenderTextureKey(code, view, form)}_${slot}`;
 }
 
-/** 이 실험체의 다른 무기 모습들 (모습 규칙이 있는 실험체만, 없으면 []) */
+/** 이 실험체의 다른 무기 모습 중 그림이 있는 것 (모습 규칙이 있는 실험체만, 없으면 []) */
 export function bseoRenderForms(code: number): readonly string[] {
-  return BSEO_RENDER_FORM_RULES[code] ? (BSEO_RENDER_FORMS[code] ?? []) : [];
+  const rendered = BSEO_RENDER_FORMS[code] ?? [];
+  return bseoFormNames(code).filter(f => rendered.includes(f));
 }
 
-/** 실험체마다 지금 무기 모습 (undefined = 기본) */
-const currentForm = new WeakMap<object, string | undefined>();
-
-/** 스킬 자리를 쓴 뒤의 모습 (규칙이 없거나 그 자리가 아니면 그대로) */
+/** 스킬 자리를 쓴 뒤의 모습 (규칙이 없으면 그대로). 그림은 모습이 없으면 기본 모습 것 */
 export function bseoRenderNextForm(code: number, form: string | undefined, slot: BseoRenderSlot): string | undefined {
-  const rule = BSEO_RENDER_FORM_RULES[code];
-  const forms = bseoRenderForms(code);
-  if (!rule?.toggle.includes(slot) || forms.length === 0) {
-    return form;
-  }
-  const cycle: (string | undefined)[] = [undefined, ...forms];
-  return cycle[(cycle.indexOf(form) + 1) % cycle.length];
+  const rule = BSEO_FORM_RULES[code];
+  return rule ? rule.next(form, slot) : form;
 }
 
 /**
@@ -188,6 +200,10 @@ function keysInUse(): Set<string> {
           for (const form of bseoRenderForms(code)) {
             keys.add(bseoRenderTextureKey(code, view, form));
           }
+          const prop = BSEO_RENDER_PROPS[code];
+          if (prop) {
+            keys.add(bseoRenderTextureKey(prop.code, view));
+          }
         }
       }
     }
@@ -256,6 +272,10 @@ export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void
   for (const form of [undefined, ...bseoRenderForms(code)]) {
     loadOne(code, view, form);
   }
+  const prop = BSEO_RENDER_PROPS[code];
+  if (prop && BSEO_RENDER[prop.code]?.[view]) {
+    loadOne(prop.code, view, undefined);
+  }
 }
 
 function loadOne(code: number, view: BseoRenderView, form: string | undefined): void {
@@ -317,7 +337,7 @@ export function bseoRenderIdleKey(speciesId: SpeciesId, back: boolean, actor?: o
   if (code == null || !canLoad()) {
     return null;
   }
-  return animKeyFor(code, view, "idle", actor ? currentForm.get(actor) : undefined);
+  return animKeyFor(code, view, "idle", actor ? bseoWeaponForm(actor, speciesId) : bseoBaseForm(speciesId));
 }
 
 function spritesOf(actor: BseoRenderActor): Phaser.GameObjects.Sprite[] {
@@ -335,14 +355,14 @@ export function playBseoRenderAction(actor: BseoRenderActor, speciesId: SpeciesI
   }
   const view: BseoRenderView = back ? "back" : "front";
   const code = bseoRenderCode(speciesId, view)!;
-  const form = currentForm.get(actor);
+  const form = bseoWeaponForm(actor, speciesId);
   const key = animKeyFor(code, view, slot, form) ?? animKeyFor(code, view, "attack", form);
   if (!key) {
     return false;
   }
-  // 스킬에 따라 무기 모습이 바뀌면(블레어) 동작 뒤 서 있기는 바뀐 모습으로
+  // 스킬에 따라 무기 모습이 바뀌면(블레어) 동작 뒤 서 있기는 바뀐 모습으로. 모습을 실제로 바꾸는 건
+  // 기술이 다 끝난 뒤(move-end-phase.ts → weapon-forms.ts) — 이번 기술의 위력은 바뀌기 전 모습으로 재요
   const next = bseoRenderNextForm(code, form, slot);
-  currentForm.set(actor, next);
   const idle = animKeyFor(code, view, "idle", next)!;
   for (const sprite of spritesOf(actor)) {
     // 앞에 이어 두었던 동작을 비우고 → 이 동작 → 서 있기
@@ -350,13 +370,92 @@ export function playBseoRenderAction(actor: BseoRenderActor, speciesId: SpeciesI
     sprite.play(key);
     sprite.chain(idle);
   }
+  playBseoRenderProp(actor, code, view, slot);
   return true;
 }
 
-/** 기술을 쓸 때: 그 실험체의 Q W E R 이면 그 동작, 다른 기술(스킬 기록 등)은 기본 공격 */
+/** 실험체 옆에 떠 있는 물체 그림 (코렐라인 거울) */
+const propSprites = new WeakMap<object, Phaser.GameObjects.Sprite>();
+
+/** 그 실험체 옆 물체 (있으면) */
+export function bseoRenderPropSprite(actor: object): Phaser.GameObjects.Sprite | undefined {
+  const sprite = propSprites.get(actor);
+  return sprite?.active ? sprite : undefined;
+}
+
+/** 스킬을 쓴 뒤: 물체를 부르는 스킬이면 나타나기 → 떠 있기, 이미 있으면 같이 공격 */
+function playBseoRenderProp(actor: BseoRenderActor, code: number, view: BseoRenderView, slot: BseoRenderSlot): void {
+  const prop = BSEO_RENDER_PROPS[code];
+  if (!prop || slot === "death") {
+    return;
+  }
+  const idle = animKeyFor(prop.code, view, "idle", undefined);
+  if (!idle) {
+    return;
+  }
+  let sprite = bseoRenderPropSprite(actor);
+  if (!sprite && slot !== prop.slot) {
+    return;
+  }
+  const appear = !sprite;
+  if (!sprite) {
+    const main = actor.getSprite();
+    const container = main.parentContainer;
+    if (!container) {
+      return;
+    }
+    // 상대 쪽으로 옆에: 내 실험체(뒷모습)는 오른쪽, 상대(앞모습)는 왼쪽
+    const side = actor.isPlayer() ? 1 : -1;
+    sprite = globalScene.add.sprite(main.x + side * prop.dx, main.y + prop.dy, bseoRenderTextureKey(prop.code, view));
+    sprite.setOrigin(main.originX, main.originY);
+    sprite.setScale(main.scaleX, main.scaleY);
+    container.add(sprite);
+    propSprites.set(actor, sprite);
+  }
+  const key = animKeyFor(prop.code, view, appear ? prop.slot : "attack", undefined) ?? idle;
+  sprite.chain();
+  sprite.play(key);
+  sprite.chain(idle);
+}
+
+/** 물체를 치워요 (교체 · 쓰러짐 · 전투 끝, pokemon.ts resetSummonData) */
+export function removeBseoRenderProp(actor: object): void {
+  const sprite = propSprites.get(actor);
+  propSprites.delete(actor);
+  if (!sprite?.active) {
+    return;
+  }
+  if (globalScene?.tweens) {
+    globalScene.tweens.add({ targets: sprite, alpha: 0, duration: 250, onComplete: () => sprite.destroy() });
+  } else {
+    sprite.destroy();
+  }
+}
+
+/** 지금 모습의 서 있기로 바로 (루미 경계 모드처럼 모습이 바뀌었을 때) */
+export function playBseoRenderIdle(actor: BseoRenderActor, speciesId: SpeciesId): boolean {
+  const key = bseoRenderIdleKey(speciesId, actor.isPlayer(), actor);
+  if (!key) {
+    return false;
+  }
+  for (const sprite of spritesOf(actor)) {
+    sprite.chain();
+    sprite.play(key);
+  }
+  return true;
+}
+
+/**
+ * 기술을 쓸 때: 그 실험체의 Q W E R 이면 그 동작, 다른 기술(스킬 기록 등)은 기본 공격.
+ * 보스 · 야생동물(BSEO_EXTRA_RENDER)은 기술 표 순서대로 Q W E R
+ */
 export function playBseoRenderMove(actor: BseoRenderActor, speciesId: SpeciesId, moveId: MoveId): boolean {
   const key = bseoSkillVoiceKey(speciesId, moveId);
-  const slot: BseoRenderSlot = key === "q" || key === "w" || key === "e" || key === "r" ? key : "attack";
+  let slot: BseoRenderSlot = key === "q" || key === "w" || key === "e" || key === "r" ? key : "attack";
+  if (erCodeOfSpecies(speciesId) == null && BSEO_EXTRA_RENDER[speciesId] != null) {
+    const index = bseoNonPlayableMoves(speciesId).indexOf(moveId);
+    slot = (["q", "w", "e", "r"] as const)[index] ?? "attack";
+  }
   return playBseoRenderAction(actor, speciesId, slot);
 }
 
@@ -368,7 +467,7 @@ export function playBseoRenderDeath(actor: BseoRenderActor, speciesId: SpeciesId
   if (code == null || !bseoRenderIdleKey(speciesId, back)) {
     return false;
   }
-  const key = animKeyFor(code, view, "death", currentForm.get(actor));
+  const key = animKeyFor(code, view, "death", bseoWeaponForm(actor, speciesId));
   if (!key) {
     return false;
   }
@@ -388,6 +487,7 @@ export function playBseoRenderDeath(actor: BseoRenderActor, speciesId: SpeciesId
     sprite.chain();
     sprite.play(key);
   }
+  removeBseoRenderProp(actor);
   sprites[0].once(`animationcomplete-${key}`, finish);
   globalScene.time.delayedCall(DEATH_WAIT_MS, finish);
   return true;

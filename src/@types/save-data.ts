@@ -53,6 +53,9 @@ export interface SessionSaveData {
   bseoTier?: number;
   /** 블서로그: 이 판에서 영입에 실패한 횟수 (확정까지 세는 것) */
   bseoCatchFails?: number;
+  /** 블서로그: 이 판에서 기절이 있었는지 · 영입했는지 (이터니티 조건) */
+  bseoRunFainted?: boolean;
+  bseoRunRecruited?: boolean;
   gameMode: GameModes;
   dailyConfig?: SerializedDailyRunConfig;
   party: PokemonData[];

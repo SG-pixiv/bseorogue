@@ -5,6 +5,7 @@
 
 import { FOOT_Y } from "#data/bseorogue/placeholder-art";
 import {
+  BSEO_EXTRA_RENDER,
   BSEO_RENDER_SLOTS,
   type BseoRenderData,
   bseoRenderAnimKey,
@@ -18,6 +19,7 @@ import {
 } from "#data/bseorogue/render-art";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BSEO_CHARACTERS, bseoSpeciesId } from "#data/bseorogue/roster";
+import { SpeciesId } from "#enums/species-id";
 // 3D 렌더 그림 (12-02, docs 4-33): 묶음 파일 · 목록 · 칸 좌표 · 동작 고르기
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -43,9 +45,9 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     expect(low.y + low.h).toBeGreaterThan(RENDER_FOOT_Y);
   });
 
-  it("목록: 91명 중 기다리는 실험체 빼고 모두 · 앞뒤 모두", () => {
+  it("목록: 91명 중 기다리는 실험체 빼고 모두 · 앞뒤 모두 (+ 보스 · 야생동물 9xx)", () => {
     const codes = Object.keys(BSEO_RENDER).map(Number);
-    expect(codes).toHaveLength(91 - SKIPPED.length);
+    expect(codes.filter(c => c < 900)).toHaveLength(91 - SKIPPED.length);
     for (const code of SKIPPED) {
       expect(BSEO_RENDER[code], `${code}`).toBeUndefined();
     }
@@ -58,7 +60,9 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
 
   it("목록의 실험체는 모두 게임에 있고, 종 → ER 번호로 찾아져요 (스킨 진화 모습도 같은 그림)", () => {
     const inGame = new Set(BSEO_CHARACTERS.map(c => c.erCode));
-    for (const code of Object.keys(BSEO_RENDER).map(Number)) {
+    for (const code of Object.keys(BSEO_RENDER)
+      .map(Number)
+      .filter(c => c < 900)) {
       expect(inGame.has(code), `${code}`).toBe(true);
       expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBe(code);
       expect(bseoRenderCode(bseoSpeciesId(code, 1), "back")).toBe(code);
@@ -67,6 +71,21 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     for (const code of SKIPPED) {
       expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBeNull();
     }
+  });
+
+  it("보스 · 야생동물 렌더 (12-04): 종 → 9xx 번호, 기술 표 순서대로 Q W E R", () => {
+    for (const [speciesS, code] of Object.entries(BSEO_EXTRA_RENDER)) {
+      const speciesId = Number(speciesS) as SpeciesId;
+      if (BSEO_RENDER[code!]) {
+        expect(bseoRenderCode(speciesId, "front"), `${speciesId}`).toBe(code);
+      } else {
+        expect(bseoRenderCode(speciesId, "front"), `${speciesId}`).toBeNull();
+      }
+    }
+    // 루미 · 알파 · 늑대는 들어 있어요
+    expect(bseoRenderCode(SpeciesId.BSEO_LUMI, "back")).toBe(905);
+    expect(bseoRenderCode(SpeciesId.BSEO_ALPHA, "front")).toBe(901);
+    expect(bseoRenderCode(SpeciesId.BSEO_WOLF, "front")).toBe(915);
   });
 
   it("파일: 묶음 · JSON · 서 있기 첫 장이 다 있고, 조각이 묶음 안에 · 서 있기 첫 장 크기가 목록과 같아요", () => {

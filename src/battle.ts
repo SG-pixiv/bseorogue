@@ -4,6 +4,7 @@ import type { GameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { isOpWave } from "#data/bseorogue/difficulty";
+import { bseoLumiBgm } from "#data/bseorogue/lumi-finale";
 import { applyTierToLevel } from "#data/bseorogue/tiers";
 import { isDailyFinalBoss } from "#data/daily-seed-utils";
 import { ArenaTagType } from "#enums/arena-tag-type";
@@ -276,9 +277,9 @@ export class Battle {
         return "end_summit";
       }
     }
-    // 블서로그: 50웨이브 최종 보스(루미)는 따로 (이터널 리턴 마지막 금지구역 곡)
+    // 블서로그: 50웨이브 최종 보스(루미)는 따로 (이터널 리턴 마지막 금지구역 곡, 2단계는 바뀜 — lumi-finale.ts)
     if (!BSEO.pokerogueFinale && this.gameMode.isClassic && this.gameMode.isWaveFinal(this.waveIndex)) {
-      return "bseo_final";
+      return BSEO.lumiFinale ? bseoLumiBgm() : "bseo_final";
     }
     // 블서로그: 사기 실험체 보스는 관장 곡 (difficulty.ts)
     if (this.gameMode.isClassic && isOpWave(this.waveIndex)) {

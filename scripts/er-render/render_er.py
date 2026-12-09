@@ -35,7 +35,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
@@ -83,6 +83,11 @@ def parse_args():
         # 동작이 화면 밖으로 나가면(점프 · 긴 무기 · 쓰러짐) 그 방향만 그림을 키워요. 1 m 당 픽셀은 그대로라
         # 게임 크기는 안 바뀌어요. 최대 배수 (0 이면 안 키움, 12-03 91명 검수: 31명 중 25명이 가장자리에 잘림)
         "fit": "2",
+        # 자리 · 동작을 직접 정하기 (12-04 보스 · 야생동물 · 루미: 이름 규칙이 실험체와 달라요)
+        # 예: "idle=Wolf_01_wait,attack=Wolf_01_atk01,q=Wolf_01_skill01,death=Wolf_01_death"
+        # "procedural" 이면 동작 없는 물체(감마)에 몸 전체 동작을, "procedural-prop" 이면 떠 있는 물건
+        # (코렐라인 W 거울)에 떠 있기 · 나타나기 · 공격을 만들어요 (make_procedural)
+        "slots": "",
     }
     i = 0
     while i < len(argv):
@@ -385,6 +390,8 @@ HIDE_PARTS = {
     "yumin": r"(?i)_cloud_\d+$",  # 로비 구름, PC 모델에선 몸 바로 옆 땅에 있어서 떨어짐 규칙에 안 걸려요 (12-02 밤)
     # 게이밍 의자 (SG 11:12 "감정 표현 모션일 테니 없는 걸로") · 풍선껌(12-04: 몸이 아닌 모델 노드에 붙어서 머리 위 30cm 에 떠요)
     "niah": r"(?i)_(chair|gum)$",
+    # 12-04 알론소: 로비 모델 발밑 빨간 캔 2개(Alonso_000_Can_00 · _03, 로비 소품)
+    "alonso": r"(?i)^Alonso_000_Can_\d+$",
     # 로비 모델의 기계 석궁 2개(쉬는 자세라 하나는 발밑에 놓임) — 게임 석궁(WP_Justyna_S000_SP02/SP03_Crossbow)을 따로 붙여요
     # (게임 석궁도 같은 메시 이름일 수 있어서 몸 모델 경로(L_Justyna/…)일 때만: "path:" 면 전체 경로로 찾아요)
     "justyna": r"path:(?i)^(V_Justyna/)?L_Justyna/.*/wp0[12]_special_justyna",
@@ -814,6 +821,143 @@ def follow_twists(arms, action):
             changed = True
     if changed:
         bpy.context.view_layer.update()
+    follow_muscles(arms, action)
+
+
+# ---------------------------------------------------------------- 근육 뼈 (12-04 동물 검수)
+# 게임 동물(들개 · 늑대 · 곰 · 멧돼지 …)의 다리 근육 뼈 Muscle_<쪽>_<앞뒤>_leg 는 3ds Max Muscle Strand 라서
+# 게임에선 스크립트가 시작(<뼈>M_START) → 끝(<뼈>M_End) 빈 오브젝트 사이에 놓고 길이만큼 늘려요.
+# 동작은 시작 · 끝 빈 오브젝트만 움직여서, 블렌더에선 근육 뼈가 쉬는 자리에 남아 다리 살이 큰 판처럼 늘어났어요
+# (12-04 늑대 · 곰 · 멧돼지 · 들개 그림의 큰 판). 쉬는 자세의 시작 → 끝 선분을 지금 선분으로 옮기는 변환을 줘요
+MUSCLE_REST = {}
+
+
+def capture_muscle_rest(arms):
+    """쉬는 값 동작(__rest__)으로 근육 시작 · 끝 자리(뼈대 기준)를 재 둬요. 근육 뼈가 없으면 아무것도 안 해요"""
+    MUSCLE_REST.clear()
+    pairs = []
+    for arm in arms:
+        for pb in arm.pose.bones:
+            if not pb.name.startswith("Muscle_"):
+                continue
+            a = bpy.data.objects.get(pb.name + "M_START")
+            b = bpy.data.objects.get(pb.name + "M_End")
+            if a and b:
+                pairs.append((arm, pb.name, a, b))
+    if not pairs:
+        return 0
+    rest = bpy.data.actions.get(REST_ANIM)
+    if rest is not None:
+        set_action(arms, rest)
+        sc = bpy.context.scene
+        sc.frame_set(int(rest.frame_range[0]))
+    bpy.context.view_layer.update()
+    for arm, name, a, b in pairs:
+        inv = arm.matrix_world.inverted()
+        MUSCLE_REST[(arm.name, name)] = (
+            inv @ a.matrix_world.translation,
+            inv @ b.matrix_world.translation,
+            a,
+            b,
+        )
+    return len(pairs)
+
+
+def follow_muscles(arms, action):
+    if not MUSCLE_REST:
+        return
+    changed = False
+    for arm in arms:
+        keyed = keyed_bones(arm, action) if action else set()
+        inv = arm.matrix_world.inverted()
+        for pb in arm.pose.bones:
+            got = MUSCLE_REST.get((arm.name, pb.name))
+            if not got or pb.name in keyed:
+                continue
+            rs, re_, a, b = got
+            cs = inv @ a.matrix_world.translation
+            ce = inv @ b.matrix_world.translation
+            rd, cd = re_ - rs, ce - cs
+            if rd.length < 1e-6 or cd.length < 1e-6:
+                continue
+            q = rd.normalized().rotation_difference(cd.normalized())
+            move = (
+                Matrix.Translation(cs) @ q.to_matrix().to_4x4() @ Matrix.Translation(-rs)
+            )
+            k = cd.length / rd.length
+            stretch = Matrix.Diagonal((1.0, k, 1.0, 1.0))
+            pb.matrix = move @ pb.bone.matrix_local @ stretch
+            changed = True
+    if changed:
+        bpy.context.view_layer.update()
+
+
+def normalize_bone_scale(arms):
+    """쉬는 값(__rest__)에서 크기가 3배 넘게 다른 뼈(동물 근육 뼈 Muscle_* · LegMuscle_*: 39 · 12 배)는
+    게임에선 기준 행렬(bindpose)에 같은 크기가 들어 있어 상쇄되는데, 블렌더 뼈는 쉬는 자세에 크기가 없어서
+    그 크기가 그대로 살에 곱해져 다리 · 등에 큰 판이 생겼어요 (12-04 곰 · 늑대 · 멧돼지 · 들개 검수).
+    모든 동작의 그 뼈 크기 키를 쉬는 값으로 나눠요 (늘었다 줄었다 하는 비율은 그대로). 고친 뼈 수"""
+    rest = bpy.data.actions.get(REST_ANIM)
+    if rest is None:
+        return 0
+    set_action(arms, rest)
+    bpy.context.scene.frame_set(int(rest.frame_range[0]))
+    bpy.context.view_layer.update()
+    fixed = 0
+    for arm in arms:
+        factors = {}
+        for pb in arm.pose.bones:
+            sc = pb.scale
+            if max(abs(x) for x in sc) > 3.0 and min(abs(x) for x in sc) > 1e-4:
+                factors[f'pose.bones["{pb.name}"].scale'] = tuple(sc)
+        if not factors:
+            continue
+        fixed += len(factors)
+        for act in bpy.data.actions:
+            for fc in _fcurves(act):
+                f = factors.get(fc.data_path)
+                if not f:
+                    continue
+                d = f[fc.array_index]
+                for kp in fc.keyframe_points:
+                    kp.co[1] /= d
+                    kp.handle_left[1] /= d
+                    kp.handle_right[1] /= d
+                fc.update()
+    return fixed
+
+
+def hold_flipped_root(arms):
+    """맨 위 뼈대 오브젝트 자체에 붙은 동작 키(뿌리 회전)가 가져온 자리와 45° 넘게 다르면 그 키를 꺼요.
+    게임에선 뿌리 이동(root motion)이라 상대값인데, 들개(Dog_01)는 뼈대 오브젝트 이름이 뿌리와 같아 -90° 가
+    그대로 들어가 배를 보이며 누웠어요 (12-04). 꺼진 키 수"""
+    muted = 0
+    for arm in arms:
+        if arm.parent is not None:
+            continue
+        rest_q = REST.get(arm.name, Matrix.Identity(4)).to_quaternion()
+        for act in bpy.data.actions:
+            for fc_bag in _slot_bags(act, "OB" + arm.name):
+                rot = [fc for fc in fc_bag.fcurves if fc.data_path == "rotation_quaternion"]
+                if len(rot) != 4:
+                    continue
+                f0 = act.frame_range[0]
+                qv = Quaternion([fc.evaluate(f0) for fc in sorted(rot, key=lambda c: c.array_index)])
+                if qv.rotation_difference(rest_q).angle < math.radians(45):
+                    continue
+                for fc in fc_bag.fcurves:
+                    if fc.data_path in ("rotation_quaternion", "rotation_euler", "location"):
+                        fc.mute = True
+                        muted += 1
+    return muted
+
+
+def _slot_bags(act, identifier):
+    for layer in getattr(act, "layers", None) or []:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                if bag.slot and bag.slot.identifier == identifier:
+                    yield bag
 
 
 def _bind_slots(targets, action, reset):
@@ -871,8 +1015,20 @@ def body_ratio(arm, action):
     limbs = [b.name for b in arm.data.bones if LIMB_RX.match(b.name)]
     if not limbs:
         return 1.0 if bone_curves(arm, action) else 0.0
-    keyed = keyed_bones(arm, action)
+    keyed = keyed_bones(arm, action) | keyed_objects(action)
     return sum(1 for n in limbs if n in keyed) / len(limbs)
+
+
+def keyed_objects(action):
+    """동작이 직접 움직이는 물체 이름들. 12-04 알론소 L_Alonso: 팔다리 키가 뼈대 칸이 아니라
+    뼈 이름의 물체 칸(OBBip001 L Thigh …)에 들어 있어서 0% 로 잘못 쟀어요 (렌더하면 잘 움직여요)"""
+    names = set()
+    for layer in getattr(action, "layers", None) or []:
+        for strip in layer.strips:
+            for cb in strip.channelbags:
+                if cb.slot and cb.slot.identifier.startswith("OB") and len(cb.fcurves):
+                    names.add(cb.slot.identifier[2:])
+    return names
 
 
 def bone_curves(arm, action):
@@ -1036,11 +1192,253 @@ def load_body(opts, body, attaches):
     return arms, meshes, side, notes
 
 
+# ---------------------------------------------------------------- 동작 없는 물체 (12-04 감마)
+# 감마(Gamma_01)는 섬 장면에 놓인 물체라 Animator · 동작이 없어요. 뼈대 대신 빈 오브젝트(ProcRoot) 하나에
+# 몸 전체가 움직이는 동작(서 있기 출렁임 · 돌진 · 미사일 · 회전 점프 · 쿵 · 앞으로 쓰러짐)을 만들어요.
+# 정면은 실험체와 같이 -Y (12-04 사방에서 찍어 확인: 발끝이 -Y)
+PROC_ROOT = "ProcRoot"
+PROC_MISSILE = "ProcMissile"
+
+
+def _proc_action(name, objs, keys):
+    """keys: {오브젝트 이름: [(프레임, {"loc": (x,y,z), "rot": (x,y,z), "scale": (x,y,z)}), ...]}"""
+    act = bpy.data.actions.new(name)
+    for ob in objs:
+        ad = ob.animation_data or ob.animation_data_create()
+        ad.action = act
+        if hasattr(ad, "action_slot") and ad.action_slot is None:
+            slot = act.slots.new(id_type="OBJECT", name=ob.name)
+            ad.action_slot = slot
+        for frame, k in keys.get(ob.name, []):
+            ob.location = k.get("loc", (0.0, 0.0, 0.0))
+            ob.rotation_euler = k.get("rot", (0.0, 0.0, 0.0))
+            ob.scale = k.get("scale", (1.0, 1.0, 1.0))
+            for path in ("location", "rotation_euler", "scale"):
+                ob.keyframe_insert(path, frame=frame)
+    return act
+
+
+def make_procedural(meshes, kind="body"):
+    """몸 전체 동작을 만들고 (--slots 문자열, 숨길 메시 이름들)을 돌려줘요.
+    kind="body" (감마): 작은 부품(전선)은 숨기고 바닥에 놓인 미사일은 Q 에서만 포대에서 날아가요.
+    kind="prop" (코렐라인 W 거울): 떠 있기 · 나타나기(W) · 같이 공격하기만. 게임 동작은 눕혀 들고 있는
+    모습이라(서 있기 = 바닥에 누움) 쓰지 않고 쉬는 자세(세운 거울)에 몸 전체 동작을 줘요 (12-04)"""
+    main = max(meshes, key=lambda o: len(o.data.vertices))
+    lo, hi = world_bbox([main], trim=0.0)
+    h = hi.z - lo.z
+    tops = [o for o in bpy.data.objects if o.parent is None]
+    root = bpy.data.objects.new(PROC_ROOT, None)
+    bpy.context.scene.collection.objects.link(root)
+    root.location = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)
+    bpy.context.view_layer.update()
+    for ob in tops:
+        mw = ob.matrix_world.copy()
+        ob.parent = root
+        ob.matrix_world = mw
+    base = root.location.copy()
+    missile_mesh = (
+        next((o for o in meshes if "missile" in o.name.lower()), None)
+        if kind == "body"
+        else None
+    )
+    hidden = [o for o in meshes if o is not main and o is not missile_mesh]
+    # 미사일 칸은 늘 만들어요: 동작 칸이 하나뿐이면 set_action 이 뼈대에 그 칸을 붙여 버려요 (_bind_slots)
+    mis = bpy.data.objects.new(PROC_MISSILE, None)
+    bpy.context.scene.collection.objects.link(mis)
+    objs = [root, mis]
+    mkeys = {"off": [(1, {"scale": (0.0, 0.0, 0.0)})]}
+    mkeys["q"] = mkeys["off"]
+    if missile_mesh:
+        mlo, mhi = world_bbox([missile_mesh], trim=0.0)
+        mc = (mlo + mhi) / 2
+        mis.location = mc
+        bpy.context.view_layer.update()
+        holder = missile_mesh.parent or missile_mesh
+        mw = holder.matrix_world.copy()
+        holder.parent = mis
+        holder.matrix_world = mw
+        # 발사 자리: 몸 오른쪽 위 포대 (몸 높이 75%, 옆 폭 40%)
+        pod = Vector((base.x + (hi.x - lo.x) * 0.4, base.y - 0.1, lo.z + h * 0.75))
+        off = pod - mc
+        hide = {"scale": (0.0, 0.0, 0.0), "loc": tuple(mc + off)}
+
+        def at(dx, dy, dz, s=1.0, pitch=0.0, yaw=0.0):
+            """포대에서 옆(+x) · 앞(-y 로 dy) · 위(dz). pitch: 0 = 위를 봄, 90° = 앞(-Y)을 봄 (X 축 +),
+            yaw: 앞을 보며 왼쪽(-X)으로 꺾기 (Z 축 -)"""
+            return {
+                "loc": (mc.x + off.x + dx, mc.y + off.y - dy, mc.z + off.z + dz),
+                "rot": (math.radians(pitch), 0.0, math.radians(-yaw)),
+                "scale": (s, s, s),
+            }
+
+        # 12-04 PC 렌더 검수: 몸 앞을 지나가면 같은 흰색이라 몸에 묻혀 안 보였어요 (머리가 뒤를 향하기도) →
+        # 위로 솟았다가 몸 위 하늘을 지나 앞 · 왼쪽(-X -Y, 앞모습 화면 왼쪽)으로 떨어져요. 머리는 날아가는 쪽
+        mkeys = {
+            "off": [(1, hide)],
+            "q": [
+                (1, hide),
+                (5, {**hide}),
+                (6, at(0.0, 0.0, 0.0, 0.9, 0.0)),
+                (9, at(0.0, h * 0.05, h * 0.45, 1.2, 10.0)),
+                (12, at(-h * 0.15, h * 0.3, h * 0.65, 1.2, 55.0, 15.0)),
+                (16, at(-h * 0.35, h * 0.7, h * 0.55, 1.2, 100.0, 25.0)),
+                (20, at(-h * 0.5, h * 1.0, h * 0.25, 1.0, 125.0, 25.0)),
+                (22, at(-h * 0.55, h * 1.1, h * 0.1, 0.0, 130.0, 25.0)),
+                (25, {**hide}),
+            ],
+        }
+
+    def body(frames):
+        out = []
+        for f, k in frames:
+            loc = k.get("loc", (0.0, 0.0, 0.0))
+            out.append(
+                (
+                    f,
+                    {
+                        "loc": (base.x + loc[0], base.y + loc[1], base.z + loc[2]),
+                        "rot": k.get("rot", (0.0, 0.0, 0.0)),
+                        "scale": k.get("scale", (1.0, 1.0, 1.0)),
+                    },
+                )
+            )
+        return out
+
+    d = (hi.y - lo.y) / 2  # 쓰러질 때 앞쪽이 땅에 묻히지 않게 올리는 높이
+    motions = {
+        # 서 있기: 살짝 출렁 · 좌우로 고개 (1초 반복)
+        "idle": [
+            (1, {}),
+            (7, {"loc": (0, 0, h * 0.02), "rot": (0, 0, 0.03)}),
+            (13, {}),
+            (19, {"loc": (0, 0, h * 0.02), "rot": (0, 0, -0.03)}),
+            (25, {}),
+        ],
+        # 공격: 뒤로 젖혔다가 앞으로 돌진
+        "attack": [
+            (1, {}),
+            (6, {"loc": (0, h * 0.06, 0), "rot": (-0.08, 0, 0)}),
+            (10, {"loc": (0, -h * 0.22, 0), "rot": (0.15, 0, 0)}),
+            (14, {"loc": (0, -h * 0.18, 0), "rot": (0.08, 0, 0)}),
+            (19, {}),
+        ],
+        # Q: 미사일 발사 (몸은 반동)
+        "q": [
+            (1, {}),
+            (5, {"rot": (-0.05, 0, 0)}),
+            (7, {"loc": (0, h * 0.05, 0), "rot": (-0.1, 0, 0)}),
+            (13, {"loc": (0, h * 0.02, 0)}),
+            (25, {}),
+        ],
+        # W: 제자리 회전 점프
+        "w": [
+            (1, {}),
+            (7, {"loc": (0, 0, h * 0.08), "rot": (0, 0, math.pi * 0.5)}),
+            (13, {"loc": (0, 0, h * 0.12), "rot": (0, 0, math.pi)}),
+            (19, {"loc": (0, 0, h * 0.08), "rot": (0, 0, math.pi * 1.5)}),
+            (25, {"rot": (0, 0, math.pi * 2)}),
+        ],
+        # E: 웅크렸다가 뛰어올라 쿵
+        "e": [
+            (1, {}),
+            (6, {"scale": (1.04, 1.04, 0.88)}),
+            (11, {"loc": (0, 0, h * 0.3), "rot": (-0.05, 0, 0), "scale": (0.97, 0.97, 1.05)}),
+            (15, {"scale": (1.06, 1.06, 0.85)}),
+            (21, {}),
+        ],
+        # 쓰러짐: 휘청 → 앞으로 넘어져요
+        "death": [
+            (1, {}),
+            (7, {"loc": (0, h * 0.04, 0), "rot": (-0.12, 0, 0)}),
+            (15, {"loc": (0, 0, d * math.sin(0.5)), "rot": (0.5, 0, 0)}),
+            (23, {"loc": (0, 0, d * math.sin(1.25)), "rot": (1.25, 0, 0)}),
+            (27, {"loc": (0, 0, d * math.sin(1.18)), "rot": (1.18, 0, 0)}),
+            (31, {"loc": (0, 0, d * math.sin(1.25)), "rot": (1.25, 0, 0)}),
+        ],
+    }
+    if kind == "prop":
+        motions = {
+            # 떠 있기: 위아래로 천천히 · 살짝 돌아요 (1초 반복)
+            "idle": [
+                (1, {"loc": (0, 0, h * 0.04)}),
+                (7, {"loc": (0, 0, h * 0.08), "rot": (0, 0, 0.08)}),
+                (13, {"loc": (0, 0, h * 0.04)}),
+                (19, {"loc": (0, 0, h * 0.0), "rot": (0, 0, -0.08)}),
+                (25, {"loc": (0, 0, h * 0.04)}),
+            ],
+            # W 나타나기: 작은 빛에서 한 바퀴 돌며 커져요
+            "w": [
+                (1, {"loc": (0, 0, h * 0.3), "rot": (0, 0, -math.pi), "scale": (0.05, 0.05, 0.05)}),
+                (6, {"loc": (0, 0, h * 0.15), "rot": (0, 0, -0.3), "scale": (0.9, 0.9, 0.9)}),
+                (9, {"loc": (0, 0, h * 0.05), "rot": (0, 0, 0.1), "scale": (1.12, 1.12, 1.12)}),
+                (13, {"loc": (0, 0, h * 0.04), "scale": (1.0, 1.0, 1.0)}),
+            ],
+            # 공격: 코렐라인과 같이 — 앞으로 기울며 번쩍
+            "attack": [
+                (1, {"loc": (0, 0, h * 0.04)}),
+                (5, {"loc": (0, h * 0.04, h * 0.05), "rot": (-0.15, 0, 0), "scale": (0.95, 0.95, 0.95)}),
+                (8, {"loc": (0, -h * 0.12, h * 0.06), "rot": (0.25, 0, 0), "scale": (1.15, 1.15, 1.15)}),
+                (12, {"loc": (0, -h * 0.05, h * 0.05), "rot": (0.08, 0, 0), "scale": (1.03, 1.03, 1.03)}),
+                (16, {"loc": (0, 0, h * 0.04)}),
+            ],
+        }
+    slots = []
+    for slot, frames in motions.items():
+        keys = {PROC_ROOT: body(frames)}
+        keys[PROC_MISSILE] = mkeys["q"] if slot == "q" else mkeys["off"]
+        act = _proc_action(f"proc_{slot}", objs, keys)
+        if slot == "w":
+            for fc in _fcurves(act):
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
+        slots.append(f"{slot}=proc_{slot}")
+    for ob in objs:
+        ob.animation_data.action = None
+    print(
+        f"[er-render] 동작 없는 물체: 몸 {main.name} 키 {h:.2f} m, 숨김 {len(hidden)}, "
+        f"미사일 {'있음' if missile_mesh else '없음'}",
+        flush=True,
+    )
+    return ",".join(slots), {o.name for o in hidden}
+
+
+def _fcurves(act):
+    """Blender 5 의 칸 동작(layers · strips · channelbags)과 옛 동작(fcurves) 둘 다"""
+    if getattr(act, "layers", None):
+        for layer in act.layers:
+            for strip in layer.strips:
+                for bag in strip.channelbags:
+                    yield from bag.fcurves
+    else:
+        yield from getattr(act, "fcurves", [])
+
+
+def fixed_slots(spec, names):
+    """--slots "idle=A,attack=B" → [(자리, 동작)]. 이름이 그대로 없으면 대소문자 무시 · '.001' 같은 꼬리 무시로 찾아요"""
+    low = {n.lower(): n for n in names}
+    out = []
+    for part in spec.split(","):
+        if "=" not in part:
+            continue
+        slot, name = (x.strip() for x in part.split("=", 1))
+        found = low.get(name.lower()) or next(
+            (n for n in names if re.sub(r"\.\d+$", "", n).lower() == name.lower()), None
+        )
+        if found:
+            out.append((slot, found))
+        else:
+            print(f"[er-render] --slots: {slot}={name} 동작이 없어요", flush=True)
+    return out
+
+
 def pick_for(arms, opts, attaches):
     actions = sorted(
         (a for a in bpy.data.actions if a.name != REST_ANIM), key=lambda a: a.name
     )
     names = [a.name for a in actions]
+    if opts.get("slots"):
+        chosen = fixed_slots(opts["slots"], names)
+        return actions, chosen
     chosen = pick_actions(
         names,
         opts["actions"],
@@ -1167,6 +1565,7 @@ def main():
     # 고른 몸 모델의 서 있기 동작이 팔다리 뼈를 절반도 안 움직이면(경로가 안 맞음) 다음 후보로 (최대 5개).
     # 다 모자라면 가장 많이 움직이는 것 (12-02 미르카 L_Mirka · 블레어 V_Blair 팔다리 0개 → Mirka.glb · Blair.glb)
     tried = []
+    proc_hide = set()
     # 다음 후보는 몸이 든 모델만 (설린: 찻잔만 든 모델이 동작은 붙어서 뽑혔는데 그림이 비었어요)
     cands = [body] + [o for o in others if looks_like_body(o)][:4]
     best = None
@@ -1178,12 +1577,18 @@ def main():
             )
         loaded = load_body(opts, cand, attaches)
         arms, meshes, side, notes = loaded
+        if opts["slots"].strip().lower() in ("procedural", "procedural-prop"):
+            kind = "prop" if opts["slots"].strip().lower().endswith("prop") else "body"
+            opts["slots"], proc_hide = make_procedural(meshes, kind)
+            notes.append(f"procedural\t{opts['slots']}")
         actions, chosen = pick_for(arms, opts, attaches)
         idle_name = next((n2 for s2, n2 in chosen if s2 == "idle"), None)
         arm = main_arm(arms)
-        ratio = (
-            body_ratio(arm, bpy.data.actions[idle_name]) if arm and idle_name else 1.0
-        )
+        # 서 있기 동작이 없는 몸은 0점 (12-04 알론소: 승리 동작 하나뿐인 Alonso_000_Body 가 1.0 으로 뽑혔어요)
+        if not idle_name:
+            ratio = 0.0
+        else:
+            ratio = body_ratio(arm, bpy.data.actions[idle_name]) if arm else 1.0
         tried.append((cand, ratio))
         if best is None or ratio > best[1]:
             best = (cand, ratio)
@@ -1204,6 +1609,21 @@ def main():
     drooped = droop_bones(arms, opts["name"])
     if drooped:
         notes.append(f"droop\t{drooped}")
+    if not opts["model-dir"]:
+        # 보스 · 동물 (12-04 검수): 큰 근육 뼈 크기 · 뒤집힌 뿌리 키 · 근육 뼈 따라가기.
+        # 실험체 91명(--model-dir)은 12-04 검수를 통과한 그대로 두려고 안 해요
+        scaled = normalize_bone_scale(arms)
+        if scaled:
+            notes.append(f"bone-scale\t{scaled}")
+            print(f"[er-render] 크기가 큰 뼈 {scaled}개를 쉬는 크기 1 로 맞춰요", flush=True)
+        held = hold_flipped_root(arms)
+        if held:
+            notes.append(f"hold-root\t{held}")
+            print(f"[er-render] 뿌리 회전 키를 껐어요 ({held}개)", flush=True)
+    muscles = capture_muscle_rest(arms)
+    if muscles:
+        notes.append(f"muscles\t{muscles}")
+        print(f"[er-render] 근육 뼈 {muscles}개를 시작 · 끝 사이에 놓아요", flush=True)
     loose = anchor_loose_bones(arms, meshes)
     MOVED.clear()
     MOVED.update(loose)
@@ -1225,6 +1645,7 @@ def main():
         if JUNK_RX.search(mesh_path(ob))
         and (not body_root or mesh_path(ob).startswith(body_root))
     )
+    FORCE_HIDE.update(proc_hide)
     # 몸 안 무기(IN_BODY_WEAPONS)는 꺼낸 모델의 기본 켜짐 값이 꺼져 있어도 보여요 (수아 게임 안 모델 망치는 기본 꺼짐)
     keep_rx = in_body_keep(opts["name"])
     rest = {

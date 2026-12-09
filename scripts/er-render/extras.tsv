@@ -1,0 +1,14 @@
+# 블서로그 12-04: 실험체가 아닌 렌더 (보스 · 야생동물). ER번호 자리에 9xx 를 써요 (게임 render-art.ts 의 BSEO_EXTRA_RENDER)
+# 번호	폴더 이름(E:\er-render\<이름>)	한국어	키 배율(실험체 키 = 1)	모델(E:\er-render\bosses\…)	자리=동작 (render_er.py --slots)
+901	boss_alpha	알파	1.0	shared\Animator\Monster_Alpha.glb	idle=Monster_Alpha_wait,attack=Monster_Alpha_atk01,q=Monster_Alpha_skill01_atk,w=Monster_Alpha_atk02,e=Monster_Alpha_skill02,death=Monster_Alpha_death
+902	boss_omega	오메가	1.0	shared\Animator\Monster_Omega.glb	idle=Monster_Alpha_wait,attack=Monster_Omega_atk01,q=Monster_Omega_atk02,w=Monster_Alpha_skill01_atk,e=Monster_Alpha_skill02,death=Monster_Omega_death
+903	boss_gamma	감마	0.85	shared\scene\Gamma_01.glb	procedural
+904	boss_wickeline	위클라인	0.9	shared\Animator\Wickline_01_LOD1.glb	idle=Wickline_01_wait,attack=Wickline_01_atk01,q=Wickline_01_ActiveSkill01,w=Wickline_01_ActiveSkill02_shot,e=Wickline_01_atk02,r=Wickline_01_ActiveSkill04_active,death=Wickline_01_death
+905	boss_lumi	루미	0.8	res\Animator\GuideRobot (1).glb	idle=Guide_Robot_Ready_Normal,attack=Guide_Robot_Battle_Attack,q=Guide_Robot_Battle_LoseCredit,w=Guide_Robot_Battle_End_Win,e=Guide_Robot_Ready_Hello,r=Guide_Robot_Ready_CreditRich,death=Guide_Robot_Battle_End_Lose
+911	wild_chicken	닭	0.45	shared\Animator\Chicken_01.glb	idle=Chicken_01_wait,attack=Chicken_01_atk02,q=Chicken_01_atk01,w=chicken_01_beware_loop,death=Chicken_01_death
+912	wild_bat	박쥐	0.55	shared\Animator\Bat_01.glb	idle=Bat_01_wait,attack=Bat_01_atk02,q=Bat_01_atk01,w=bat_01_beware_loop,death=Bat_01_death
+913	wild_boar	멧돼지	0.7	shared\Animator\Boar_01.glb	idle=Boar_01_wait,attack=Boar_01_atk02,q=Boar_01_atk01,w=Boar_01_skill01_assault,death=Boar_01_death
+914	wild_dog	들개	0.65	shared\Animator\Dog_01 (2).glb	idle=Dog_01_wait,attack=Dog_01_atk02,q=Dog_01_atk01,w=Dog_01_atk02,death=Dog_01_death
+915	wild_wolf	늑대	0.75	shared\Animator\Wolf_01.glb	idle=Wolf_01_wait,attack=Wolf_01_atk02,q=Wolf_01_atk01,w=Wolf_01_skill01,death=Wolf_01_death
+916	wild_bear	곰	1.05	shared\Animator\Bear_01.glb	idle=Bear_01_wait,attack=Bear_01_atk02,q=Bear_01_atk01,w=Bear_01_skill01,death=Bear_01_death
+921	coraline_mirror	코렐라인 거울	0.6	res\Animator\WP_Coraline_S000_SP01_Mirror.glb	procedural-prop

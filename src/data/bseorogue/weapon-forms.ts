@@ -1,0 +1,269 @@
+/*
+ * SPDX-FileCopyrightText: 2026 SG
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/**
+ * 스킬을 쓰면 무기 모습이 바뀌는 실험체 — 모습이 바뀌는 규칙 + 모습마다 효과 (12-04 SG 엑셀 '무기 모습 효과')
+ *
+ * 모습 이름은 렌더한 무기 폴더 이름 소문자 (render-manifest.ts BSEO_RENDER_FORMS, 없으면 그림은 기본 모습 그대로).
+ * undefined = 기본 모습. 효과는 Claude 추천대로(SG 가 비운 칸), 헤이즈 · 히스이 · 나딘은 SG 가 적은 대로.
+ *
+ * - 리오 31: Q 를 쓰면 장궁(기본) ↔ 단궁. 장궁 = 스킬 위력 +20%, 단궁으로 바뀌면 스피드 +1단계
+ * - 알렉스 27: E 를 쓸 때마다 권총(기본) → 표창 → 톤파 → 양손검 → 권총.
+ *   표창 = 치명타 확률 상승(기합 상태), 톤파 = 방어 · 스킬 저항 +1단계, 양손검 = 공격 +1 · 스피드 -1단계
+ * - 블레어 84: Q · W · E 를 쓸 때마다 쌍검(기본) ↔ 양날검. 쌍검으로 바뀌면 스피드 +1, 양날검으로 바뀌면 공격 +1단계
+ * - 헤이즈 58 (SG): 기본 돌격 소총. Q · W · E 를 쓰면 기관단총 → 다음 공격 위력 +30% (쓰면 돌격 소총으로).
+ *   R 을 쓰면 로켓 → 다음 Q 위력 +50% (Q 를 쓰면 돌격 소총으로)
+ * - 히스이 78 (SG): 기본 1번 칼, 궁극기(R)를 쓰면 3번 칼 (그 전투 동안). 효과는 없어요 (모습만)
+ * - 나딘 6 (SG 스킨 진화 메모): 두 번째 진화(스증딜러) 뒤로는 활 → Q 위력 +30%
+ *
+ * 모습은 실험체마다 기억하고, 교체 · 기절로 전투에서 빠지면 처음 모습으로 돌아가요 (능력 단계처럼).
+ */
+
+import { globalScene } from "#app/global-scene";
+import { getPokemonNameWithAffix } from "#app/messages";
+import { erCodeOfSpecies } from "#data/bseorogue/roster";
+import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
+import { BattlerTagType } from "#enums/battler-tag-type";
+import type { MoveId } from "#enums/move-id";
+import { MoveResult } from "#enums/move-result";
+import type { SpeciesId } from "#enums/species-id";
+import { Stat } from "#enums/stat";
+import type { Pokemon } from "#field/pokemon";
+import i18next from "i18next";
+
+/** 그림 자리 (render-art.ts BseoRenderSlot 과 같아요) */
+export type BseoFormSlot = "idle" | "attack" | "q" | "w" | "e" | "r" | "death";
+
+/** 모습이 바뀔 때 능력 단계 변화 (스탯 이름은 포켓로그 Stat 의 열쇠) */
+export interface BseoFormStatChange {
+  readonly stats: readonly ("ATK" | "DEF" | "SPATK" | "SPDEF" | "SPD")[];
+  readonly stages: number;
+}
+
+export interface BseoFormRule {
+  /** 무기 모습들 (기본 모습 다음부터) */
+  readonly forms: readonly string[];
+  /** 지금 모습 · 쓴 자리 → 다음 모습 (undefined = 기본) */
+  next(form: string | undefined, slot: BseoFormSlot): string | undefined;
+  /** 지금 모습 · 쓰는 자리 → 위력 배율 (없으면 1) */
+  power?(form: string | undefined, slot: BseoFormSlot): number;
+  /** 그 모습으로 바뀔 때 능력 단계 (기본 모습은 "") */
+  enter?: Readonly<Record<string, BseoFormStatChange>>;
+  /** 그 모습으로 바뀔 때 치명타 확률이 오르는 모습 */
+  critOn?: readonly string[];
+}
+
+/** 순서대로 돌아요: 기본 → 첫째 → … → 기본 */
+function cycle(forms: readonly string[], form: string | undefined): string | undefined {
+  const all: (string | undefined)[] = [undefined, ...forms];
+  return all[(all.indexOf(form) + 1) % all.length];
+}
+
+const DAMAGE_SLOTS: readonly BseoFormSlot[] = ["attack", "q", "w", "e", "r"];
+
+export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
+  // 리오: 장궁(기본) ↔ 단궁
+  31: {
+    forms: ["short"],
+    next: (form, slot) => (slot === "q" ? cycle(["short"], form) : form),
+    power: (form, slot) => (form === undefined && DAMAGE_SLOTS.includes(slot) ? 1.2 : 1),
+    enter: { short: { stats: ["SPD"], stages: 1 } },
+  },
+  // 알렉스: 권총 → 표창 → 톤파 → 양손검
+  27: {
+    forms: ["shriken", "tonfa", "twohandsword"],
+    next: (form, slot) => (slot === "e" ? cycle(["shriken", "tonfa", "twohandsword"], form) : form),
+    enter: {
+      tonfa: { stats: ["DEF", "SPDEF"], stages: 1 },
+      twohandsword: { stats: ["ATK"], stages: 1 },
+    },
+    critOn: ["shriken"],
+  },
+  // 블레어: 쌍검(기본) ↔ 양날검
+  84: {
+    forms: ["twinblade"],
+    next: (form, slot) => (slot === "q" || slot === "w" || slot === "e" ? cycle(["twinblade"], form) : form),
+    enter: { "": { stats: ["SPD"], stages: 1 }, twinblade: { stats: ["ATK"], stages: 1 } },
+  },
+  // 헤이즈 (SG): Q W E → 기관단총(다음 공격 +30%), R → 로켓(다음 Q +50%)
+  58: {
+    forms: ["smg", "rl"],
+    next: (form, slot) => {
+      if (slot === "r") {
+        return "rl";
+      }
+      if (slot === "q") {
+        return form === "rl" ? undefined : "smg";
+      }
+      if (slot === "w" || slot === "e") {
+        return "smg";
+      }
+      // 기본 공격: 기관단총 효과를 쓰면 돌격 소총으로, 로켓은 Q 까지 그대로
+      return slot === "attack" && form === "smg" ? undefined : form;
+    },
+    power: (form, slot) => {
+      if (form === "smg" && DAMAGE_SLOTS.includes(slot)) {
+        return 1.3;
+      }
+      return form === "rl" && slot === "q" ? 1.5 : 1;
+    },
+  },
+  // 히스이 (SG): 기본 1번 칼, R 을 쓰면 3번 칼
+  78: {
+    forms: ["sword03"],
+    next: (form, slot) => (slot === "r" ? "sword03" : form),
+  },
+};
+
+/** 나딘: 두 번째 스킨 진화(스증딜러) 뒤로는 활 (SG 12-04 엑셀 스킨 진화 메모) */
+const NADINE = 6;
+const NADINE_BOW = "bow";
+
+/** 스킨 진화 단계 (0 기본 · 1 · 2), 실험체가 아니면 -1 (roster.ts: 종 번호 = 1030 + ER 번호 × 3 + 단계) */
+export function bseoSkinStage(speciesId: SpeciesId): number {
+  return erCodeOfSpecies(speciesId) == null ? -1 : (speciesId - 1030) % 3;
+}
+
+/** 그 종의 처음 모습 (나딘 두 번째 진화 = 활, 나머지 undefined) */
+export function bseoBaseForm(speciesId: SpeciesId): string | undefined {
+  return erCodeOfSpecies(speciesId) === NADINE && bseoSkinStage(speciesId) === 2 ? NADINE_BOW : undefined;
+}
+
+/** 루미(안내 로봇) 렌더 번호 · 경계 모드 2단계 그림 (lumi-finale.ts 가 바꿔요) */
+const LUMI_RENDER = 905;
+
+/** 규칙이 있는 실험체의 모습 이름들 (그림을 불러올 것, 렌더 번호) */
+export function bseoFormNames(code: number): readonly string[] {
+  if (code === NADINE) {
+    return [NADINE_BOW];
+  }
+  if (code === LUMI_RENDER) {
+    return ["alert"];
+  }
+  return BSEO_FORM_RULES[code]?.forms ?? [];
+}
+
+/** 실험체마다 지금 모습 (없으면 처음 모습) */
+const current = new WeakMap<object, string | undefined>();
+
+export function bseoWeaponForm(actor: object, speciesId: SpeciesId): string | undefined {
+  return current.has(actor) ? current.get(actor) : bseoBaseForm(speciesId);
+}
+
+/** 모습을 직접 정해요 (루미 경계 모드 2단계) */
+export function setBseoWeaponForm(actor: object, form: string | undefined): void {
+  current.set(actor, form);
+}
+
+/** 전투에서 빠질 때 (교체 · 기절 · 전투 끝) 처음 모습으로 */
+export function resetBseoWeaponForm(actor: object): void {
+  current.delete(actor);
+}
+
+/** 그 기술이 어느 자리인지 (Q W E R, 아니면 기본 공격) */
+export function bseoMoveSlot(speciesId: SpeciesId, moveId: MoveId): BseoFormSlot {
+  const key = bseoSkillVoiceKey(speciesId, moveId);
+  return key === "q" || key === "w" || key === "e" || key === "r" ? key : "attack";
+}
+
+/** 위력 배율: 지금 모습으로 이 기술을 쓸 때 (모습이 바뀌기 전 모습 기준) */
+export function bseoWeaponFormPower(actor: object, speciesId: SpeciesId, moveId: MoveId): number {
+  const code = erCodeOfSpecies(speciesId);
+  if (code == null) {
+    return 1;
+  }
+  const slot = bseoMoveSlot(speciesId, moveId);
+  const form = bseoWeaponForm(actor, speciesId);
+  if (code === NADINE) {
+    return form === NADINE_BOW && slot === "q" ? 1.3 : 1;
+  }
+  return BSEO_FORM_RULES[code]?.power?.(form, slot) ?? 1;
+}
+
+/** 모습이 바뀐 결과 (바뀌었을 때 효과를 걸 때 씀) */
+export interface BseoFormChange {
+  from: string | undefined;
+  to: string | undefined;
+  stat: BseoFormStatChange | undefined;
+  crit: boolean;
+}
+
+/** 기술을 다 쓴 뒤: 다음 모습으로 (바뀌었으면 그 변화, 아니면 null) */
+export function advanceBseoWeaponForm(actor: object, speciesId: SpeciesId, slot: BseoFormSlot): BseoFormChange | null {
+  const code = erCodeOfSpecies(speciesId);
+  const rule = code == null ? undefined : BSEO_FORM_RULES[code];
+  if (!rule) {
+    return null;
+  }
+  const from = bseoWeaponForm(actor, speciesId);
+  const to = rule.next(from, slot);
+  current.set(actor, to);
+  if (to === from) {
+    return null;
+  }
+  return { from, to, stat: rule.enter?.[to ?? ""], crit: !!to && !!rule.critOn?.includes(to) };
+}
+
+/** 모습 이름 (안내 문구). 기본 모습은 실험체마다 */
+const FORM_NAMES: Readonly<Record<string, string>> = {
+  short: "단궁",
+  shriken: "표창",
+  tonfa: "톤파",
+  twohandsword: "양손검",
+  twinblade: "양날검",
+  smg: "기관단총",
+  rl: "로켓",
+  sword03: "3번 칼",
+  bow: "활",
+};
+const BASE_NAMES: Readonly<Record<number, string>> = {
+  31: "장궁",
+  27: "권총",
+  84: "쌍검",
+  58: "돌격 소총",
+  78: "1번 칼",
+  6: "석궁",
+};
+
+export function bseoFormName(code: number, form: string | undefined): string {
+  return form ? (FORM_NAMES[form] ?? form) : (BASE_NAMES[code] ?? "");
+}
+
+/**
+ * 기술이 끝났을 때 (move-end-phase.ts): 방금 성공한 기술의 자리로 모습을 바꾸고, 바뀌었으면 효과 (능력 단계 · 치명타) + 안내
+ */
+export function bseoAfterMove(pokemon: Pokemon): void {
+  const speciesId = pokemon.species.speciesId;
+  const code = erCodeOfSpecies(speciesId);
+  if (code == null || !BSEO_FORM_RULES[code]) {
+    return;
+  }
+  const last = pokemon.getLastXMoves(1)[0];
+  if (!last || last.result !== MoveResult.SUCCESS) {
+    return;
+  }
+  const change = advanceBseoWeaponForm(pokemon, speciesId, bseoMoveSlot(speciesId, last.move));
+  if (!change || !pokemon.isActive(true)) {
+    return;
+  }
+  const { phaseManager } = globalScene;
+  phaseManager.queueMessage(
+    i18next.t("battle:bseoWeaponForm", {
+      pokemonName: getPokemonNameWithAffix(pokemon),
+      formName: bseoFormName(code, change.to),
+    }),
+  );
+  if (change.stat) {
+    const stages = change.stat.stages;
+    phaseManager.unshiftNew("StatStageChangePhase", {
+      battlerIndex: pokemon.getBattlerIndex(),
+      changes: change.stat.stats.map(s => ({ stat: Stat[s], stages })),
+      sourcePokemon: pokemon,
+    });
+  }
+  if (change.crit) {
+    pokemon.addTag(BattlerTagType.CRIT_BOOST);
+  }
+}

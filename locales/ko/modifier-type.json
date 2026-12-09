@@ -116,7 +116,7 @@
       "description": "어느 특정 실험체를 폼 체인지시킨다."
     },
     "FusePokemonModifierType": {
-      "description": "두 실험체를 결합시킨다. (패시브 변환, 종족값과 역할군 분배, 스킬폭 공유)"
+      "description": "두 실험체를 결합시킨다. (패시브 변환, 기본 능력치와 역할군 분배, 스킬폭 공유)"
     },
     "TerastallizeModifierType": {
       "name": "테라피스 {{teraType}}",
@@ -254,17 +254,17 @@
     },
     "SCOPE_LENS": {
       "name": "초점렌즈",
-      "description": "약점이 보이는 렌즈. 지니게 한 실험체의 스킬이 급소에 맞기 쉬워진다."
+      "description": "약점이 보이는 렌즈. 지니게 한 실험체의 스킬이 치명타가 나기 쉬워진다."
     },
     "DIRE_HIT": {
       "name": "치명타 강화제",
       "extra": {
-        "raises": "급소율"
+        "raises": "치명타 확률"
       }
     },
     "LEEK": {
       "name": "대파",
-      "description": "매우 길고 단단한 줄기. 파오리에게 지니게 하면 스킬이 급소에 맞기 쉬워진다."
+      "description": "매우 길고 단단한 줄기. 파오리에게 지니게 하면 스킬이 치명타가 나기 쉬워진다."
     },
     "EVIOLITE": {
       "name": "진화의휘석",

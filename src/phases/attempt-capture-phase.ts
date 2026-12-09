@@ -1,3 +1,4 @@
+import { BSEO } from "#app/bseorogue";
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { audioManager } from "#app/global-audio-manager";
 import { timedEventManager } from "#app/global-event-manager";
@@ -245,10 +246,16 @@ export class AttemptCapturePhase extends PokemonPhase {
 
     globalScene.currentBattle.lastUsedPokeball = this.pokeballType;
     this.removePb();
-    // 블서로그: 실패가 쌓여요 → 확정까지 몇 번 남았는지 알려 줘요
+    // 블서로그: 실패가 쌓여요 → 확정까지 몇 번 남았는지 알려 줘요 (확정을 끄면 '뿌리쳤다!' 만)
     globalScene.bseoCatchFails++;
+    const failKey =
+      BSEO.catchGuaranteedThrow <= 0
+        ? "battle:bseoCatchFailedPlain"
+        : bseoNextThrowGuaranteed()
+          ? "battle:bseoCatchFailedNextSure"
+          : "battle:bseoCatchFailed";
     globalScene.phaseManager.queueMessage(
-      i18next.t(bseoNextThrowGuaranteed() ? "battle:bseoCatchFailedNextSure" : "battle:bseoCatchFailed", {
+      i18next.t(failKey, {
         pokemonName: pokemon.getNameToRender(),
         count: bseoThrowsUntilGuaranteed(),
       }),
@@ -259,8 +266,9 @@ export class AttemptCapturePhase extends PokemonPhase {
   catch() {
     const { gameData, phaseManager, pokemonInfoContainer, ui } = globalScene;
     const pokemon = this.getPokemon() as EnemyPokemon;
-    // 블서로그: 잡으면 실패 횟수는 처음부터
+    // 블서로그: 잡으면 실패 횟수는 처음부터 · 이 판은 '시작 3명으로만' 이 아니게 돼요 (이터니티 조건)
     globalScene.bseoCatchFails = 0;
+    globalScene.bseoRunRecruited = true;
 
     const speciesForm = pokemon.fusionSpecies ? pokemon.getFusionSpeciesForm() : pokemon.getSpeciesForm();
 

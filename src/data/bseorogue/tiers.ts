@@ -56,10 +56,42 @@ export function unlockedTier(): number {
   }
 }
 
-/** 지금 판의 티어로 클래식을 깼을 때: 다음 티어를 열고, 새로 열렸으면 그 티어를 돌려줘요 */
-export function unlockNextTier(): number | null {
+/** 판 기록 (이터니티 조건을 볼 때 씀) */
+export interface BseoRunRecord {
+  /** 우리 실험체가 한 번이라도 기절했는지 */
+  fainted: boolean;
+  /** 판 중에 실험체를 영입했는지 */
+  recruited: boolean;
+}
+
+/**
+ * 이터니티 승급 조건 (SG 12-04 엑셀 '이터니티 조건' 1 · 4번, 둘 다 해야 승급. "추후 난이도에 따라 조건 추가")
+ * - 노 데스 클리어: 데미갓 50웨이브를 실험체가 한 번도 기절하지 않고 (부활 아이템을 써도 기절은 세요)
+ * - 시작 3명으로만: 판 중 영입 없이 시작한 실험체만으로
+ */
+export const ETERNITY_CONDITIONS: readonly { id: keyof BseoRunRecord; name: string }[] = [
+  { id: "fainted", name: "노 데스 클리어" },
+  { id: "recruited", name: "시작 3명으로만" },
+];
+
+/** 이터니티로 가는 판에서 못 채운 조건 이름들 (다음이 이터니티가 아니면 []) */
+export function eternityMissing(record: BseoRunRecord, tier = runTier): string[] {
+  if (clampTier(tier + 1) !== TIERS.length - 1 || tier === TIERS.length - 1) {
+    return [];
+  }
+  return ETERNITY_CONDITIONS.filter(c => record[c.id]).map(c => c.name);
+}
+
+/**
+ * 지금 판의 티어로 클래식을 깼을 때: 다음 티어를 열고, 새로 열렸으면 그 티어를 돌려줘요.
+ * 이터니티는 조건(ETERNITY_CONDITIONS)을 다 채워야 열려요
+ */
+export function unlockNextTier(record: BseoRunRecord = { fainted: false, recruited: false }): number | null {
   const next = clampTier(runTier + 1);
   if (next <= unlockedTier() || next === runTier) {
+    return null;
+  }
+  if (eternityMissing(record).length > 0) {
     return null;
   }
   try {

@@ -3,6 +3,7 @@ import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { FRIENDSHIP_LOSS_FROM_FAINT } from "#balance/starters";
+import { BSEO_LUMI_LINES, BSEO_LUMI_NAME, bseoLumiInPhaseTwo } from "#data/bseorogue/lumi-finale";
 import { allMoves } from "#data/data-lists";
 import { classicFinalBossDialogue } from "#data/dialogue";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
@@ -52,6 +53,10 @@ export class FaintPhase extends PokemonPhase {
       this.end();
       return;
     }
+    // 블서로그: 이 판에 기절이 있었어요 (부활 아이템으로 살아나도 세요 · 이터니티 조건 '노 데스', SG 12-04)
+    if (this.player) {
+      globalScene.bseoRunFainted = true;
+    }
     if (this.source) {
       faintPokemon.getTag(BattlerTagType.DESTINY_BOND)?.lapse(this.source, BattlerTagLapseType.CUSTOM);
       faintPokemon.getTag(BattlerTagType.GRUDGE)?.lapse(faintPokemon, BattlerTagLapseType.CUSTOM, this.source);
@@ -88,6 +93,9 @@ export class FaintPhase extends PokemonPhase {
 
     if (globalScene.currentBattle.isClassicFinalBoss && !this.player) {
       this.handleFinalBossFaint();
+    } else if (!this.player && bseoLumiInPhaseTwo(this.getPokemon())) {
+      // 블서로그 12-04: 루미 2단계를 이기면 쓰러지기 전에 한마디 (lumi-finale.ts)
+      globalScene.ui.showDialogue(BSEO_LUMI_LINES.defeated, BSEO_LUMI_NAME, null, () => this.doFaint());
     } else {
       this.doFaint();
     }

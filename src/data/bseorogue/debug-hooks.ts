@@ -1,0 +1,91 @@
+/*
+ * SPDX-FileCopyrightText: 2026 SG
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/**
+ * 개발 서버 전용 검수 도구 (12-04 SG "게임에 적용했을때 확실히 검수해줘 깨진부분이나 오류있는지")
+ *
+ * 브라우저 검사(scripts/browser-check/extras_check.py)가 전투 화면에서 진짜 게임 코드로
+ * 보스 · 야생동물 · 무기 모습 · 코렐라인 거울 그림을 띄우고 동작을 차례로 재생해 봐요.
+ * battle-scene.ts 가 import.meta.env.DEV 일 때만 window.__bseoDebug 로 꺼내요 (배포 판에는 없음)
+ */
+
+import { globalScene } from "#app/global-scene";
+import { speciesDataRegistry } from "#app/global-species-data-registry";
+import {
+  type BseoRenderSlot,
+  bseoRenderPropSprite,
+  playBseoRenderAction,
+  playBseoRenderIdle,
+} from "#data/bseorogue/render-art";
+import { bseoSpeciesId } from "#data/bseorogue/roster";
+import { setBseoWeaponForm } from "#data/bseorogue/weapon-forms";
+import { SpeciesId } from "#enums/species-id";
+import type { Pokemon } from "#field/pokemon";
+
+function fieldPokemon(player: boolean): Pokemon | undefined {
+  return (player ? globalScene.getPlayerField() : globalScene.getEnemyField())[0];
+}
+
+function resolveSpecies(species: string | number): SpeciesId | null {
+  if (typeof species === "number") {
+    return species >= 1000 ? (species as SpeciesId) : bseoSpeciesId(species);
+  }
+  const id = (SpeciesId as unknown as Record<string, number>)[species];
+  return id == null ? null : (id as SpeciesId);
+}
+
+export const bseoDebug = {
+  /** 전투 자리 실험체를 다른 종으로 바꾸고 그림을 받아 서 있기까지 (ER 번호 · SpeciesId 숫자 · "BSEO_ALPHA" 같은 이름) */
+  async setSpecies(player: boolean, species: string | number): Promise<string> {
+    const pokemon = fieldPokemon(player);
+    const id = resolveSpecies(species);
+    if (!pokemon || id == null) {
+      return `없음: ${species}`;
+    }
+    pokemon.species = speciesDataRegistry.getSpecies(id);
+    pokemon.resetSummonData();
+    await pokemon.loadAssets();
+    // 렌더 묶음은 로더가 끝날 때 만들어져요
+    if (!globalScene.load.isLoading()) {
+      globalScene.load.start();
+    }
+    for (let i = 0; i < 60 && globalScene.load.isLoading(); i++) {
+      await new Promise(r => setTimeout(r, 100));
+    }
+    pokemon.playAnim();
+    return `${pokemon.species.name} (${id})`;
+  },
+  /** 그 자리 동작 한 번 (서 있기로 돌아와요) */
+  play(player: boolean, slot: BseoRenderSlot): boolean {
+    const pokemon = fieldPokemon(player);
+    return !!pokemon && playBseoRenderAction(pokemon, pokemon.species.speciesId, slot);
+  },
+  /** 무기 모습을 직접 (루미 alert · 헤이즈 rl 등) */
+  setForm(player: boolean, form: string | null): boolean {
+    const pokemon = fieldPokemon(player);
+    if (!pokemon) {
+      return false;
+    }
+    setBseoWeaponForm(pokemon, form ?? undefined);
+    return playBseoRenderIdle(pokemon, pokemon.species.speciesId);
+  },
+  /** 지금 그림 상태 (텍스처 · 동작 · 거울) */
+  probe(player: boolean): Record<string, unknown> | null {
+    const pokemon = fieldPokemon(player);
+    if (!pokemon) {
+      return null;
+    }
+    const sprite = pokemon.getSprite();
+    const prop = bseoRenderPropSprite(pokemon);
+    return {
+      species: pokemon.species.speciesId,
+      tex: sprite.texture.key,
+      anim: sprite.anims.currentAnim?.key ?? null,
+      w: Math.round(sprite.displayWidth),
+      h: Math.round(sprite.displayHeight),
+      prop: prop ? { anim: prop.anims.currentAnim?.key ?? null, x: prop.x, y: prop.y } : null,
+    };
+  },
+};

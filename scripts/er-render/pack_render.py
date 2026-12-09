@@ -45,18 +45,34 @@ MAX_SIDE = 4096
 
 
 def load_codes(root: Path) -> dict[str, int]:
-    """characters.tsv: 게임 안 이름(소문자) → ER 번호"""
-    for p in (root / "scripts" / "characters.tsv", Path(__file__).with_name("characters.tsv")):
+    """characters.tsv: 게임 안 이름(소문자) → ER 번호 (+ extras.tsv 보스 · 야생동물 9xx)"""
+    out: dict[str, int] = {}
+    for name in ("characters.tsv", "extras.tsv"):
+        for p in (root / "scripts" / name, Path(__file__).with_name(name)):
+            if p.exists():
+                for line in p.read_text(encoding="utf-8-sig").splitlines():
+                    if not line.strip() or line.startswith("#"):
+                        continue
+                    cols = line.split("\t")
+                    if len(cols) >= 2 and cols[0].strip().isdigit():
+                        out[cols[1].strip().lower()] = int(cols[0])
+                break
+    if not out:
+        raise SystemExit("characters.tsv 를 못 찾았어요")
+    return out
+
+
+def load_heights(root: Path) -> dict[str, float]:
+    """extras.tsv 넷째 칸: 키 배율 (실험체 키 = 1, 12-04 닭 0.45 · 곰 1.05 …). 없으면 1"""
+    for p in (root / "scripts" / "extras.tsv", Path(__file__).with_name("extras.tsv")):
         if p.exists():
             out = {}
             for line in p.read_text(encoding="utf-8-sig").splitlines():
-                if not line.strip() or line.startswith("#"):
-                    continue
                 cols = line.split("\t")
-                if len(cols) >= 2 and cols[0].strip().isdigit():
-                    out[cols[1].strip().lower()] = int(cols[0])
+                if line.strip() and not line.startswith("#") and len(cols) >= 4 and cols[0].strip().isdigit():
+                    out[cols[1].strip().lower()] = float(cols[3])
             return out
-    raise SystemExit("characters.tsv 를 못 찾았어요")
+    return {}
 
 
 def solid_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -112,8 +128,10 @@ def pack(pieces: list[Image.Image | None], width: int = ATLAS_W) -> tuple[list[t
     return spots, y + row_h + PAD
 
 
-def pack_view(render: Path, view: str, slots: list[tuple[str, int]], k: float) -> tuple[Image.Image, dict]:
-    scale = k * VIEW_H[view] / RENDER_UNIT
+def pack_view(
+    render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float = 1.0
+) -> tuple[Image.Image, dict]:
+    scale = k * VIEW_H[view] * height / RENDER_UNIT
     idle0 = Image.open(render / view / "idle" / "00.png").convert("RGBA")
     ax, ay, foot_w = anchor_of(idle0)
     ax, ay = ax * scale, ay * scale
@@ -180,6 +198,7 @@ def main() -> None:
     ap.add_argument("--quality", type=int, default=80)
     args = ap.parse_args()
     codes = load_codes(args.root)
+    heights = load_heights(args.root)
     only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "preview").mkdir(exist_ok=True)
@@ -212,7 +231,7 @@ def main() -> None:
                     print(f"[{i}/{len(dirs)}] {name} {label}: 서 있기 그림이 없어요, 건너뜀", flush=True)
                     continue
                 t = time.time()
-                sheet, data = pack_view(render, view, slots, args.k)
+                sheet, data = pack_view(render, view, slots, args.k, heights.get(name, 1.0))
                 data["name"] = cdir.name
                 webp = args.out / f"{code}_{label}.webp"
                 sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)
