@@ -10,6 +10,8 @@
 #   렌더만:  run-character.ps1 -Name Eleven -RenderOnly  (render-eleven.bat, 이미 꺼낸 export 로 2~5분)
 #   기본 스킨만: run-character.ps1 -Name Jackie -Lean     (run-all.ps1 이 써요: 다른 스킨 · 로비 소품 · 스킬 소품은 안 꺼내서 1분쯤)
 #   모델 이름이 다르면: -Model Debi  (결과 폴더는 -Name, 모델 · 동작 찾기는 -Model. characters.tsv 넷째 칸)
+#   스킨 진화:  -Skins 3,5  (12-10, skins-1210.ps1 이 써요) 그 스킨 모델만 꺼내 E:\er-render\skins\<이름>\export,
+#                렌더는 스킨마다 E:\er-render\skins\<이름>_s1\render · <이름>_s2\render (진화 1 · 2, 무기 모습도 forms\<무기>)
 #   무기 정하기: -Weapon Snipe  (동작 이름의 무기 마디. + 로 여럿이면 첫째가 기본, 나머지는 render\forms\<무기>\ 에 따로
 #                — 스킬에 따라 무기가 바뀌는 실험체: 알렉스 · 리오 · 헤이즈. characters.tsv 다섯째 칸)
 #
@@ -28,17 +30,21 @@ param(
     [string]$Model = "",
     [string]$Weapon = "",
     [switch]$Raw,
+    [string]$Skins = "",
     [switch]$CheckOnly
 )
 
 $ErrorActionPreference = "Continue"
 $started = Get-Date
-$work = Join-Path $Root $Name.ToLower()
+# 스킨 진화(-Skins 3,5): 진화 단계 1 · 2 의 스킨 번호 (0 = 없음)
+$skinList = @($Skins -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "^\d+$" } | ForEach-Object { [int]$_ })
+$skinBase = Join-Path $Root "skins"
+$work = if ($skinList.Count -gt 0) { Join-Path $skinBase $Name.ToLower() } else { Join-Path $Root $Name.ToLower() }
 $logs = Join-Path $Root "logs"
 $tmp = Join-Path $Root "tmp"
 New-Item -ItemType Directory -Force -Path $work, $logs, $tmp | Out-Null
 $stamp = $started.ToString("MMdd-HHmm")
-$tag = if ($CheckOnly) { "check" } else { $Name.ToLower() }
+$tag = if ($CheckOnly) { "check" } elseif ($skinList.Count -gt 0) { $Name.ToLower() + "-skins" } else { $Name.ToLower() }
 Start-Transcript -Path (Join-Path $logs "run-$tag-$stamp.txt") | Out-Null
 
 # 임시 파일도 C 드라이브 말고 E:\er-render\tmp 로
@@ -167,10 +173,17 @@ function Export-Animators($pattern, $step) {
 # -Lean: 기본 스킨(S000)만. 다른 스킨(_S001~) · 로비 소품 · 스킬 소품(_ANY_ · _SP01) · 이펙트 · 무덤 등은 안 꺼내요
 $leanRx = "(?i)^(?!fx)(?!.*_S0*[1-9]\d*(_|$| ))(?!.*(lobby|wp_special|wpl_|slayer_|merge_|projectile|craft_|grave_|_any_|_sp\d))(?=.*$nameRx)"
 $exportRx = if ($Lean) { $leanRx } else { "(?i)^(?!fx)(?=.*$nameRx)" }
+# -Skins: 그 스킨 몸 · 로비 몸(L_) · 스킨 무기(WP_<이름>_S00n_R/L_*)만. 스킬 소품 · 이펙트 · 로비 소품은 빼요
+$wantSkins = @($skinList | Where-Object { $_ -gt 0 })
+if ($skinList.Count -gt 0) {
+    if ($wantSkins.Count -eq 0) { Say "진화 스킨이 없어요 ($Skins)"; Finish 0 "no-skin" }
+    $skinAlt = ($wantSkins | ForEach-Object { "$_" }) -join "|"
+    $exportRx = "(?i)^(?!fx)(?!.*(wp_special|wpl_|_sp\d|lobby|_any_|projectile|grave_|craft_|merge_|slayer_))(?=.*(?<![A-Za-z])${match}_S0*($skinAlt)(?![0-9]))"
+}
 if ($RenderOnly) { Say "렌더만: 이미 꺼낸 모델을 써요 ($export)" } else { Export-Animators $exportRx "1" }
 $glbs = @(Get-ChildItem -Path $export -Recurse -Filter *.glb -ErrorAction SilentlyContinue)
 
-if ($glbs.Count -eq 0 -and -not $RenderOnly -and (Test-Path $names)) {
+if ($glbs.Count -eq 0 -and -not $RenderOnly -and $skinList.Count -eq 0 -and (Test-Path $names)) {
     # 모델 이름에 실험체 이름이 없으면: Resources 경로에 이름이 든 프리팹 이름으로 다시
     $cands = @(Get-Content -Path $names -Encoding UTF8 | Where-Object { $_ -like "Resource`t*" -and $_ -match "(?i)$match" } |
         ForEach-Object { ($_ -split "`t")[1].Split("/")[-1] } | Where-Object { $_ } | Select-Object -Unique)
@@ -208,12 +221,14 @@ if (Test-Path $rig) {
 # ---------------------------------------------------------------- 렌더
 $weapons = @($Weapon -split "\+" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
+$skinTag = "S000"
 function Render-With($engine, $out, $w) {
     $t0 = Get-Date
-    Say ("블렌더: 렌더 시작 ({0}{1})" -f $engine, $(if ($w) { ", 무기 $w" } else { "" }))
+    Say ("블렌더: 렌더 시작 ({0}{1}{2})" -f $engine, $(if ($w) { ", 무기 $w" } else { "" }), $(if ($skinTag -ne "S000") { ", 스킨 $skinTag" } else { "" }))
     $tag = if ($w) { "-$w" } else { "" }
+    if ($skinTag -ne "S000") { $tag = "-$skinTag$tag" }
     $log = Join-Path $logs "blender-$($Name.ToLower())$tag-$engine-$stamp.txt"
-    $argList = @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", "S000", "--out", $out, "--engine", $engine)
+    $argList = @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", $skinTag, "--out", $out, "--engine", $engine)
     if ($w) { $argList += @("--weapon", $w) }
     $code = Run $Blender $argList $log
     $sheet = Join-Path $out "sheet_front.png"
@@ -223,6 +238,36 @@ function Render-With($engine, $out, $w) {
 }
 
 $first = if ($weapons.Count -gt 0) { $weapons[0] } else { "" }
+if ($skinList.Count -gt 0) {
+    # 스킨 진화: 단계마다 (1 · 2) 그 스킨으로 기본 무기 + 다른 무기 모습
+    $summary = @("실험체: $Name (스킨 진화 $Skins)", "입력: $source", "꺼낸 모델 $($glbs.Count)개: " + (($glbs | ForEach-Object { $_.Name }) -join ", "))
+    $okCount = 0
+    for ($stage = 1; $stage -le $skinList.Count; $stage++) {
+        $sn = $skinList[$stage - 1]
+        if ($sn -le 0) { continue }
+        $skinTag = "S{0:D3}" -f $sn
+        $stageDir = Join-Path $skinBase ("{0}_s{1}" -f $Name.ToLower(), $stage)
+        $out = Join-Path $stageDir "render"
+        Remove-Item -Recurse -Force -Path $out -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+        $ok1 = Render-With $Engine $out $first
+        if ($ok1 -and $weapons.Count -gt 1) {
+            foreach ($w in $weapons[1..($weapons.Count - 1)]) {
+                if (-not (Render-With $Engine (Join-Path $out ("forms\" + $w)) $w)) { Say "스킨 $skinTag 무기 $w 렌더는 안 됐어요" }
+            }
+        }
+        $state = if ($ok1) { "ok" } else { "render-failed" }
+        Set-Content -Path (Join-Path $stageDir "done.txt") -Value "$state $skinTag" -Encoding UTF8
+        $summary += "진화 $stage ($skinTag): " + $(if ($ok1) { "됨" } else { "안 됨" })
+        $act = Join-Path $out "actions.txt"
+        if (Test-Path $act) { $summary += (Get-Content $act -Encoding UTF8 | Where-Object { $_ -match "^(body|weapon|pick)\t" } | ForEach-Object { "  $_" }) }
+        if ($ok1) { $okCount++ }
+    }
+    $summary += "시간: $([int]((Get-Date) - $started).TotalMinutes)분"
+    Set-Content -Path (Join-Path $work "결과.txt") -Value $summary -Encoding UTF8
+    Say "끝. 스킨 $okCount / $($wantSkins.Count) 렌더 됨: $skinBase"
+    if ($okCount -eq $wantSkins.Count) { Finish 0 "ok" } elseif ($okCount -gt 0) { Finish 0 "partial" } else { Finish 3 "render-failed" }
+}
 $rendered = Render-With $Engine $render $first
 $usedEngine = $Engine
 if (-not $rendered -and $Engine -ne "CYCLES") {

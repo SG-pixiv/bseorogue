@@ -489,3 +489,36 @@ assert "mirka" not in er_glb.WEAPON_TURN
 m = er_glb._node_matrix({"rotation": [0.0, 0.0, 0.7071068, 0.7071068]})
 assert abs(m[1, 0] - 1.0) < 1e-6  # Z 90° 면 무기 X 가 Y 로 → grip 만큼 Y 로 밀어요
 print("er_glb 공용 무기 돌리기 검사 통과")
+
+
+# ---------------------------------------------------------------- 스킨 진화 렌더 (12-10)
+# 재키 S003 · S005 를 한 폴더에 꺼내요: 다른 스킨 몸은 다음 후보에도 없고, 무기는 정한 무기 것만
+d = tempfile.mkdtemp()
+mk(d, "Jackie_S003.glb", ["Jackie_S003/Jackie_S003_Body", "Jackie_S003/Jackie_S003_Face"], 400)
+mk(d, "L_Jackie_S005.glb", ["L_Jackie_S005/Jackie_S005_Body", "L_Jackie_S005/Jackie_S005_Hair"], 900)
+mk(d, "Jackie_S005.glb", ["Jackie_S005/Jackie_S005_Body", "Jackie_S005/Jackie_S005_Face"], 500)
+for f in (
+    "WP_Jackie_S005_L_Axe.glb",
+    "WP_Jackie_S005_L_DualSword.glb",
+    "WP_Jackie_S005_R_DualSword.glb",
+    "WP_Jackie_S005_R_OneHandSword.glb",
+):
+    touch(d, f)
+others = []
+body, att = er_glb.choose_models(d, "Jackie", "S003", others, "Axe")
+assert os.path.basename(body) == "Jackie_S003.glb", body
+assert others == [] and att == [], (others, att)
+others = []
+body, att = er_glb.choose_models(d, "Jackie", "S005", others, "Axe")
+assert os.path.basename(body) == "L_Jackie_S005.glb", body
+assert [os.path.basename(o) for o in others] == ["Jackie_S005.glb"], others
+assert [(os.path.basename(a[0]), a[1]) for a in att] == [("WP_Jackie_S005_L_Axe.glb", "Weapon_L")], att
+_, att = er_glb.choose_models(d, "Jackie", "S005", None, "DualSword")
+assert [os.path.basename(a[0]) for a in att] == ["WP_Jackie_S005_L_DualSword.glb", "WP_Jackie_S005_R_DualSword.glb"], att
+# 정한 무기 것이 없으면 예전처럼 손마다 하나
+_, att = er_glb.choose_models(d, "Jackie", "S005", None, "Bow")
+assert len(att) == 2, att
+# 그 스킨 몸이 없으면 몸 없음 (요한 S003: 다른 스킨으로 그리지 않아요)
+body, _ = er_glb.choose_models(d, "Jackie", "S004", [], "Axe")
+assert body is None, body
+print("er_glb 스킨 진화 고르기 검사 통과")

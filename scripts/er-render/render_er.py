@@ -1514,7 +1514,7 @@ def main():
     others = []
     if opts["model-dir"]:
         body, attaches = choose_models(
-            opts["model-dir"], opts["name"], opts["skin"], others
+            opts["model-dir"], opts["name"], opts["skin"], others, opts["weapon"]
         )
         if not body:
             raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")

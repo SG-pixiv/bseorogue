@@ -6,19 +6,23 @@
 #   pack-render.bat 더블클릭. 89명 10~20분. 렌더 그림 · 모델은 안 바꾸고 읽기만 해요
 #
 #   -Only eleven,jackie  몇 명만     -K 3  게임 칸 1 = 몇 픽셀     -Quality 75  WebP 품질
+#   -Src E:\er-render\skins -Name pack-skins  다른 렌더 폴더 (12-10 스킨 진화) → E:\er-render\pack-skins\ · pack-skins.zip
 
 param(
     [string]$Root = "E:\er-render",
     [string]$Only = "",
     [double]$K = 3,
-    [int]$Quality = 75
+    [int]$Quality = 75,
+    [string]$Src = "",
+    [string]$Name = "pack"
 )
 
 $ErrorActionPreference = "Continue"
-$out = Join-Path $Root "pack"
-$log = Join-Path $Root "pack-log.txt"
-$zip = Join-Path $Root "pack.zip"
-Remove-Item -Path $log, (Join-Path $Root "pack-done.txt") -ErrorAction SilentlyContinue
+$out = Join-Path $Root $Name
+$log = Join-Path $Root "$Name-log.txt"
+$zip = Join-Path $Root "$Name.zip"
+$src = if ($Src) { $Src } else { $Root }
+Remove-Item -Path $log, (Join-Path $Root "$Name-done.txt") -ErrorAction SilentlyContinue
 
 function Say($msg) {
     $line = "[{0}] {1}" -f (Get-Date).ToString("MM-dd HH:mm:ss"), $msg
@@ -26,7 +30,7 @@ function Say($msg) {
     Add-Content -Path $log -Value $line -Encoding UTF8
 }
 function Finish($state) {
-    Set-Content -Path (Join-Path $Root "pack-done.txt") -Value $state -Encoding UTF8
+    Set-Content -Path (Join-Path $Root "$Name-done.txt") -Value $state -Encoding UTF8
     exit 0
 }
 
@@ -61,7 +65,7 @@ if (-not (Test-Path $script)) { Say "없음: $script"; Finish "no-script" }
 Say "그림 묶기 시작 (k=$K, 품질 $Quality) → $out"
 $exe = $py[0]
 $rest = @($py | Select-Object -Skip 1)
-$args2 = @("-X", "utf8", "-I", "-B", $script, $Root, $out, "--k", "$K", "--quality", "$Quality")
+$args2 = @("-X", "utf8", "-I", "-B", $script, $src, $out, "--k", "$K", "--quality", "$Quality")
 if ($Only) { $args2 += @("--only", $Only) }
 $t = Get-Date
 & $exe @rest @args2 2>&1 | ForEach-Object {

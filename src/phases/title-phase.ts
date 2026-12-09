@@ -43,7 +43,11 @@ export class TitlePhase extends Phase {
     globalScene.ui.fadeIn(250);
 
     const now = new Date();
-    if (now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 15)) {
+    // 블서로그 12-10 검수: 겨울 · 할로윈 타이틀 곡(winter_title · halloween_title)은 포켓로그 파일이라 없어서
+    // 12월 ~ 1월 15일 · 10월 20일 ~ 11월 5일에 타이틀이 조용했어요 (404) → 늘 이터널 리턴 로비 곡
+    if (BSEO.classicOnly) {
+      audioManager.playBgm("title", true);
+    } else if (now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 15)) {
       audioManager.playBgm("winter_title", true);
     } else if ((now.getMonth() === 9 && now.getDate() >= 20) || (now.getMonth() === 10 && now.getDate() <= 5)) {
       audioManager.playBgm("halloween_title", true);

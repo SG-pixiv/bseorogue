@@ -114,9 +114,11 @@ WEAPON_RX = re.compile(
 DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
 
-def choose_models(folder, name, skin="S000", others=None):
+def choose_models(folder, name, skin="S000", others=None, weapon=None):
     """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]. others 에 리스트를 주면 다음 후보 몸 모델들을 순서대로 넣어요
-    (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka)"""
+    (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka).
+    12-10 스킨 진화 렌더: 다른 스킨(S003 · S005 를 한 폴더에 같이 꺼내요)의 몸은 다음 후보에도 안 넣고,
+    무기가 정해져 있으면 그 무기 것만 (재키 S005 는 손마다 도끼 · 쌍검 · 한손검 · 양손검이 다 있어요)"""
     # 번호 붙은 것(Debi (3))도 후보: 이름이 같은 다른 모델일 수 있어요 (데비 기본 스킨이 Debi (3))
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
@@ -130,7 +132,7 @@ def choose_models(folder, name, skin="S000", others=None):
         if skin == "S000":
             right_skin = not re.search(r"_S00[1-9]", text)
         else:
-            right_skin = skin in text
+            right_skin = bool(re.search(rf"(?i)_{re.escape(skin)}(?![0-9])", text))
         whole = len(keys) >= 2  # 몸 · 얼굴 · 머리가 같이 든 것
         # 한 덩어리 몸(아이작 Isaac_S000_LOD1)은 되지만 부위만 든 것(_Body · _Face · _Hair · _Chair)은 맨 뒤
         part = not whole and re.search(
@@ -153,9 +155,22 @@ def choose_models(folder, name, skin="S000", others=None):
                 f,
             )
         )
+    if skin != "S000":
+        # 그 스킨 몸이 없으면 없음 (다른 스킨 몸으로 그리면 틀린 그림이에요)
+        bodies = [b for b in bodies if b[3]]
     ranked = [b[-1] for b in sorted(bodies, reverse=True)]
     body = ranked[0] if ranked else None
     weapons = {}
+    want = _weapon_set(weapon)
+    # 정한 무기 것이 하나도 없으면 무기 종류는 안 따져요 (예전 그대로)
+    if want and not any(
+        (m := WEAPON_RX.match(f))
+        and m["name"].lower() == name.lower()
+        and m["skin"].upper() == skin.upper()
+        and m["weapon"].lower() in want
+        for f in files
+    ):
+        want = set()
     for f in files:
         m = WEAPON_RX.match(f)
         if (
@@ -165,6 +180,7 @@ def choose_models(folder, name, skin="S000", others=None):
             or "lobby" in f.lower()
             # 화살은 활 쏠 때 손에 잡는 탄이라 무기로 안 붙여요 (12-03 나딘: 석궁 대신 화살만 들었어요)
             or m["weapon"].lower() == "arrow"
+            or (want and m["weapon"].lower() not in want)
         ):
             continue
         key = m["side"].upper()

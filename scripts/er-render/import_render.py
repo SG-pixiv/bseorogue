@@ -9,6 +9,7 @@ pack_render.py 결과(폴더 또는 pack.zip)를 저장소에 넣어요
 - 서 있기 첫 장만 따로 <ER번호>_<방향>_still.webp (고르기 · 정보 화면 · 묶음을 받기 전 그림)
 - 스킬에 따라 바뀌는 다른 무기 모습 <ER번호>_<방향>_<무기 소문자>.webp · .json (블레어 twinblade 등, 서 있기 첫 장은 안 만들어요)
   --forms 27,31,84,58,78,6 (기본): 게임에 모습 규칙(weapon-forms.ts)이 있는 실험체 것만 넣어요 (12-04 헤이즈 · 히스이 · 나딘 더함)
+- 스킨 진화(12-10 skins-1210): <1000 · 2000 + ER번호>_<방향> — 게임은 진화 단계의 종이면 이 그림, 없으면 기본 스킨 그림
 - 목록 src/data/bseorogue/render-manifest.ts (자동 생성, 손으로 고치지 않아요): 실험체 · 방향마다 still 자리
 - 출처 assets/er/render/char/sources.json (pack-result.tsv 의 게임 안 이름 · 장 수)
 - 검사: JSON 자리 7개 중 idle 필수, 조각이 그림 밖으로 안 나가는지, k 가 모두 같은지
@@ -130,7 +131,8 @@ def main() -> None:
             continue
         stem = fname[:-5]
         code, view, form = int(m[1]), m[2], m[3]
-        if form and code not in form_codes:
+        # 스킨 진화 그림(1000 · 2000 + ER 번호, 12-10)도 그 실험체에 모습 규칙이 있으면
+        if form and code not in form_codes and code % 1000 not in form_codes:
             continue
         if (only and code not in only) or code in skip:
             for old in OUT.glob(f"{code}_{view}*"):

@@ -14,6 +14,7 @@
 - JSON: {"v": 1, "k": k, "slots": {"idle": [[x, y, w, h, dx, dy], ...], ...}}
   x · y · w · h = 묶음 그림 안 자리, dx · dy = 그 조각 왼쪽 위가 발 기준점에서 떨어진 거리 (모두 묶음 픽셀)
 - 실험체 번호는 scripts/characters.tsv (ER번호 · 게임 안 이름), 나오는 파일 <ER번호>_<front|back>.webp · .json
+- 스킨 진화(12-10): 폴더 <이름>_s1 · <이름>_s2 (E:\\er-render\\skins) → 번호 1000 · 2000 + ER 번호
 - 결과 요약 pack-result.tsv · 한눈에 보기 preview/<ER번호>.png (idle · 자리마다 가운데 장)
 
 ComfyUI 포터블 파이썬(Pillow · numpy 있음)으로도, 작업 공간 파이썬으로도 똑같이 돌아요.
@@ -37,6 +38,8 @@ VIEW_H = {"front": 70, "back": 95}
 # render_er.py: 한 장에 키의 1.8배 → 1024 / 1.8
 RENDER_UNIT = 1024 / 1.8
 SOLID = 16
+# 스킨 진화 그림 번호 = 단계 × 1000 + ER 번호 (render-art.ts BSEO_SKIN_RENDER_STEP 과 같게)
+SKIN_CODE_STEP = 1000
 PAD = 2
 SHADOW_ALPHA = 0.42  # 가운데 진하기 (가장자리로 옅어져요, 12-10)
 SHADOW_H = 6  # 칸 (가장 얇을 때)
@@ -231,6 +234,12 @@ def main() -> None:
         if only and name not in only:
             continue
         code = codes.get(name)
+        height = heights.get(name, 1.0)
+        # 스킨 진화 렌더 (12-10 skins-1210.ps1): E:\er-render\skins\<이름>_s1 · _s2 → 1000 · 2000 + ER 번호
+        sm = re.match(r"^(.+)_s([12])$", name)
+        if code is None and sm and sm.group(1) in codes:
+            code = int(sm.group(2)) * SKIN_CODE_STEP + codes[sm.group(1)]
+            height = heights.get(sm.group(1), 1.0)
         if code is None:
             print(f"[{i}/{len(dirs)}] {name}: characters.tsv 에 없어요, 건너뜀", flush=True)
             continue
@@ -253,7 +262,7 @@ def main() -> None:
                     print(f"[{i}/{len(dirs)}] {name} {label}: 서 있기 그림이 없어요, 건너뜀", flush=True)
                     continue
                 t = time.time()
-                sheet, data = pack_view(render, view, slots, args.k, heights.get(name, 1.0))
+                sheet, data = pack_view(render, view, slots, args.k, height)
                 data["name"] = cdir.name
                 webp = args.out / f"{code}_{label}.webp"
                 sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)

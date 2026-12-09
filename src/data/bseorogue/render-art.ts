@@ -20,7 +20,13 @@ import { globalScene } from "#app/global-scene";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
-import { BSEO_FORM_RULES, bseoBaseForm, bseoFormNames, bseoWeaponForm } from "#data/bseorogue/weapon-forms";
+import {
+  BSEO_FORM_RULES,
+  bseoBaseForm,
+  bseoFormNames,
+  bseoSkinStage,
+  bseoWeaponForm,
+} from "#data/bseorogue/weapon-forms";
 import type { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { getCachedUrl } from "#utils/fetch-utils";
@@ -88,9 +94,31 @@ export interface BseoRenderActor {
   getTintSprite(): Phaser.GameObjects.Sprite | null;
 }
 
-/** 렌더 그림이 있는 실험체의 ER 번호 (없으면 null) */
+/**
+ * 스킨 진화 그림 번호 = 진화 단계(1 · 2) × 이 수 + ER 번호 (pack_render.py SKIN_CODE_STEP, 12-10 skins-1210).
+ * 9xx 는 보스 · 야생동물 (BSEO_EXTRA_RENDER)
+ */
+export const BSEO_SKIN_RENDER_STEP = 1000;
+
+/** 그림 번호 → 규칙 · 소품을 찾을 ER 번호 (스킨 진화 그림이면 그 실험체 번호) */
+export function bseoRenderBaseCode(code: number): number {
+  return code >= BSEO_SKIN_RENDER_STEP ? code % BSEO_SKIN_RENDER_STEP : code;
+}
+
+/**
+ * 렌더 그림 번호 (없으면 null). 스킨 진화 단계(종 번호 끝)의 스킨 그림이 있으면 그것, 없으면 기본 스킨 그림
+ * (SG 12-04 엑셀: 레벨 진화 = 스킨이 바뀌어요)
+ */
 export function bseoRenderCode(speciesId: SpeciesId, view: BseoRenderView): number | null {
-  const code = erCodeOfSpecies(speciesId) ?? BSEO_EXTRA_RENDER[speciesId] ?? null;
+  const er = erCodeOfSpecies(speciesId);
+  if (er != null) {
+    const stage = bseoSkinStage(speciesId);
+    const skin = stage > 0 ? stage * BSEO_SKIN_RENDER_STEP + er : null;
+    if (skin != null && BSEO_RENDER[skin]?.[view]) {
+      return skin;
+    }
+  }
+  const code = er ?? BSEO_EXTRA_RENDER[speciesId] ?? null;
   return code != null && BSEO_RENDER[code]?.[view] ? code : null;
 }
 
@@ -117,12 +145,12 @@ export function bseoRenderAnimKey(code: number, view: BseoRenderView, slot: Bseo
 /** 이 실험체의 다른 무기 모습 중 그림이 있는 것 (모습 규칙이 있는 실험체만, 없으면 []) */
 export function bseoRenderForms(code: number): readonly string[] {
   const rendered = BSEO_RENDER_FORMS[code] ?? [];
-  return bseoFormNames(code).filter(f => rendered.includes(f));
+  return bseoFormNames(bseoRenderBaseCode(code)).filter(f => rendered.includes(f));
 }
 
 /** 스킬 자리를 쓴 뒤의 모습 (규칙이 없으면 그대로). 그림은 모습이 없으면 기본 모습 것 */
 export function bseoRenderNextForm(code: number, form: string | undefined, slot: BseoRenderSlot): string | undefined {
-  const rule = BSEO_FORM_RULES[code];
+  const rule = BSEO_FORM_RULES[bseoRenderBaseCode(code)];
   return rule ? rule.next(form, slot) : form;
 }
 
@@ -200,7 +228,7 @@ function keysInUse(): Set<string> {
           for (const form of bseoRenderForms(code)) {
             keys.add(bseoRenderTextureKey(code, view, form));
           }
-          const prop = BSEO_RENDER_PROPS[code];
+          const prop = BSEO_RENDER_PROPS[bseoRenderBaseCode(code)];
           if (prop) {
             keys.add(bseoRenderTextureKey(prop.code, view));
           }
@@ -272,7 +300,7 @@ export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void
   for (const form of [undefined, ...bseoRenderForms(code)]) {
     loadOne(code, view, form);
   }
-  const prop = BSEO_RENDER_PROPS[code];
+  const prop = BSEO_RENDER_PROPS[bseoRenderBaseCode(code)];
   if (prop && BSEO_RENDER[prop.code]?.[view]) {
     loadOne(prop.code, view, undefined);
   }
@@ -385,7 +413,7 @@ export function bseoRenderPropSprite(actor: object): Phaser.GameObjects.Sprite |
 
 /** 스킬을 쓴 뒤: 물체를 부르는 스킬이면 나타나기 → 떠 있기, 이미 있으면 같이 공격 */
 function playBseoRenderProp(actor: BseoRenderActor, code: number, view: BseoRenderView, slot: BseoRenderSlot): void {
-  const prop = BSEO_RENDER_PROPS[code];
+  const prop = BSEO_RENDER_PROPS[bseoRenderBaseCode(code)];
   if (!prop || slot === "death") {
     return;
   }
