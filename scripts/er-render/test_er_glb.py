@@ -537,3 +537,11 @@ assert [(os.path.basename(a[0]), a[1]) for a in att] == [
 att = er_glb.extra_attaches([d], "Isaac", "", "S001")
 assert [os.path.basename(a[0]) for a in att] == ["WP_Isaac_S001_SP01_Tonfa_R.glb", "WP_Isaac_S000_SP02_Tonfa_L_LOD1.glb"], att
 print("er_glb 스킬 무기 검사 통과")
+
+
+# ---------------------------------------------------------------- 무기 모델은 몸 후보가 아니에요 (12-10 하트 S007)
+d = tempfile.mkdtemp()
+mk(d, "Weapon_Special_Hart_S007_02.glb", ["Weapon_Special_Hart_S007_02/WP_Special_Hart_02_root/Guitar", "Weapon_Special_Hart_S007_02/Point007/FX"], 900)
+body, _ = er_glb.choose_models(d, "Hart", "S007")
+assert body is None, body
+print("er_glb 무기 모델 몸 후보 아님 검사 통과")

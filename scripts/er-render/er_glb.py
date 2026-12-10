@@ -123,7 +123,8 @@ def choose_models(folder, name, skin="S000", others=None, weapon=None):
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
     for f in files:
-        if re.match(r"(?i)^(wp|wpl|wpa|wp_special)_", f):
+        # 무기 · 무대 소품 모델은 몸 후보가 아니에요 (12-10 하트 S007: 몸이 없어서 Weapon_Special_Hart_S007_02 큰 기타를 몸으로 그렸어요)
+        if re.match(r"(?i)^(wp|wpl|wpa|wp_special|weapon|weapon_special)_", f):
             continue
         keys = list(read_sidecar(os.path.join(folder, f))["meshVisible"].keys())
         if not keys:
