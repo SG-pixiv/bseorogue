@@ -418,6 +418,14 @@ SKIN_HIDE_PARTS = {
     "eva_s004": r"(?i)^Eva_S004_(BeachBall|Basket|Clam|Juice|PicnicBlanket|PicnicMat|Starfish|Tube)$",
     "eleven_s004": r"(?i)^FX_FBX_Eleven_S004_Prop_0\d$",
     "cathy_s004": r"(?i)^Cathy_S004_Weapon$",
+    # 12-10 2차 (전체 스킨 견본): 매그너스 컨테이너 · 리 다이린 호박 시종 · 쇠공 · 로지 탁자 · 프리야 꽃 · 아이작 의자 · 츠바메 동전 · 수박 · 의자
+    "magnus_s005": r"(?i)^Magnus_S005_Container$",
+    "lidailin_s007": r"(?i)^LIDailin_S007_(JackOServernt_\d+|ballandchain)$",
+    "rozzi_s003": r"(?i)^Wp_Special_Rozzi_S003$",
+    "priya_s003": r"(?i)^Priya_S003_Flower_\d+$",
+    "isaac_s002": r"(?i)^Isaac_S002_Chair",
+    "tsubame_s001": r"(?i)^WPL_Tsubame_S001_Coin$",
+    "tsubame_s002": r"(?i)^(Tsubame_S002_Watermelon\w*|WP_Tsubame_S002_SP04_Rest_Chair|Wp_Special_Tsubame_S002_Ball)$",
 }
 
 
