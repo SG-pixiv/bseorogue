@@ -411,7 +411,8 @@ HIDE_PARTS = {
 SKIN_HIDE_PARTS = {
     "hart_s004": r"(?i)^Hart_S004_Amp",
     "barbara_s002": r"(?i)^Barbara_S002_Body_Alpha_0[12]$",
-    "bianca_s005": r"(?i)^Bianca_S005_(Coffin|LOD1_Ghost)",
+    # 비앙카 S005: 관 · 유령. 1차 뒤에도 흰 유령이 몸을 덮음 → 반투명 유령 메시(_Alpha · _Body_Alpha)도
+    "bianca_s005": r"(?i)^Bianca_S005_(Coffin|LOD1_Ghost|Alpha$|Body_Alpha$)",
     "abigail_s003": r"(?i)^Abigail_S003_(Bg|Table|WaterMelron_Part|Hat)$",
     "blair_s002": r"(?i)^(Blair_S002_Weapon_Glaive|Wp_Special_Blair_S002_(Glave_0\d|Chair|Pen|Rotulus|Cartridge))$",
     # 엠마 S004 로비 소품은 이름에 접두사가 없어요 (Card_B · Shell_B · Starfish_B · Seal · Gull · EventHat, final-1210 actions.txt)
@@ -421,6 +422,9 @@ SKIN_HIDE_PARTS = {
     "cathy_s004": r"(?i)^Cathy_S004_Weapon$",
     # 12-10 2차 (전체 스킨 견본): 매그너스 컨테이너 · 리 다이린 호박 시종 · 쇠공 · 로지 탁자 · 프리야 꽃 · 아이작 의자 · 츠바메 동전 · 수박 · 의자
     "magnus_s005": r"(?i)^Magnus_S005_Container$",
+    # 헤이즈 S002 · S006: 돈다발 탁자 · 총 가방 · 의자 · 아이스박스 (too-big 다시 렌더 뒤에도 그대로)
+    "haze_s002": r"(?i)^Wp_Special_Haze_S002_(01|02|Cchair_02|Chair|Chair_Alpha|IceBox)$",
+    "haze_s006": r"(?i)^Haze_S006_(AsuultRifle|Guncase|Item_Cash|Item_Chip|MGL|Table|LOD1_Rest\w*)$",
     "lidailin_s007": r"(?i)^LIDailin_S007_(JackOServernt_\d+|ballandchain)$",
     "rozzi_s003": r"(?i)^Wp_Special_Rozzi_S003$",
     "priya_s003": r"(?i)^Priya_S003_Flower_\d+$",

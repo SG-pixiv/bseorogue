@@ -7,8 +7,10 @@ import { FOOT_Y } from "#data/bseorogue/placeholder-art";
 import {
   BSEO_EXTRA_RENDER,
   BSEO_RENDER_SLOTS,
+  BSEO_SKIN_RENDER_STEP,
   type BseoRenderData,
   bseoRenderAnimKey,
+  bseoRenderBaseCode,
   bseoRenderCode,
   bseoRenderFile,
   bseoRenderForms,
@@ -58,18 +60,36 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
     expect(BSEO_RENDER_K).toBe(3);
   });
 
-  it("목록의 실험체는 모두 게임에 있고, 종 → ER 번호로 찾아져요 (스킨 진화 모습도 같은 그림)", () => {
+  it("목록의 실험체는 모두 게임에 있고, 종 → ER 번호로 찾아져요 (스킨 진화 그림이 없으면 기본 그림)", () => {
     const inGame = new Set(BSEO_CHARACTERS.map(c => c.erCode));
     for (const code of Object.keys(BSEO_RENDER)
       .map(Number)
       .filter(c => c < 900)) {
       expect(inGame.has(code), `${code}`).toBe(true);
       expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBe(code);
-      expect(bseoRenderCode(bseoSpeciesId(code, 1), "back")).toBe(code);
+      const skin1 = BSEO_SKIN_RENDER_STEP + code;
+      expect(bseoRenderCode(bseoSpeciesId(code, 1), "back")).toBe(BSEO_RENDER[skin1]?.back ? skin1 : code);
     }
     // 기다리는 실험체는 그림이 없어요 (팬키트 · 카드 그림으로)
     for (const code of SKIPPED) {
       expect(bseoRenderCode(bseoSpeciesId(code), "front")).toBeNull();
+    }
+  });
+
+  it("스킨 진화 그림 (12-10): 번호 = 단계 × 1000 + ER 번호, 그 단계 종이 그 그림을 써요", () => {
+    const inGame = new Set(BSEO_CHARACTERS.map(c => c.erCode));
+    const skins = Object.keys(BSEO_RENDER)
+      .map(Number)
+      .filter(c => c >= BSEO_SKIN_RENDER_STEP);
+    expect(skins.length).toBeGreaterThan(100);
+    for (const code of skins) {
+      const stage = Math.floor(code / BSEO_SKIN_RENDER_STEP);
+      const er = bseoRenderBaseCode(code);
+      expect([1, 2], `${code}`).toContain(stage);
+      expect(inGame.has(er), `${code}`).toBe(true);
+      expect(BSEO_RENDER[er], `${code} 기본 그림`).toBeDefined();
+      expect(bseoRenderCode(bseoSpeciesId(er, stage), "front")).toBe(code);
+      expect(bseoRenderCode(bseoSpeciesId(er), "front")).toBe(er);
     }
   });
 
@@ -127,8 +147,9 @@ describe("블서로그 3D 렌더 그림 (12-02)", () => {
       const h = buf.readUIntLE(27, 3) + 1;
       expect(Math.max(w, h), f).toBeLessThanOrEqual(4096);
     }
-    // 91명 + 무기 모습(블레어 · 리오 · 알렉스) 에 맞춰 160MB (12-02 밤, 130 → 160)
-    expect(total / 1024 / 1024).toBeLessThan(160);
+    // 91명 + 무기 모습(블레어 · 리오 · 알렉스) 에 맞춰 160MB (12-02 밤, 130 → 160).
+    // 12-10 스킨 진화 그림(170칸쯤)을 더해 560MB — 그림은 그 실험체 · 단계가 나올 때만 받아요 (loadBseoRender)
+    expect(total / 1024 / 1024).toBeLessThan(560);
   });
 
   it("동작 열쇠는 실험체 · 방향 · 자리 · 무기 모습마다 달라요", () => {
