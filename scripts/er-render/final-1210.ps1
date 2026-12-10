@@ -5,7 +5,7 @@
 #  1) 아이작 톤파 · 슈린 레이피어 (스킬 무기 WP_<이름>_S00n_SP0n_…) 꺼내기 → weapons\dedicated
 #  2) 기본 렌더 다시: 아이작(톤파) · 슈린(레이피어) — 지금은 맨손
 #  3) 스킨 진화 다시: 아이작 · 슈린(무기) + 로비 소품이 가리던 9명(하트 · 바바라 · 비앙카 · 아비게일 · 블레어 · 엠마 · 이바 · 일레븐 · 캐시)
-#  4) skins-redo-1210 이 끝날 때까지 기다렸다가 묶기: 기본 → pack-fix1210.zip, 스킨 → pack-skins.zip (전부 다시 zip)
+#  4) 묶기: 기본 → pack-fix1210.zip, 스킨(위 11명 + 너무 큰 그림으로 다시 렌더한 8명) → pack-fix1210s.zip
 #  진행 E:\er-render\final-1210.txt · 끝 E:\er-render\final-1210-done.txt
 param(
     [string]$Root = "E:\er-render",
@@ -87,20 +87,45 @@ foreach ($r in $rows) {
     Say ("   ({0}/{1}) {2} {3}: {4} ({5:N1}분)" -f $i, $rows.Count, $r.Name, $r.Ko, $state, ((Get-Date) - $s).TotalMinutes)
 }
 
-# ---------------------------------------------------------------- 4) 묶기 (skins-redo-1210 이 pack-skins 를 쓰는 중이면 기다려요)
+# ---------------------------------------------------------------- 4) 묶기
+# pack-render -Only 가 12-10 skins-redo 에서 아무것도 안 묶었어요 (원인 모름: 0.0분 · 'Done' 만) → 묶을 렌더 폴더만
+# fix1210\base · fix1210\skins 로 복사해서 -Only 없이 묶어요. 너무 큰 그림으로 다시 렌더한 8명(skins-redo 3단계)도 여기서 묶어요
 $redo = Join-Path $Root "skins-redo-1210-done.txt"
 if (-not (Test-Path $redo)) {
-    Say "4/4 skins-redo-1210 이 끝나길 기다려요 (그쪽도 pack-skins 를 써요)"
+    Say "4/4 skins-redo-1210 이 끝나길 기다려요"
     $w = Get-Date
     while (-not (Test-Path $redo) -and ((Get-Date) - $w).TotalMinutes -lt 240) { Start-Sleep -Seconds 30 }
 }
+$fix = Join-Path $Root "fix1210"
+$fixBase = Join-Path $fix "base"
+$fixSkins = Join-Path $fix "skins"
+Remove-Item -Recurse -Force -Path $fixBase, $fixSkins -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $fixBase, $fixSkins | Out-Null
+function Copy-Render($from, $to) {
+    $r = Join-Path $from "render"
+    if (-not (Test-Path (Join-Path $r "frames.json"))) { return $false }
+    New-Item -ItemType Directory -Force -Path $to | Out-Null
+    Copy-Item -Recurse -Force -Path $r -Destination $to
+    Remove-Item -Force -Path (Join-Path (Join-Path $to "render") "_model.glb") -ErrorAction SilentlyContinue
+    return $true
+}
+foreach ($n in @("isaac", "xuelin")) {
+    if (Copy-Render (Join-Path $Root $n) (Join-Path $fixBase $n)) { Say "   기본 복사: $n" } else { Say "   기본 렌더 없음: $n" }
+}
+$big = @("Elena", "Haze", "Hisui", "Hyejin", "Justyna", "Leni", "Nicky", "Sua")
+$copied = @()
+foreach ($n in @($want + $big | ForEach-Object { $_.ToLower() } | Sort-Object -Unique)) {
+    foreach ($st in 1, 2) {
+        $d = "{0}_s{1}" -f $n, $st
+        if (Copy-Render (Join-Path (Join-Path $Root "skins") $d) (Join-Path $fixSkins $d)) { $copied += $d }
+    }
+}
+Say ("   스킨 복사 {0}칸: {1}" -f $copied.Count, ($copied -join ", "))
 Say "4/4 묶기: 기본 → pack-fix1210"
-Remove-Item -Recurse -Force -Path (Join-Path $Root "pack-fix1210") -ErrorAction SilentlyContinue
-& (Join-Path $scripts "pack-render.ps1") -Root $Root -Name "pack-fix1210" -Only "isaac,xuelin"
-$only = (@($rows | ForEach-Object { $n = $_.Name.ToLower(); "${n}_s1"; "${n}_s2" }) -join ",")
-Say "4/4 묶기: 스킨 → pack-skins ($only)"
-& (Join-Path $scripts "pack-render.ps1") -Root $Root -Src (Join-Path $Root "skins") -Name "pack-skins" -Only $only
+& (Join-Path $scripts "pack-render.ps1") -Root $Root -Src $fixBase -Name "pack-fix1210"
+Say "4/4 묶기: 스킨 → pack-fix1210s"
+& (Join-Path $scripts "pack-render.ps1") -Root $Root -Src $fixSkins -Name "pack-fix1210s"
 $a = if (Test-Path (Join-Path $Root "pack-fix1210-done.txt")) { (Get-Content (Join-Path $Root "pack-fix1210-done.txt") -TotalCount 1 -Encoding UTF8).Trim() } else { "?" }
-$b = if (Test-Path (Join-Path $Root "pack-skins-done.txt")) { (Get-Content (Join-Path $Root "pack-skins-done.txt") -TotalCount 1 -Encoding UTF8).Trim() } else { "?" }
-Say ("끝 ({0:N0}분): 기본 묶기 {1} · 스킨 묶기 {2} — Claude 가 pack-fix1210.zip · pack-skins.zip 을 가져가요" -f ((Get-Date) - $t0).TotalMinutes, $a, $b)
+$b = if (Test-Path (Join-Path $Root "pack-fix1210s-done.txt")) { (Get-Content (Join-Path $Root "pack-fix1210s-done.txt") -TotalCount 1 -Encoding UTF8).Trim() } else { "?" }
+Say ("끝 ({0:N0}분): 기본 묶기 {1} · 스킨 묶기 {2} — Claude 가 pack-fix1210.zip · pack-fix1210s.zip 을 가져가요" -f ((Get-Date) - $t0).TotalMinutes, $a, $b)
 Set-Content -Path $done -Value ("끝 " + (Get-Date).ToString("MM-dd HH:mm")) -Encoding UTF8
