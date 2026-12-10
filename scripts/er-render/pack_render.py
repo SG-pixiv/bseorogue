@@ -16,6 +16,11 @@
 - 실험체 번호는 scripts/characters.tsv (ER번호 · 게임 안 이름), 나오는 파일 <ER번호>_<front|back>.webp · .json
 - 스킨 진화(12-10): 폴더 <이름>_s1 · <이름>_s2 (E:\\er-render\\skins) → 번호 1000 · 2000 + ER 번호
 - 결과 요약 pack-result.tsv · 한눈에 보기 preview/<ER번호>.png (idle · 자리마다 가운데 장)
+- 12-10 SG "설정에 화질 · 선명하게" (선명한 그림 char-hd):
+    --k 6 --fit   4096 에 안 들어가는 묶음만 k 를 0.25 씩 낮춰 맞춰요 (3 아래로는 안 내려요 → 그래도 넘으면 건너뜀)
+    --jobs N      실험체 · 방향을 N 개씩 동시에 (기본 1). 안 되면 하나씩으로 돌아가요
+    --no-preview  한눈에 보기 안 만들기
+    --zip <앞이름> --zip-mb 300   결과를 300MB 안쪽 zip 여러 개로 (<앞이름>-01.zip …, 그림 · JSON 은 같은 zip 에)
 
 ComfyUI 포터블 파이썬(Pillow · numpy 있음)으로도, 작업 공간 파이썬으로도 똑같이 돌아요.
 """
@@ -24,9 +29,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import re
 import sys
 import time
+import zipfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -199,6 +208,79 @@ def pack_view(
     return sheet, {"v": 1, "k": k, "slots": out}
 
 
+MIN_FIT_K = 3.0
+
+
+def pack_fit(render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float, fit: bool):
+    """--fit: 4096 을 넘으면 넘친 만큼 k 를 낮춰(0.25 칸) 다시 묶어요. 3 아래로는 안 내려가요"""
+    sheet, data = pack_view(render, view, slots, k, height)
+    tries = 0
+    while fit and (sheet.height > MAX_SIDE or sheet.width > MAX_SIDE) and k > MIN_FIT_K and tries < 8:
+        ratio = math.sqrt(0.94 * MAX_SIDE * MAX_SIDE / (sheet.width * sheet.height))
+        nk = max(MIN_FIT_K, math.floor(k * min(ratio, 0.97) * 4) / 4)
+        if nk >= k:
+            nk = max(MIN_FIT_K, k - 0.25)
+        k = nk
+        sheet, data = pack_view(render, view, slots, k, height)
+        tries += 1
+    return sheet, data
+
+
+def pack_job(job: dict) -> dict:
+    """실험체 한 명 · 한 방향 묶기 (따로 돌 수 있게 경로 · 숫자만 받아요)"""
+    render, view, label = Path(job["render"]), job["view"], job["label"]
+    out = Path(job["out"])
+    t = time.time()
+    sheet, data = pack_fit(render, view, job["slots"], job["k"], job["height"], job["fit"])
+    res = {"code": job["code"], "name": job["name"], "label": label, "i": job["i"], "n": job["n"]}
+    if sheet.height > MAX_SIDE or sheet.width > MAX_SIDE:
+        # 폭을 다 넓혀도 4096 을 넘으면 그림이 잘못된 것 (12-10 헤이즈 진화 1 뒤 3089x15842: 큰 물건이 같이 그려짐)
+        res.update(row=f"{job['code']}\t{job['name']}\t{label}\t0\t{sheet.width}x{sheet.height}\ttoo-big\t0",
+                   msg=f"그림이 너무 커요 {sheet.width}x{sheet.height} (렌더 확인), 건너뜀", preview=None)
+        return res
+    data["name"] = job["name"]
+    webp = out / f"{job['code']}_{label}.webp"
+    sheet.save(webp, "WEBP", quality=job["quality"], method=6, alpha_quality=90)
+    (out / f"{job['code']}_{label}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    n = sum(len(v) for v in data["slots"].values())
+    kb = webp.stat().st_size // 1024
+    k_note = "" if data["k"] == job["k"] else f" (k {data['k']:g})"
+    res.update(
+        row=f"{job['code']}\t{job['name']}\t{label}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}",
+        msg=f"{n}장 {sheet.width}x{sheet.height} {kb}KB{k_note}",
+        preview=None if job["no_preview"] else preview(sheet, data, f"{job['code']} {label}"),
+    )
+    return res
+
+
+def write_zips(out: Path, prefix: Path, limit_mb: float) -> list[Path]:
+    """묶음(webp + json)을 limit_mb 안쪽 zip 여러 개로. 같은 그림의 webp · json 은 같은 zip. 압축은 안 해요(WebP)"""
+    stems: dict[str, list[Path]] = {}
+    for f in sorted(out.iterdir()):
+        if f.is_file() and f.suffix in (".webp", ".json"):
+            stems.setdefault(f.stem, []).append(f)
+    zips: list[Path] = []
+    cur: zipfile.ZipFile | None = None
+    size = 0.0
+    for stem in sorted(stems, key=lambda s: (int(s.split("_")[0]) if s.split("_")[0].isdigit() else 0, s)):
+        files = stems[stem]
+        add = sum(f.stat().st_size for f in files) / 1e6
+        if cur is None or size + add > limit_mb:
+            if cur:
+                cur.close()
+            zips.append(prefix.with_name(f"{prefix.name}-{len(zips) + 1:02d}.zip"))
+            cur = zipfile.ZipFile(zips[-1], "w", zipfile.ZIP_STORED)
+            size = 0.0
+            if len(zips) == 1 and (out / "pack-result.tsv").exists():
+                cur.write(out / "pack-result.tsv", "pack-result.tsv")
+        for f in files:
+            cur.write(f, f.name)
+        size += add
+    if cur:
+        cur.close()
+    return zips
+
+
 def preview(sheet: Image.Image, data: dict, title: str) -> Image.Image:
     """자리마다 가운데 장 한 줄 (어두운 바탕)"""
     k = data["k"]
@@ -221,6 +303,11 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--k", type=float, default=3.0)
     ap.add_argument("--quality", type=int, default=80)
+    ap.add_argument("--fit", action="store_true")
+    ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--no-preview", action="store_true")
+    ap.add_argument("--zip", type=Path, default=None)
+    ap.add_argument("--zip-mb", type=float, default=300)
     args = ap.parse_args()
     codes = load_codes(args.root)
     heights = load_heights(args.root)
@@ -229,6 +316,7 @@ def main() -> None:
     (args.out / "preview").mkdir(exist_ok=True)
     rows = ["# ER번호\t이름\t방향\t장 수\t묶음 크기\tKB\t걸린 초"]
     dirs = sorted(p for p in args.root.iterdir() if (p / "render" / "frames.json").exists())
+    jobs: list[dict] = []
     for i, cdir in enumerate(dirs, 1):
         name = cdir.name.lower()
         if only and name not in only:
@@ -243,7 +331,6 @@ def main() -> None:
         if code is None:
             print(f"[{i}/{len(dirs)}] {name}: characters.tsv 에 없어요, 건너뜀", flush=True)
             continue
-        prev = []
         # 기본 무기 + 스킬에 따라 바뀌는 다른 무기 (run-character.ps1 이 render\\forms\\<무기>\\ 에 렌더, 블레어 TwinBlade 등)
         renders = [(cdir / "render", "")]
         forms_dir = cdir / "render" / "forms"
@@ -261,34 +348,51 @@ def main() -> None:
                 if not any(s == "idle" for s, _ in slots) or not (render / view / "idle" / "00.png").exists():
                     print(f"[{i}/{len(dirs)}] {name} {label}: 서 있기 그림이 없어요, 건너뜀", flush=True)
                     continue
-                t = time.time()
-                sheet, data = pack_view(render, view, slots, args.k, height)
-                # 폭을 다 넓혀도 4096 을 넘으면 그림이 잘못된 것 (12-10 헤이즈 진화 1 뒤 3089x15842: 큰 물건이 같이 그려짐)
-                # → 묶지 않고 건너뛰어요 (게임은 기본 스킨 그림). 예전엔 WebP 한계 16383 에서 묶기 전체가 멈췄어요
-                if sheet.height > MAX_SIDE or sheet.width > MAX_SIDE:
-                    print(
-                        f"[{i}/{len(dirs)}] {name} {label}: 그림이 너무 커요 {sheet.width}x{sheet.height} (렌더 확인), 건너뜀",
-                        flush=True,
-                    )
-                    rows.append(f"{code}\t{cdir.name}\t{label}\t0\t{sheet.width}x{sheet.height}\ttoo-big\t0")
-                    continue
-                data["name"] = cdir.name
-                webp = args.out / f"{code}_{label}.webp"
-                sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)
-                (args.out / f"{code}_{label}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-                n = sum(len(v) for v in data["slots"].values())
-                kb = webp.stat().st_size // 1024
-                rows.append(f"{code}\t{cdir.name}\t{label}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}")
-                print(f"[{i}/{len(dirs)}] {cdir.name} {label}: {n}장 {sheet.width}x{sheet.height} {kb}KB", flush=True)
-                prev.append(preview(sheet, data, f"{code} {label}"))
-        if prev:
-            img = Image.new("RGBA", (max(p.width for p in prev), sum(p.height for p in prev)))
-            y = 0
-            for p in prev:
-                img.paste(p, (0, y))
-                y += p.height
-            img.convert("RGB").resize((img.width // 2, img.height // 2)).save(args.out / "preview" / f"{code}.jpg", quality=80)
+                jobs.append(
+                    {
+                        "render": str(render), "view": view, "label": label, "slots": slots, "k": args.k,
+                        "height": height, "fit": args.fit, "quality": args.quality, "out": str(args.out),
+                        "code": code, "name": cdir.name, "i": i, "n": len(dirs), "no_preview": args.no_preview,
+                    }
+                )
+    previews: dict[int, list] = {}
+    done = 0
+
+    def took(res: dict) -> None:
+        nonlocal done
+        done += 1
+        rows.append(res["row"])
+        print(f"[{res['i']}/{res['n']}] ({done}/{len(jobs)}) {res['name']} {res['label']}: {res['msg']}", flush=True)
+        if res.get("preview") is not None:
+            previews.setdefault(res["code"], []).append((res["label"], res["preview"]))
         (args.out / "pack-result.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    left = jobs
+    finished: set[int] = set()
+    if args.jobs > 1 and len(jobs) > 1:
+        try:
+            with ProcessPoolExecutor(max_workers=args.jobs) as ex:
+                futs = {ex.submit(pack_job, j): n for n, j in enumerate(jobs)}
+                for f in as_completed(futs):
+                    took(f.result())
+                    finished.add(futs[f])
+            left = []
+        except Exception as e:  # noqa: BLE001 — 여러 개 동시에가 안 되는 파이썬이면 하나씩
+            print(f"동시에 묶기가 멈췄어요 ({type(e).__name__}: {e}) → 남은 것을 하나씩", flush=True)
+            left = [j for n, j in enumerate(jobs) if n not in finished]
+    for job in left:
+        took(pack_job(job))
+    for code, items in previews.items():
+        prev = [p for _, p in sorted(items, key=lambda x: x[0])]
+        img = Image.new("RGBA", (max(p.width for p in prev), sum(p.height for p in prev)))
+        y = 0
+        for p in prev:
+            img.paste(p, (0, y))
+            y += p.height
+        img.convert("RGB").resize((img.width // 2, img.height // 2)).save(args.out / "preview" / f"{code}.jpg", quality=80)
+    if args.zip:
+        for z in write_zips(args.out, args.zip, args.zip_mb):
+            print(f"zip {z.name} {z.stat().st_size / 1e6:.1f}MB", flush=True)
     print("Done", flush=True)
 
 

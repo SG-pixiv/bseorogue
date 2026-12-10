@@ -15,9 +15,17 @@ import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { BSEO_ART_SKINS, BSEO_ICON_FRAMES } from "#data/bseorogue/art-manifest";
 import { BSEO_DOT_ICON_FRAMES, BSEO_DOT_SKINS } from "#data/bseorogue/dot-manifest";
-import { BSEO_PICK_STILL } from "#data/bseorogue/pick-manifest";
-import { addHiResFrame, bseoRenderCode, bseoRenderFile, setHiRes } from "#data/bseorogue/render-art";
+import { BSEO_PICK_STILL, BSEO_PICK_STILL_HD } from "#data/bseorogue/pick-manifest";
+import {
+  addHiResFrame,
+  bseoRenderCode,
+  bseoRenderFile,
+  bseoRenderHighQuality,
+  bseoRenderUseHd,
+  setHiRes,
+} from "#data/bseorogue/render-art";
 import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
+import { BSEO_RENDER_HD } from "#data/bseorogue/render-manifest-hd";
 import { BOSS_TYPE, Role, WILD_TYPE } from "#data/bseorogue/roles";
 import { BSEO_ALL_IDS, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { skinEvolutionOf } from "#data/bseorogue/skin-evolution";
@@ -362,14 +370,20 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   const code = bseoRenderCode(speciesId, view);
   // 12-10 SG "실험체 선택창에서 얼굴이 안 보여": 앞모습 한 장은 얼굴 쪽에서 찍은 고르기 그림이 있으면 그것
   // (고르기 · 도감 · 정보 화면. 전투는 렌더 동작 묶음을 받으면 그것으로 바뀌어요)
+  // 설정 '그림 화질' 높음이면 선명한 그림(char-hd, 칸 1 = 6px)이 있을 때 그것 (12-10)
+  const hdPick = !back && code != null && bseoRenderHighQuality() ? BSEO_PICK_STILL_HD[code] : undefined;
+  const hdStill = code != null && bseoRenderUseHd(code, view) ? BSEO_RENDER_HD[code]?.[view] : undefined;
   const pick = !back && code != null ? BSEO_PICK_STILL[code] : undefined;
   const still = pick ?? (code == null ? undefined : BSEO_RENDER[code]?.[view]);
   if (code == null || !still) {
     return false;
   }
+  // 고르기 그림(선명) > 고르기 그림 > 서 있기 첫 장(선명) > 서 있기 첫 장
+  const use = hdPick ?? (pick ? undefined : hdStill);
+  const hd = use != null;
   const textures = globalScene.textures;
-  const [dx, dy, w, h] = still;
-  const k = BSEO_RENDER_K;
+  const [dx, dy, w, h] = use ?? still;
+  const k = use ? use[4] : BSEO_RENDER_K;
   const tex = textures.createCanvas(spriteKey, w, h);
   if (!tex) {
     return true;
@@ -389,7 +403,8 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   tex.refresh();
   // 캔버스는 다시 올릴 때마다 NEAREST 로 돌아가서 매번 다시 걸어요
   setHiRes(tex, k);
-  const stillKey = pick ? `bseo_pick_${code}` : `bseo_still_${code}_${view}`;
+  const isPick = hd ? hdPick != null : pick != null;
+  const stillKey = `${isPick ? `bseo_pick_${code}` : `bseo_still_${code}_${view}`}${hd ? "_hd" : ""}`;
   const draw = () => {
     try {
       const img = textures.get(stillKey).getSourceImage() as HTMLImageElement;
@@ -408,7 +423,11 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
     globalScene.load.once(`filecomplete-image-${stillKey}`, draw);
     globalScene.load.image(
       stillKey,
-      getCachedUrl(pick ? `er/render/char/${code}_pick_still.webp` : bseoRenderFile(code, view, "still")),
+      getCachedUrl(
+        isPick
+          ? `er/render/${hd ? "char-hd" : "char"}/${code}_pick_still.webp`
+          : bseoRenderFile(code, view, "still", undefined, hd),
+      ),
     );
     if (!globalScene.load.isLoading()) {
       globalScene.load.start();

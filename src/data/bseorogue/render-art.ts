@@ -18,7 +18,9 @@
  */
 import { BSEO } from "#app/bseorogue";
 import { globalScene } from "#app/global-scene";
+import { settings } from "#app/global-settings-manager";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
+import { BSEO_RENDER_HD, BSEO_RENDER_HD_FORMS } from "#data/bseorogue/render-manifest-hd";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
 import {
@@ -44,6 +46,49 @@ export const RENDER_FOOT_Y = RENDER_CELL - 3;
 const FRAME_RATE = 10;
 /** 동시에 들고 있는 동작 묶음 수 (한 장이 그래픽 메모리 15~20MB 라 판이 길어지면 지워요) */
 const MAX_LOADED = 10;
+/** 선명한 그림(화질 높음)일 때: 한 장이 4배(40~80MB)라 적게 */
+const MAX_LOADED_HD = 6;
+
+/**
+ * 설정 '그림 화질'(12-10 SG "설정에 화질 높이는 거 낮추는 거"): 높음이면 선명한 그림(assets/er/render/char-hd, 1칸 6픽셀).
+ * 자동은 큰 화면 PC 면 높음, 휴대폰 · 터치 · 작은 화면 · 메모리 적은 기기면 보통 (휴대폰은 화면이 작아 차이가 잘 안 보이고 메모리가 모자라요)
+ */
+export function bseoRenderHighQuality(): boolean {
+  const q = settings.display.renderQuality;
+  if (q === "high" || q === "normal") {
+    return q === "high";
+  }
+  return bseoAutoHighQuality();
+}
+
+let autoHigh: boolean | undefined;
+
+/** 자동일 때 높음으로 할 기기인지 (한 번만 재요) */
+export function bseoAutoHighQuality(): boolean {
+  if (autoHigh !== undefined) {
+    return autoHigh;
+  }
+  autoHigh = false;
+  try {
+    const coarse = window.matchMedia?.("(hover: none), (pointer: coarse)").matches ?? false;
+    const phone = /android|iphone|ipad|ipod|mobile|silk|kindle/i.test(navigator.userAgent);
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    // 화면 짧은 쪽 실제 픽셀 (1920×1080 = 1080, 1366×768 노트북 = 768)
+    const short = Math.min(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1);
+    autoHigh = !coarse && !phone && (memory == null || memory >= 4) && short >= 1000;
+  } catch {
+    // 검사 환경
+  }
+  return autoHigh;
+}
+
+/** 이 그림을 선명한 것으로 받을지 (화질 높음이고 선명한 그림이 있을 때) */
+export function bseoRenderUseHd(code: number, view: BseoRenderView, form?: string): boolean {
+  if (!BSEO_RENDER_HD[code]?.[view] || (form && !BSEO_RENDER_HD_FORMS[code]?.includes(form))) {
+    return false;
+  }
+  return bseoRenderHighQuality();
+}
 /** 쓰러짐 동작이 끝나기를 기다리는 가장 긴 시간 */
 const DEATH_WAIT_MS = 2500;
 
@@ -129,18 +174,26 @@ export function bseoRenderFile(
   view: BseoRenderView,
   kind: "sheet" | "json" | "still",
   form?: string,
+  hd = false,
 ): string {
-  const base = `er/render/char/${code}_${view}${form && kind !== "still" ? `_${form}` : ""}`;
+  const base = `er/render/${hd ? "char-hd" : "char"}/${code}_${view}${form && kind !== "still" ? `_${form}` : ""}`;
   const ends = { sheet: ".webp", json: ".json", still: "_still.webp" } as const;
   return base + ends[kind];
 }
 
-export function bseoRenderTextureKey(code: number, view: BseoRenderView, form?: string): string {
-  return `bseo_render_${code}_${view}${form ? `_${form}` : ""}`;
+/** 묶음 텍스처 열쇠 (선명한 그림은 끝에 _hd — 화질을 바꿔도 받아 둔 보통 그림과 안 섞여요) */
+export function bseoRenderTextureKey(code: number, view: BseoRenderView, form?: string, hd = false): string {
+  return `bseo_render_${code}_${view}${form ? `_${form}` : ""}${hd ? "_hd" : ""}`;
 }
 
-export function bseoRenderAnimKey(code: number, view: BseoRenderView, slot: BseoRenderSlot, form?: string): string {
-  return `${bseoRenderTextureKey(code, view, form)}_${slot}`;
+export function bseoRenderAnimKey(
+  code: number,
+  view: BseoRenderView,
+  slot: BseoRenderSlot,
+  form?: string,
+  hd = false,
+): string {
+  return `${bseoRenderTextureKey(code, view, form, hd)}_${slot}`;
 }
 
 /** 이 실험체의 다른 무기 모습 중 그림이 있는 것 (모습 규칙이 있는 실험체만, 없으면 []) */
@@ -225,13 +278,16 @@ function keysInUse(): Set<string> {
       for (const p of party) {
         const code = bseoRenderCode(p.getSpeciesForm().speciesId, view);
         if (code != null) {
-          keys.add(bseoRenderTextureKey(code, view));
-          for (const form of bseoRenderForms(code)) {
-            keys.add(bseoRenderTextureKey(code, view, form));
-          }
-          const prop = BSEO_RENDER_PROPS[bseoRenderBaseCode(code)];
-          if (prop) {
-            keys.add(bseoRenderTextureKey(prop.code, view));
+          // 화질을 바꾼 뒤에도 지금 보이는 묶음은 남겨요 (보통 · 선명 둘 다)
+          for (const hd of [false, true]) {
+            keys.add(bseoRenderTextureKey(code, view, undefined, hd));
+            for (const form of bseoRenderForms(code)) {
+              keys.add(bseoRenderTextureKey(code, view, form, hd));
+            }
+            const prop = BSEO_RENDER_PROPS[bseoRenderBaseCode(code)];
+            if (prop) {
+              keys.add(bseoRenderTextureKey(prop.code, view, undefined, hd));
+            }
           }
         }
       }
@@ -244,13 +300,14 @@ function keysInUse(): Set<string> {
 
 /** 오래 안 쓴 묶음부터 지워요 (파티 · 상대가 쓰는 것은 빼고) */
 function evictOld(): void {
-  if (lastUsed.size < MAX_LOADED) {
+  const max = bseoRenderHighQuality() ? MAX_LOADED_HD : MAX_LOADED;
+  if (lastUsed.size < max) {
     return;
   }
   const inUse = keysInUse();
   const old = [...lastUsed.entries()].filter(([k]) => !inUse.has(k)).sort((a, b) => a[1] - b[1]);
   for (const [key] of old) {
-    if (lastUsed.size < MAX_LOADED) {
+    if (lastUsed.size < max) {
       break;
     }
     for (const slot of BSEO_RENDER_SLOTS) {
@@ -265,8 +322,14 @@ function evictOld(): void {
 }
 
 /** 받은 묶음으로 프레임 · 동작을 만들어요 */
-export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: BseoRenderData, form?: string): boolean {
-  const key = bseoRenderTextureKey(code, view, form);
+export function buildBseoRenderAnims(
+  code: number,
+  view: BseoRenderView,
+  data: BseoRenderData,
+  form?: string,
+  hd = false,
+): boolean {
+  const key = bseoRenderTextureKey(code, view, form, hd);
   if (!globalScene.textures.exists(key) || !data?.slots) {
     return false;
   }
@@ -275,7 +338,7 @@ export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: B
   setHiRes(tex, k);
   for (const slot of BSEO_RENDER_SLOTS) {
     const pieces = data.slots[slot];
-    const animKey = bseoRenderAnimKey(code, view, slot, form);
+    const animKey = bseoRenderAnimKey(code, view, slot, form, hd);
     if (!pieces?.length || globalScene.anims.exists(animKey)) {
       continue;
     }
@@ -291,7 +354,7 @@ export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: B
     globalScene.anims.create({ key: animKey, frames, frameRate: FRAME_RATE, repeat: slot === "idle" ? -1 : 0 });
   }
   touch(key);
-  return globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form));
+  return globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form, hd));
 }
 
 /** 전투 자리 동작 묶음을 받아요 (다른 무기 모습도 같이. 받는 중 · 받았으면 아무것도 안 해요). 로더는 부른 쪽이 시작해요 */
@@ -310,9 +373,10 @@ export function loadBseoRender(speciesId: SpeciesId, view: BseoRenderView): void
 }
 
 function loadOne(code: number, view: BseoRenderView, form: string | undefined): void {
-  const key = bseoRenderTextureKey(code, view, form);
+  const hd = bseoRenderUseHd(code, view, form);
+  const key = bseoRenderTextureKey(code, view, form, hd);
   const jsonKey = `${key}_json`;
-  if (globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form))) {
+  if (globalScene.anims.exists(bseoRenderAnimKey(code, view, "idle", form, hd))) {
     touch(key);
     return;
   }
@@ -323,7 +387,7 @@ function loadOne(code: number, view: BseoRenderView, form: string | undefined): 
     const data = globalScene.cache.json.get(jsonKey) as BseoRenderData | undefined;
     if (globalScene.textures.exists(key) && data) {
       pending.delete(key);
-      buildBseoRenderAnims(code, view, data, form);
+      buildBseoRenderAnims(code, view, data, form, hd);
     }
   };
   if (globalScene.textures.exists(key) && globalScene.cache.json.exists(jsonKey)) {
@@ -342,20 +406,24 @@ function loadOne(code: number, view: BseoRenderView, form: string | undefined): 
   globalScene.load.once(`filecomplete-image-${key}`, build);
   globalScene.load.once(`filecomplete-json-${jsonKey}`, build);
   if (!globalScene.textures.exists(key)) {
-    globalScene.load.image(key, getCachedUrl(bseoRenderFile(code, view, "sheet", form)));
+    globalScene.load.image(key, getCachedUrl(bseoRenderFile(code, view, "sheet", form, hd)));
   }
   if (!globalScene.cache.json.exists(jsonKey)) {
-    globalScene.load.json(jsonKey, getCachedUrl(bseoRenderFile(code, view, "json", form)));
+    globalScene.load.json(jsonKey, getCachedUrl(bseoRenderFile(code, view, "json", form, hd)));
   }
 }
 
 /** 그 모습의 동작 열쇠 (받았으면). 그 모습에 없으면 기본 모습 것 */
 function animKeyFor(code: number, view: BseoRenderView, slot: BseoRenderSlot, form: string | undefined): string | null {
   for (const f of form ? [form, undefined] : [undefined]) {
-    const key = bseoRenderAnimKey(code, view, slot, f);
-    if (globalScene.anims.exists(key)) {
-      touch(bseoRenderTextureKey(code, view, f));
-      return key;
+    // 지금 화질 것 먼저, 아직 못 받았으면 받아 둔 다른 화질 것
+    const want = bseoRenderUseHd(code, view, f);
+    for (const hd of [want, !want]) {
+      const key = bseoRenderAnimKey(code, view, slot, f, hd);
+      if (globalScene.anims.exists(key)) {
+        touch(bseoRenderTextureKey(code, view, f, hd));
+        return key;
+      }
     }
   }
   return null;
@@ -437,7 +505,9 @@ function playBseoRenderProp(actor: BseoRenderActor, code: number, view: BseoRend
     }
     // 상대 쪽으로 옆에: 내 실험체(뒷모습)는 오른쪽, 상대(앞모습)는 왼쪽
     const side = actor.isPlayer() ? 1 : -1;
-    sprite = globalScene.add.sprite(main.x + side * prop.dx, main.y + prop.dy, bseoRenderTextureKey(prop.code, view));
+    // 받아 둔 화질의 묶음 (서 있기 동작 열쇠 = 텍스처 열쇠 + "_idle")
+    const texKey = idle.slice(0, -"_idle".length);
+    sprite = globalScene.add.sprite(main.x + side * prop.dx, main.y + prop.dy, texKey);
     sprite.setOrigin(main.originX, main.originY);
     sprite.setScale(main.scaleX, main.scaleY);
     container.add(sprite);

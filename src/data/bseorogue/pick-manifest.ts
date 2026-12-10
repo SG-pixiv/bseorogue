@@ -10,3 +10,6 @@
  * 뜻은 render-manifest 의 still 과 같아요 (칸 1 = BSEO_RENDER_K 픽셀, dx · dy = 발 기준점에서 그림 왼쪽 위까지)
  */
 export const BSEO_PICK_STILL: Readonly<Record<number, readonly [number, number, number, number]>> = {};
+
+/** 선명한 그림(설정 '그림 화질' 높음): assets/er/render/char-hd/<번호>_pick_still.webp [dx, dy, w, h, k] */
+export const BSEO_PICK_STILL_HD: Readonly<Record<number, readonly [number, number, number, number, number]>> = {};

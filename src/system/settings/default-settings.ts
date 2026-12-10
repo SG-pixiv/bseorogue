@@ -54,6 +54,7 @@ const defaultDisplaySettings: DisplaySettings = {
   enableMoveInfo: true,
   hideUsername: false,
   moneyFormat: MoneyFormat.NORMAL,
+  renderQuality: "auto",
   shopCursorTarget: ShopCursorTarget.REWARDS,
   shopOverlayOpacity: 0.8,
   showArenaFlyout: true,

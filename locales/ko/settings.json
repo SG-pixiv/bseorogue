@@ -124,6 +124,8 @@
   "cancelControllerChoice": "취소",
   "showBgmBar": "BGM 제목",
   "hideUsername": "어버이 익명화",
+  "renderQuality": "그림 화질",
+  "renderHigh": "높음",
   "moveTouchControls": "터치 버튼 편집",
   "touchReset": "리셋",
   "touchSaveClose": "저장하고 나가기",
