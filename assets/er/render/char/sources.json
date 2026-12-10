@@ -1,13 +1,13 @@
 {
  "1001_back": {
   "name": "jackie_s1",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1001_front": {
   "name": "jackie_s1",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -37,13 +37,13 @@
  },
  "1004_back": {
   "name": "magnus_s1",
-  "frames": 79,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1004_front": {
   "name": "magnus_s1",
-  "frames": 79,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -85,13 +85,13 @@
  },
  "1007_back": {
   "name": "hyunwoo_s1",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1007_front": {
   "name": "hyunwoo_s1",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -227,6 +227,18 @@
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "1019_back": {
+  "name": "emma_s1",
+  "frames": 76,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1019_front": {
+  "name": "emma_s1",
+  "frames": 76,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "1020_back": {
   "name": "lenox_s1",
   "frames": 80,
@@ -253,13 +265,13 @@
  },
  "1023_back": {
   "name": "cathy_s1",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1023_front": {
   "name": "cathy_s1",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -289,13 +301,13 @@
  },
  "1026_back": {
   "name": "barbara_s1",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1026_front": {
   "name": "barbara_s1",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -361,13 +373,13 @@
  },
  "1029_back": {
   "name": "leon_s1",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1029_front": {
   "name": "leon_s1",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -445,37 +457,37 @@
  },
  "1035_back": {
   "name": "jan_s1",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1035_front": {
   "name": "jan_s1",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1036_back": {
   "name": "eva_s1",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1036_front": {
   "name": "eva_s1",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1037_back": {
   "name": "daniel_s1",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1037_front": {
   "name": "daniel_s1",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -505,13 +517,13 @@
  },
  "1041_back": {
   "name": "johann_s1",
-  "frames": 70,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1041_front": {
   "name": "johann_s1",
-  "frames": 70,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -589,13 +601,13 @@
  },
  "1048_back": {
   "name": "tia_s1",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1048_front": {
   "name": "tia_s1",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -649,13 +661,13 @@
  },
  "1053_back": {
   "name": "markus_s1",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1053_front": {
   "name": "markus_s1",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1201,25 +1213,25 @@
  },
  "1_back": {
   "name": "jackie",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1_front": {
   "name": "jackie",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2001_back": {
   "name": "jackie_s2",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2001_front": {
   "name": "jackie_s2",
-  "frames": 77,
+  "frames": 84,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1285,13 +1297,13 @@
  },
  "2007_back": {
   "name": "hyunwoo_s2",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2007_front": {
   "name": "hyunwoo_s2",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1453,13 +1465,13 @@
  },
  "2023_back": {
   "name": "cathy_s2",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2023_front": {
   "name": "cathy_s2",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1489,13 +1501,13 @@
  },
  "2026_back": {
   "name": "barbara_s2",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2026_front": {
   "name": "barbara_s2",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1513,13 +1525,13 @@
  },
  "2029_back": {
   "name": "leon_s2",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2029_front": {
   "name": "leon_s2",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1597,37 +1609,37 @@
  },
  "2035_back": {
   "name": "jan_s2",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2035_front": {
   "name": "jan_s2",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2036_back": {
   "name": "eva_s2",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2036_front": {
   "name": "eva_s2",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2037_back": {
   "name": "daniel_s2",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2037_front": {
   "name": "daniel_s2",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1717,13 +1729,13 @@
  },
  "2048_back": {
   "name": "tia_s2",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2048_front": {
   "name": "tia_s2",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1777,13 +1789,13 @@
  },
  "2053_back": {
   "name": "markus_s2",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2053_front": {
   "name": "markus_s2",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1832,6 +1844,42 @@
  "2057_front": {
   "name": "martina_s2",
   "frames": 74,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_back": {
+  "name": "haze_s2",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_back_rl": {
+  "name": "haze_s2",
+  "frames": 70,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_back_smg": {
+  "name": "haze_s2",
+  "frames": 70,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_front": {
+  "name": "haze_s2",
+  "frames": 72,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_front_rl": {
+  "name": "haze_s2",
+  "frames": 70,
+  "k": 3.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2058_front_smg": {
+  "name": "haze_s2",
+  "frames": 70,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2185,13 +2233,13 @@
  },
  "23_back": {
   "name": "cathy",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "23_front": {
   "name": "cathy",
-  "frames": 77,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2221,13 +2269,13 @@
  },
  "26_back": {
   "name": "barbara",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "26_front": {
   "name": "barbara",
-  "frames": 80,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2293,13 +2341,13 @@
  },
  "29_back": {
   "name": "leon",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "29_front": {
   "name": "leon",
-  "frames": 70,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2389,37 +2437,37 @@
  },
  "35_back": {
   "name": "jan",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "35_front": {
   "name": "jan",
-  "frames": 68,
+  "frames": 72,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "36_back": {
   "name": "eva",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "36_front": {
   "name": "eva",
-  "frames": 72,
+  "frames": 76,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "37_back": {
   "name": "daniel",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "37_front": {
   "name": "daniel",
-  "frames": 73,
+  "frames": 75,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2473,13 +2521,13 @@
  },
  "41_back": {
   "name": "johann",
-  "frames": 70,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "41_front": {
   "name": "johann",
-  "frames": 70,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2557,13 +2605,13 @@
  },
  "48_back": {
   "name": "tia",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "48_front": {
   "name": "tia",
-  "frames": 76,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2581,13 +2629,13 @@
  },
  "4_back": {
   "name": "magnus",
-  "frames": 79,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "4_front": {
   "name": "magnus",
-  "frames": 79,
+  "frames": 83,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2629,13 +2677,13 @@
  },
  "53_back": {
   "name": "markus",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "53_front": {
   "name": "markus",
-  "frames": 80,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -3025,13 +3073,13 @@
  },
  "7_back": {
   "name": "hyunwoo",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "7_front": {
   "name": "hyunwoo",
-  "frames": 80,
+  "frames": 82,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
