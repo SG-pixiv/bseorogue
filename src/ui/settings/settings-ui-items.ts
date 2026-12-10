@@ -379,6 +379,14 @@ export const displaySettingUiItems: SettingsUiItem<DisplaySettingsKey>[] = [
     options: useOnOffOptions(),
   },
   {
+    key: "renderQuality",
+    label: t("settings:renderQuality"),
+    options: [
+      { value: "normal", label: t("settings:normal") },
+      { value: "high", label: t("settings:renderHigh") },
+    ],
+  },
+  {
     key: "showMissingRibbons",
     label: t("settings:showMissingRibbons"),
     options: useOnOffOptions(),

@@ -307,6 +307,11 @@ export const ENEMY_MOVE_NAMES: Readonly<Partial<Record<MoveId, string>>> = {
   [MoveId.CALM_MIND]: "연산 집중",
 };
 
+/** 야생동물 · 보스의 기술 표 (렌더 동작 Q W E R 순서, 12-04). 실험체 · 없는 종은 [] */
+export function bseoNonPlayableMoves(speciesId: SpeciesId): readonly MoveId[] {
+  return (BSEO_WILD.find(w => w.id === speciesId) ?? BSEO_BOSSES.find(b => b.id === speciesId))?.moves ?? [];
+}
+
 export const BSEO_STARTER_IDS = BSEO_STARTERS.map(c => c.id);
 /** 실험체의 모든 모습 (기본 · 스킨 진화 1 · 2) */
 export const BSEO_FORM_IDS: readonly SpeciesId[] = BSEO_CHARACTERS.flatMap(c => c.forms.map(f => f.id));

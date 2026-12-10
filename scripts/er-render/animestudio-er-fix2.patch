@@ -1,0 +1,31 @@
+From 40b1ec34e6815c6e79cf5f27cc14fdbe4d67d677 Mon Sep 17 00:00:00 2001
+From: er-fix <er-fix@localhost>
+Date: Fri, 4 Dec 2026 09:34:25 +0900
+Subject: [PATCH] er-fix: ER_ANIM_FILE keeps only Animators of matching assets
+ files
+
+---
+ AnimeStudio.CLI/Studio.cs | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/AnimeStudio.CLI/Studio.cs b/AnimeStudio.CLI/Studio.cs
+index 50d3f09..ed75f32 100644
+--- a/AnimeStudio.CLI/Studio.cs
++++ b/AnimeStudio.CLI/Studio.cs
+@@ -289,7 +289,12 @@ namespace AnimeStudio.CLI
+             // er-fix: an Animator is named after its GameObject so --names can find it
+             if (asset is Animator erAnimator && erAnimator.m_GameObject.TryGet(out var erGameObject))
+             {
+-                assetItem.Text = erGameObject.m_Name;
++                // er-fix 12-04: ER_ANIM_FILE=<regex on the assets file name> keeps only Animators of matching files
++                // (wild animals sit in sharedassets2.assets once and in the island scenes level2 / level10 hundreds of times)
++                var erFile = Environment.GetEnvironmentVariable("ER_ANIM_FILE");
++                assetItem.Text = string.IsNullOrEmpty(erFile) || Regex.IsMatch(asset.assetsFile.fileName, erFile, RegexOptions.IgnoreCase)
++                    ? erGameObject.m_Name
++                    : "";
+             }
+             objectAssetItemDic.Add(asset, assetItem);
+             assetItem.UniqueID = "#" + i++;
+-- 
+2.43.0
+

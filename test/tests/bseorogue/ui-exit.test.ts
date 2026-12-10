@@ -134,9 +134,18 @@ describe("블서로그 화면 나가는 길", () => {
     const menuLabels = () => labels().filter(l => l.startsWith("option:"));
     await openMenu();
     expect(menuLabels().length).toBeGreaterThan(3);
-    // 0 설정 · 1 업적 · 2 기록 (메뉴로 돌아와요), 실험체도감은 메뉴를 닫고 열려서 전투로 돌아와요
+    // 0 설정: 블서로그 설정 창 (12-10) — 구석 '뒤로' 대신 창 오른쪽 위 닫기(X). 뒤로 · 닫기 둘 다 메뉴로
+    click("option:0");
+    await waitMode(UiMode.BSEO_SETTINGS);
+    expect(labels()).toContain("close");
+    back();
+    await waitMode(UiMode.MENU);
+    click("option:0");
+    await waitMode(UiMode.BSEO_SETTINGS);
+    click("close");
+    await waitMode(UiMode.MENU);
+    // 1 업적 · 2 기록 (메뉴로 돌아와요), 실험체도감은 메뉴를 닫고 열려서 전투로 돌아와요
     for (const [i, inside, after] of [
-      [0, UiMode.SETTINGS_GENERAL, UiMode.MENU],
       [1, UiMode.ACHIEVEMENTS, UiMode.MENU],
       [2, UiMode.GAME_STATS, UiMode.MENU],
     ] as const) {

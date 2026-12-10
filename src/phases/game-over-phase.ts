@@ -7,6 +7,7 @@ import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { bypassLogin } from "#constants/app-constants";
 import { bseoAnnounceGameOver } from "#data/bseorogue/announce";
+import { BSEO_LUMI_NAME, bseoLumiEndLine } from "#data/bseorogue/lumi-finale";
 import { offerRanking } from "#data/bseorogue/ranking";
 import { modifierTypes } from "#data/data-lists";
 import { getCharVariantFromDialogue } from "#data/dialogue";
@@ -74,6 +75,17 @@ export class GameOverPhase extends BattlePhase {
     // 블서로그: 판 끝 안내 방송 (이기면 "승리했습니다" · 지면 "생존자가 사망했습니다")
     bseoAnnounceGameOver(this.isVictory);
 
+    // 블서로그 12-04: 50웨이브 루미에게 지면 루미가 한마디 하고 넘어가요 (lumi-finale.ts)
+    const lumiLine = bseoLumiEndLine(this.isVictory);
+    if (lumiLine) {
+      globalScene.ui.showDialogue(lumiLine, BSEO_LUMI_NAME, null, () => this.bseoAfterEndLine());
+      return;
+    }
+    this.bseoAfterEndLine();
+  }
+
+  /** 블서로그: 판 끝 (루미 대사 다음) — 무한 모드 엔딩 · 다시 하기 · 게임 오버 */
+  private bseoAfterEndLine(): void {
     if (this.isVictory && globalScene.gameMode.isEndless) {
       const genderIndex = settings.general.playerGender;
       const genderStr = PlayerGender[genderIndex].toLowerCase();

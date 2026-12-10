@@ -1,8 +1,10 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { BSEO } from "#app/bseorogue";
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { FRIENDSHIP_LOSS_FROM_FAINT } from "#balance/starters";
+import { BSEO_LUMI_LINES, BSEO_LUMI_NAME, bseoLumiInPhaseTwo } from "#data/bseorogue/lumi-finale";
 import { allMoves } from "#data/data-lists";
 import { classicFinalBossDialogue } from "#data/dialogue";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
@@ -52,6 +54,10 @@ export class FaintPhase extends PokemonPhase {
       this.end();
       return;
     }
+    // 블서로그: 이 판에 기절이 있었어요 (부활 아이템으로 살아나도 세요 · 이터니티 조건 '노 데스', SG 12-04)
+    if (this.player) {
+      globalScene.bseoRunFainted = true;
+    }
     if (this.source) {
       faintPokemon.getTag(BattlerTagType.DESTINY_BOND)?.lapse(this.source, BattlerTagLapseType.CUSTOM);
       faintPokemon.getTag(BattlerTagType.GRUDGE)?.lapse(faintPokemon, BattlerTagLapseType.CUSTOM, this.source);
@@ -88,6 +94,9 @@ export class FaintPhase extends PokemonPhase {
 
     if (globalScene.currentBattle.isClassicFinalBoss && !this.player) {
       this.handleFinalBossFaint();
+    } else if (!this.player && bseoLumiInPhaseTwo(this.getPokemon())) {
+      // 블서로그 12-04: 루미 2단계를 이기면 쓰러지기 전에 한마디 (lumi-finale.ts)
+      globalScene.ui.showDialogue(BSEO_LUMI_LINES.defeated, BSEO_LUMI_NAME, null, () => this.doFaint());
     } else {
       this.doFaint();
     }
@@ -206,15 +215,23 @@ export class FaintPhase extends PokemonPhase {
       }
       pokemon.hideInfo();
       audioManager.playSound("se/faint");
+      // 블서로그 12-10 SG "사망이나 기절 시 아래로 내려가는 게 아니라 흐려지면서 없어지게 (쓰러짐 씬은 유지)":
+      // 쓰러짐 동작(faintCry → render-art playBseoRenderDeath)이 끝난 자리에서 그대로 흐려져요
+      const fade = BSEO.fadeFaint;
       globalScene.tweens.add({
         targets: pokemon,
-        duration: 500,
-        y: pokemon.y + 150,
-        ease: "Sine.easeIn",
+        duration: fade ? 700 : 500,
+        ...(fade ? { alpha: 0 } : { y: pokemon.y + 150 }),
+        ease: fade ? "Quad.easeIn" : "Sine.easeIn",
         onComplete: () => {
           pokemon.lapseTags(BattlerTagLapseType.FAINT);
 
-          pokemon.y -= 150;
+          if (fade) {
+            pokemon.setAlpha(1);
+            pokemon.setVisible(false);
+          } else {
+            pokemon.y -= 150;
+          }
           pokemon.doSetStatus(StatusEffect.FAINT);
           if (pokemon.isPlayer()) {
             globalScene.currentBattle.removeFaintedParticipant(pokemon as PlayerPokemon);

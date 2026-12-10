@@ -10,6 +10,7 @@ import { handleTutorial, Tutorial } from "#app/tutorial";
 import { initEncounterAnims, loadEncounterAnimAssets } from "#data/battle-anims";
 import { bseoAnnounceEncounterStart } from "#data/bseorogue/announce";
 import { promotionMessage } from "#data/bseorogue/league";
+import { BSEO_LUMI_LINES, BSEO_LUMI_NAME, bseoIsLumiFinale } from "#data/bseorogue/lumi-finale";
 import { getCharVariantFromDialogue } from "#data/dialogue";
 import { getNatureName } from "#data/nature";
 import { BattleType } from "#enums/battle-type";
@@ -368,6 +369,11 @@ export class EncounterPhase extends BattlePhase {
       onComplete: () => {
         if (globalScene.currentBattle.isClassicFinalBoss) {
           this.displayFinalBossDialogue();
+        } else if (enemyField.some(p => bseoIsLumiFinale(p))) {
+          // 블서로그 12-04: 루미 등장 대사 (lumi-finale.ts)
+          globalScene.ui.showDialogue(BSEO_LUMI_LINES.encounter, BSEO_LUMI_NAME, null, () =>
+            this.doEncounterCommon(false),
+          );
         } else {
           this.doEncounterCommon();
         }

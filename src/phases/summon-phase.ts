@@ -1,8 +1,10 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { BSEO } from "#app/bseorogue";
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { playBseoHyperloopIn } from "#data/bseorogue/hyperloop";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
 import { getPokeballAtlasKey, getPokeballTintColor } from "#data/pokeball";
 import { BattleType } from "#enums/battle-type";
@@ -93,7 +95,7 @@ export class SummonPhase extends PartyMemberPokemonPhase {
         duration: 1000,
         onComplete: () => globalScene.trainer.setVisible(false),
       });
-      globalScene.time.delayedCall(750, () => this.summon());
+      globalScene.time.delayedCall(BSEO.hyperloopEntry ? 450 : 750, () => this.summon());
     } else if (
       globalScene.currentBattle.battleType === BattleType.TRAINER
       || globalScene.currentBattle.mysteryEncounter?.encounterMode === MysteryEncounterMode.TRAINER_BATTLE
@@ -141,6 +143,13 @@ export class SummonPhase extends PartyMemberPokemonPhase {
     }
 
     const fpOffset = pokemon.getFieldPositionOffset();
+
+    // 블서로그 12-10: 몬스터볼 대신 하이퍼루프 순간이동으로 도착 (src/data/bseorogue/hyperloop.ts)
+    if (BSEO.hyperloopEntry) {
+      pokeball.destroy();
+      this.bseoArrive();
+      return;
+    }
 
     pokeball.setVisible(true);
 
@@ -204,6 +213,34 @@ export class SummonPhase extends PartyMemberPokemonPhase {
           },
         });
       },
+    });
+  }
+
+  /** 하이퍼루프 도착: 몬스터볼 던지기 · 열기 · 커지기 대신 빛기둥 속에서 나타나요 (나머지 준비는 summon 과 같아요) */
+  private bseoArrive(): void {
+    const pokemon = this.getPokemon();
+    globalScene.add.existing(pokemon);
+    globalScene.field.add(pokemon);
+    if (!this.player) {
+      const playerPokemon = globalScene.getPlayerPokemon() as Pokemon;
+      if (playerPokemon?.isOnField()) {
+        globalScene.field.moveBelow(pokemon, playerPokemon);
+      }
+      globalScene.currentBattle.seenEnemyPartyMemberIds.add(pokemon.id);
+    }
+    globalScene.updateModifiers(this.player);
+    globalScene.updateFieldScale();
+    pokemon.showInfo();
+    pokemon.playAnim();
+    playBseoHyperloopIn(pokemon, () => {
+      pokemon.cry(pokemon.getHpRatio() > 0.25 ? undefined : { rate: 0.85 });
+      pokemon.getSprite().clearTint();
+      pokemon.fieldSetup();
+      // necessary to stay transformed during wild waves
+      if (pokemon.summonData.speciesForm) {
+        pokemon.loadAssets(false);
+      }
+      globalScene.time.delayedCall(600, () => this.end());
     });
   }
 

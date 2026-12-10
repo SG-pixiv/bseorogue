@@ -6,17 +6,25 @@
 /**
  * 실험체 · 동물 · 보스 그림
  *
- * 실험체 도트가 있으면 도트(scripts/er-dot/import_dot.py → assets/er/dot/, 80×80 1배),
- * 없으면 팬키트 그림(scripts/fankit/build_art.py 가 assets/er/ 에 만들어요),
+ * 3D 렌더 그림(render-art.ts)이 있으면 그것, 없으면 팬키트 그림(scripts/fankit/build_art.py 가 assets/er/ 에 만들어요),
+ * (12-10 SG "지우기": 비어 있던 실험체 도트 길 dot-manifest.ts 는 뺐어요. 도트를 다시 하면 git 기록 · scripts/er-dot)
  * 둘 다 없으면 게임 안에서 역할군 색 카드에 이름을 적어 그려요 (보스 · KEL 팀 · 관장 그림도 아직 카드).
  * 스킨 진화한 모습은 그 스킨 그림, 없으면 기본 모습 그림을 써요.
  */
 import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { BSEO_ART_SKINS, BSEO_ICON_FRAMES } from "#data/bseorogue/art-manifest";
-import { BSEO_DOT_ICON_FRAMES, BSEO_DOT_SKINS } from "#data/bseorogue/dot-manifest";
-import { addHiResFrame, bseoRenderCode, bseoRenderFile, setHiRes } from "#data/bseorogue/render-art";
+import { BSEO_PICK_STILL, BSEO_PICK_STILL_HD } from "#data/bseorogue/pick-manifest";
+import {
+  addHiResFrame,
+  bseoRenderCode,
+  bseoRenderFile,
+  bseoRenderHighQuality,
+  bseoRenderUseHd,
+  setHiRes,
+} from "#data/bseorogue/render-art";
 import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
+import { BSEO_RENDER_HD } from "#data/bseorogue/render-manifest-hd";
 import { BOSS_TYPE, Role, WILD_TYPE } from "#data/bseorogue/roles";
 import { BSEO_ALL_IDS, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { skinEvolutionOf } from "#data/bseorogue/skin-evolution";
@@ -156,20 +164,12 @@ function pickSkin(have: readonly number[] | undefined, want: number): number | n
   return [...have].sort((a, b) => a - b)[0];
 }
 
-/**
- * 전투 그림 파일 고르기. 도트가 한 장이라도 있는 실험체는 도트만 (한 실험체 안에서 그림체가 섞이지 않게),
- * 없으면 팬키트 그림. 둘 다 없으면 null
- */
+/** 전투 그림 파일 고르기: 팬키트 그림 (없으면 null). 12-10 실험체 도트 길은 지웠어요 (11-20 도트 멈춤, SG 12-10 "지우기") */
 export function pickArtFile(
   key: string,
   want: number,
   artSkins: Readonly<Record<string | number, readonly number[]>> = BSEO_ART_SKINS,
-  dotSkins: Readonly<Record<number, readonly number[]>> = BSEO_DOT_SKINS,
 ): string | null {
-  const dot = pickSkin(dotSkins[Number(key)], want);
-  if (dot != null) {
-    return `er/dot/${key}_${dot}.png`;
-  }
   const skin = pickSkin(artSkins[key], want);
   return skin == null ? null : `er/char/${key.replace("wild:", "wild_")}_${skin}.png`;
 }
@@ -180,20 +180,16 @@ export function bseoArtFile(speciesId: SpeciesId): string | null {
   return a ? pickArtFile(a.key, a.skin) : null;
 }
 
-/** 팬키트 아이콘 한 장 · 도트 아이콘 한 장 (로딩 화면 loading-scene.ts 에서 미리 받아요) */
+/** 팬키트 아이콘 한 장 (로딩 화면 loading-scene.ts 에서 미리 받아요) */
 const BSEO_ICON_SHEET_KEY = "bseo_char_icons";
-const BSEO_DOT_ICON_SHEET_KEY = "bseo_dot_icons";
 
-/** 아이콘 자리: 도트 아이콘이 있으면 도트 (er/dot-icons.png), 없으면 팬키트 (er/char-icons.png). 없으면 null */
+/** 아이콘 자리: 팬키트 (er/char-icons.png). 없으면 null */
 function bseoIconFrame(speciesId: SpeciesId): { sheet: string; at: readonly [number, number] } | null {
   const a = artKeyOf(speciesId);
   if (!a) {
     return null;
   }
-  for (const [sheet, frames] of [
-    [BSEO_DOT_ICON_SHEET_KEY, BSEO_DOT_ICON_FRAMES[Number(a.key)]],
-    [BSEO_ICON_SHEET_KEY, BSEO_ICON_FRAMES[a.key]],
-  ] as const) {
+  for (const [sheet, frames] of [[BSEO_ICON_SHEET_KEY, BSEO_ICON_FRAMES[a.key]]] as const) {
     const skin = pickSkin(frames ? Object.keys(frames).map(Number) : undefined, a.skin);
     if (frames && skin != null && frames[skin] && globalScene.textures.exists(sheet)) {
       return { sheet, at: frames[skin] };
@@ -359,13 +355,22 @@ export function drawsOwnShadow(speciesId: SpeciesId): boolean {
 function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolean): boolean {
   const view = back ? "back" : "front";
   const code = bseoRenderCode(speciesId, view);
-  const still = code == null ? undefined : BSEO_RENDER[code]?.[view];
+  // 12-10 SG "실험체 선택창에서 얼굴이 안 보여": 앞모습 한 장은 얼굴 쪽에서 찍은 고르기 그림이 있으면 그것
+  // (고르기 · 도감 · 정보 화면. 전투는 렌더 동작 묶음을 받으면 그것으로 바뀌어요)
+  // 설정 '그림 화질' 높음이면 선명한 그림(char-hd, 칸 1 = 6px)이 있을 때 그것 (12-10)
+  const hdPick = !back && code != null && bseoRenderHighQuality() ? BSEO_PICK_STILL_HD[code] : undefined;
+  const hdStill = code != null && bseoRenderUseHd(code, view) ? BSEO_RENDER_HD[code]?.[view] : undefined;
+  const pick = !back && code != null ? BSEO_PICK_STILL[code] : undefined;
+  const still = pick ?? (code == null ? undefined : BSEO_RENDER[code]?.[view]);
   if (code == null || !still) {
     return false;
   }
+  // 고르기 그림(선명) > 고르기 그림 > 서 있기 첫 장(선명) > 서 있기 첫 장
+  const use = hdPick ?? (pick ? undefined : hdStill);
+  const hd = use != null;
   const textures = globalScene.textures;
-  const [dx, dy, w, h] = still;
-  const k = BSEO_RENDER_K;
+  const [dx, dy, w, h] = use ?? still;
+  const k = use ? use[4] : BSEO_RENDER_K;
   const tex = textures.createCanvas(spriteKey, w, h);
   if (!tex) {
     return true;
@@ -385,7 +390,8 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   tex.refresh();
   // 캔버스는 다시 올릴 때마다 NEAREST 로 돌아가서 매번 다시 걸어요
   setHiRes(tex, k);
-  const stillKey = `bseo_still_${code}_${view}`;
+  const isPick = hd ? hdPick != null : pick != null;
+  const stillKey = `${isPick ? `bseo_pick_${code}` : `bseo_still_${code}_${view}`}${hd ? "_hd" : ""}`;
   const draw = () => {
     try {
       const img = textures.get(stillKey).getSourceImage() as HTMLImageElement;
@@ -402,7 +408,14 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
     draw();
   } else {
     globalScene.load.once(`filecomplete-image-${stillKey}`, draw);
-    globalScene.load.image(stillKey, getCachedUrl(bseoRenderFile(code, view, "still")));
+    globalScene.load.image(
+      stillKey,
+      getCachedUrl(
+        isPick
+          ? `er/render/${hd ? "char-hd" : "char"}/${code}_pick_still.webp`
+          : bseoRenderFile(code, view, "still", undefined, hd),
+      ),
+    );
     if (!globalScene.load.isLoading()) {
       globalScene.load.start();
     }

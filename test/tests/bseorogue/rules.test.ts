@@ -23,7 +23,15 @@ import {
 } from "#data/bseorogue/roster";
 import { SHEET_CHARACTERS, SHEET_SKILLS } from "#data/bseorogue/sheet-data";
 import { COST_TOTALS } from "#data/bseorogue/stats";
-import { setRunTier, TIERS, tierLevelMultiplier, tierName, unlockedTier, unlockNextTier } from "#data/bseorogue/tiers";
+import {
+  eternityMissing,
+  setRunTier,
+  TIERS,
+  tierLevelMultiplier,
+  tierName,
+  unlockedTier,
+  unlockNextTier,
+} from "#data/bseorogue/tiers";
 import { allMoves } from "#data/data-lists";
 import { GameModes } from "#enums/game-modes";
 import { MoveCategory } from "#enums/move-category";
@@ -49,9 +57,9 @@ describe("블서로그 규칙", () => {
     }
   });
 
-  it("판 중 영입은 켜져 있고 (11-12, 볼 한 종류 · 3번째 확정), 미스터리 인카운터는 꺼져 있어요", () => {
+  it("판 중 영입은 켜져 있고 (11-12 볼 한 종류, 12-04 확정 끔 → 포켓로그 확률), 미스터리 인카운터는 꺼져 있어요", () => {
     expect(BSEO.allowCatch).toBe(true);
-    expect(BSEO.catchGuaranteedThrow).toBe(3);
+    expect(BSEO.catchGuaranteedThrow).toBe(0);
     expect(BSEO.mysteryEncounters).toBe(false);
     expect(BSEO.singleBattlesOnly).toBe(true);
   });
@@ -124,7 +132,8 @@ describe("블서로그 데이터", () => {
 
   it("스킨 진화: 기본 → 스킨 진화 1 (Lv12) → 스킨 진화 2 (Lv24)", () => {
     const eleven = bseoCharacter(30)!;
-    expect(eleven.forms.map(f => f.name)).toEqual(["일레븐", "스위트 일레븐", "티타임 래빗 일레븐"]);
+    // 12-04 SG 엑셀 '스킨 진화' 수정 (sheet-data.ts)
+    expect(eleven.forms.map(f => f.name)).toEqual(["일레븐", "티타임 래빗 일레븐", "러블리 세레나데 일레븐"]);
     expect(eleven.forms.map(f => f.id)).toEqual([
       SpeciesId.BSEO_ELEVEN,
       SpeciesId.BSEO_ELEVEN_S1,
@@ -184,7 +193,10 @@ describe("블서로그 데이터", () => {
   it("역할군 상성: 암살자 → 평원딜 2배, 탱커 → 브루저 0.5배, 그 밖 1배", () => {
     expect(bseoTypeMultiplier(Role.ASSASSIN, Role.MARKSMAN)).toBe(2);
     expect(bseoTypeMultiplier(Role.TANK, Role.BRUISER)).toBe(0.5);
-    expect(bseoTypeMultiplier(Role.SUPPORT, Role.TANK)).toBe(1);
+    // SG 12-04 엑셀: 서포터 → 탱커 0.75 · 스증딜러 → 평원딜 1.5 · 평원딜 → 서포터 1
+    expect(bseoTypeMultiplier(Role.SUPPORT, Role.TANK)).toBe(0.75);
+    expect(bseoTypeMultiplier(Role.MAGE, Role.MARKSMAN)).toBe(1.5);
+    expect(bseoTypeMultiplier(Role.MARKSMAN, Role.SUPPORT)).toBe(1);
   });
 });
 
@@ -251,6 +263,21 @@ describe("블서로그 규칙 - 전투", () => {
     expect(unlockNextTier()).toBeNull();
     setRunTier(9);
     expect(unlockNextTier()).toBeNull();
+    setRunTier(0);
+    localStorage.removeItem("bseo.tier.unlocked");
+  });
+
+  it("이터니티는 데미갓을 노 데스 + 시작 3명으로만 깨야 열려요 (SG 12-04 엑셀 1 · 4번)", () => {
+    localStorage.setItem("bseo.tier.unlocked", "8");
+    setRunTier(8);
+    expect(eternityMissing({ fainted: true, recruited: true })).toEqual(["노 데스 클리어", "시작 3명으로만"]);
+    expect(unlockNextTier({ fainted: true, recruited: false })).toBeNull();
+    expect(unlockNextTier({ fainted: false, recruited: true })).toBeNull();
+    expect(unlockedTier()).toBe(8);
+    expect(unlockNextTier({ fainted: false, recruited: false })).toBe(9);
+    // 다른 티어는 조건 없이
+    setRunTier(3);
+    expect(eternityMissing({ fainted: true, recruited: true })).toEqual([]);
     setRunTier(0);
     localStorage.removeItem("bseo.tier.unlocked");
   });

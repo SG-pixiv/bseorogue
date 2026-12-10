@@ -42,11 +42,19 @@ import {
   TrappedTag,
 } from "#data/battler-tags";
 import { BSEO_BOSS_INFO_SHIFT } from "#data/bseorogue/battle-layout";
+import { bseoLumiCapDamage } from "#data/bseorogue/lumi-finale";
 import { drawsOwnShadow } from "#data/bseorogue/placeholder-art";
-import { bseoRenderIdleKey, loadBseoRender, playBseoRenderDeath } from "#data/bseorogue/render-art";
+import {
+  bseoRenderIdleKey,
+  loadBseoRender,
+  playBseoRenderDeath,
+  removeBseoRenderProp,
+  syncBseoContactShadow,
+} from "#data/bseorogue/render-art";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillRecordMoves } from "#data/bseorogue/skill-record";
 import { playBseoVoice } from "#data/bseorogue/voice";
+import { resetBseoWeaponForm } from "#data/bseorogue/weapon-forms";
 import { getDailyEventSeedBoss, isDailyForcedWaveHiddenAbility } from "#data/daily-run";
 import { isDailyEventSeed, isDailyFinalBoss } from "#data/daily-seed-utils";
 import { allAbilities, allMoves } from "#data/data-lists";
@@ -1243,6 +1251,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   playAnim(): void {
     // 블서로그 12-02: 3D 렌더 서 있기 동작이 있으면 그것 (그림 자체가 숨쉬어서 숨쉬기 트윈은 안 해요)
     const renderIdle = bseoRenderIdleKey(this.getSpeciesForm().speciesId, this.isPlayer(), this);
+    syncBseoContactShadow(this, !!renderIdle);
     if (renderIdle) {
       this.stopIdleBreath();
       for (const s of [this.getSprite(), this.getTintSprite()]) {
@@ -4048,11 +4057,13 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     let hitResult: HitResult;
     if (typeMultiplier >= 4) {
       hitResult = HitResult.EXTREMELY_EFFECTIVE;
-    } else if (typeMultiplier >= 2) {
+    } else if (typeMultiplier > 1) {
+      // 블서로그: 역할군 상성 1.5 도 '효과가 굉장했다' (12-04)
       hitResult = HitResult.SUPER_EFFECTIVE;
     } else if (typeMultiplier <= 0.25) {
       hitResult = HitResult.MOSTLY_INEFFECTIVE;
-    } else if (typeMultiplier <= 0.5) {
+    } else if (typeMultiplier < 1) {
+      // 블서로그: 0.75 도 '효과가 별로인 듯하다'
       hitResult = HitResult.NOT_VERY_EFFECTIVE;
     } else {
       hitResult = HitResult.EFFECTIVE;
@@ -5409,6 +5420,9 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       this.loadAssets(false);
     }
     this.summonData = new PokemonSummonData();
+    // 블서로그 12-04: 무기 모습도 능력 단계처럼 처음으로 (weapon-forms.ts) · 스킬로 부른 물체(코렐라인 거울)도 치워요
+    resetBseoWeaponForm(this);
+    removeBseoRenderProp(this);
     this.updateInfo();
   }
 
@@ -7260,6 +7274,8 @@ export class EnemyPokemon extends Pokemon {
     if (globalScene.currentBattle.isClassicFinalBoss && this.formIndex === 0 && this.bossSegmentIndex < 1) {
       damage = Math.min(damage, this.hp - 1);
     }
+    // 블서로그 12-04: 루미 1단계는 체력 1 남기고 버텨요 (lumi-finale.ts → 2단계)
+    damage = bseoLumiCapDamage(this, damage);
 
     const ret = super.damage(damage, ignoreSegments, preventEndure, ignoreFaintPhase);
 
@@ -7274,6 +7290,11 @@ export class EnemyPokemon extends Pokemon {
     }
 
     return ret;
+  }
+
+  /** 블서로그: 체력 칸 표시 다시 (루미 2단계에서 체력 칸이 다시 차요) */
+  public bseoRefreshBossSegments(): void {
+    this.battleInfo.updateBossSegments(this);
   }
 
   private getMinimumSegmentIndex(): number {

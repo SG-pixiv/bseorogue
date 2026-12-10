@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2026 SG
+# SPDX-License-Identifier: AGPL-3.0-only
+# 블서로그 12-10 스킨 진화 렌더 (skins-1210.ps1): ER번호	폴더 이름	한국어	모델 이름(-Model)	무기(+ 로 여럿이면 둘째부터 forms\<무기>)	진화1 스킨	진화2 스킨 — 스킨 번호 = er-data.ts skins 순서 = 모델 S00n (0 = 없음), sheet-data.ts skins 에서
+1	Jackie	재키		Axe	3	5
+2	Aya	아야		Snipe	1	4
+3	Fiora	피오라		Rapier	4	5
+4	Magnus	매그너스		Hammer	1	5
+5	Zahir	자히르		Throw	1	3
+6	Nadine	나딘		CrossBow+Bow	4	5
+7	Hyunwoo	현우		Glove	6	5
+8	Hart	하트		Guitar	4	7
+9	Isol	아이솔		Gun	2	3
+10	LiDailin	리 다이린		Glove	5	7
+11	Yuki	유키		2Hand	1	5
+12	Hyejin	혜진		Bow	3	6
+13	Xiukai	쇼우		Spear	2	4
+14	Chiara	키아라		Rapier	4	5
+15	Sissela	시셀라		Shriken	4	5
+16	Silvia	실비아		Pistol	4	5
+17	Adriana	아드리아나		Throw	4	5
+18	Shoichi	쇼이치		OneHandSword	4	5
+19	Emma	엠마		Arcana	4	5
+20	Lenox	레녹스		Whip	3	5
+21	Rozzi	로지		Pistol	3	5
+22	Luke	루크		Bat	5	6
+23	Cathy	캐시		OneHandSword	3	4
+24	Adela	아델라		Bat	3	2
+25	Bernice	버니스		Snipe	2	3
+26	Barbara	바바라		Pistol	2	3
+27	Alex	알렉스		Pistol+Shriken+Tonfa+TwoHandSword	2	3
+28	Sua	수아		Hammer	3	7
+29	Leon	레온		Glove	1	4
+30	Eleven	일레븐		Hammer	2	4
+31	Rio	리오		rong+short	3	6
+32	William	윌리엄		Throw	2	3
+33	Nicky	니키		Glove	5	6
+34	Nathapon	나타폰		Camera	2	3
+35	Jan	얀		Tonfa	3	4
+36	Eva	이바		Throw	4	6
+37	Daniel	다니엘		OneHandSword	1	3
+38	Jenny	제니		Pistol	3	4
+39	Camilo	카밀로		Rapier	3	4
+40	Chloe	클로에			1	3
+41	Johann	요한		Arcana	2	3
+42	Bianca	비앙카		Arcana	2	5
+43	Celine	셀린		Throw	4	5
+44	Echion	에키온			1	2
+45	Mai	마이		Whip	4	5
+46	Aiden	에이든		Twohandsword	3	4
+47	Laura	라우라		Whip	2	4
+48	Tia	띠아		Bat	3	5
+49	Felix	펠릭스		Spear	3	4
+50	Elena	엘레나		Rapier	3	7
+51	Priya	프리야		Guitar	2	3
+52	Adina	아디나		Arcana	1	3
+53	Markus	마커스		Axe	1	3
+54	Karla	칼라			1	2
+55	Estelle	에스텔		Axe	3	4
+56	Piolo	피올로		Nunchaku	1	2
+57	Martina	마르티나		Camera	1	2
+58	Haze	헤이즈		Gun+SMG+RL	2	6
+59	Isaac	아이작		Tonfa	1	2
+60	Tazia	타지아		Shriken	2	3
+61	Irem	이렘			2	3
+62	Theodore	테오도르		Sniperrifle	2	3
+63	Lyanh	이안			2	3
+64	Vanya	바냐		Arcana	3	4
+65	DebiMarlene	데비&마를렌	Debi	TwoHandSword	3	2
+66	Arda	아르다		Arcana	1	2
+67	Abigail	아비게일		Axe	2	3
+68	Alonso	알론소		Glove	1	2
+69	Leni	레니		Pistol	2	3
+70	Tsubame	츠바메		Shriken	1	2
+71	Kenneth	케네스		Axe	1	2
+72	Katja	카티야		Snipe	2	3
+73	Charlotte	샬럿		Arcana	1	2
+74	Darko	다르코		Bat	1	2
+75	Lenore	르노어		Guitar	1	2
+76	Garnet	가넷		Bat	2	3
+77	YuMin	유민		Arcana	1	2
+78	Hisui	히스이		2Hand	1	2
+79	Justyna	유스티나		CrossBow	1	2
+80	Istvan	이슈트반		Spear	1	2
+81	Niah	니아			1	2
+82	Xuelin	슈린		Rapier	1	2
+83	Henry	헨리		Shriken	1	0
+84	Blair	블레어		Dual+TwinBlade	1	2
+85	Mirka	미르카		Hammer	1	0
+86	Fenrir	펜리르		Glove	1	0
+87	Coraline	코렐라인			1	2
+88	Bihyung	비형		Bat	1	0
+89	Craver	크레이버		Pistol	1	0
+90	Lucia	루치아		Snipe	1	0
+91	Seres	세레스		2Hand	1	0

@@ -3,6 +3,8 @@ import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { speciesEggMoves } from "#balance/egg-moves";
 import { getStarterValueFriendshipCap, POKERUS_STARTER_COUNT } from "#balance/starters";
+import { bseoRoleFilterTypes } from "#data/bseorogue/roles";
+import { bseoSkinStage } from "#data/bseorogue/weapon-forms";
 import { allAbilities, allMoves, catchableSpecies } from "#data/data-lists";
 import type { PokemonForm, PokemonSpecies } from "#data/pokemon-species";
 import { normalForm } from "#data/pokemon-species";
@@ -312,33 +314,17 @@ export class PokedexUiHandler extends MessageUiHandler {
     this.filterBarContainer = globalScene.add.container(0, 0);
     this.filterBar = new FilterBar(speciesContainerX, 1, 175, filterBarHeight, 2, 0, 6);
 
-    // gen filter
-    const genOptions: DropDownOption[] = [
-      new DropDownOption(1, new DropDownLabel(i18next.t("pokedexUiHandler:gen1"))),
-      new DropDownOption(2, new DropDownLabel(i18next.t("pokedexUiHandler:gen2"))),
-      new DropDownOption(3, new DropDownLabel(i18next.t("pokedexUiHandler:gen3"))),
-      new DropDownOption(4, new DropDownLabel(i18next.t("pokedexUiHandler:gen4"))),
-      new DropDownOption(5, new DropDownLabel(i18next.t("pokedexUiHandler:gen5"))),
-      new DropDownOption(6, new DropDownLabel(i18next.t("pokedexUiHandler:gen6"))),
-      new DropDownOption(7, new DropDownLabel(i18next.t("pokedexUiHandler:gen7"))),
-      new DropDownOption(8, new DropDownLabel(i18next.t("pokedexUiHandler:gen8"))),
-      new DropDownOption(9, new DropDownLabel(i18next.t("pokedexUiHandler:gen9"))),
-    ];
-    const genDropDown: DropDown = new DropDown(0, 0, genOptions, this.updateStarters, DropDownType.HYBRID);
-    this.filterBar.addFilter(DropDownColumn.GEN, i18next.t("filterBar:genFilter"), genDropDown);
+    // 블서로그 12-10: '시즌'(포켓몬 세대) 거르기는 뺐어요 (SG "시즌필터없애고"). ER 출시 시즌 자료가 생기면 다시
 
     // type filter
-    const typeKeys = Object.keys(PokemonType).filter(v => Number.isNaN(Number(v)));
+    // 블서로그 12-10: 포켓몬 타입 대신 이터널 리턴 역할군만 (roles.ts bseoRoleFilterTypes). 값은 타입 + 1 (거르는 쪽이 -1)
     const typeOptions: DropDownOption[] = [];
-    typeKeys.forEach((type, index) => {
-      if (index === 0 || index === 19) {
-        return;
-      }
+    for (const type of bseoRoleFilterTypes(true)) {
       const typeSprite = globalScene.add.sprite(0, 0, getLocalizedSpriteKey("types"));
       typeSprite.setScale(0.5);
-      typeSprite.setFrame(type.toLowerCase());
-      typeOptions.push(new DropDownOption(index, new DropDownLabel("", typeSprite)));
-    });
+      typeSprite.setFrame(PokemonType[type].toLowerCase());
+      typeOptions.push(new DropDownOption(type + 1, new DropDownLabel("", typeSprite)));
+    }
     this.filterBar.addFilter(
       DropDownColumn.TYPES,
       i18next.t("filterBar:typeFilter"),
@@ -1359,6 +1345,10 @@ export class PokedexUiHandler extends MessageUiHandler {
     this.filteredPokemonData = [];
 
     for (const species of speciesDataRegistry.getAllSpecies()) {
+      // 블서로그 12-10: 실험체마다 기본 한 칸만 (스킨 진화 1 · 2 는 실험체 쪽에서 봐요, SG "일단 기본만보이게해")
+      if (bseoSkinStage(species.speciesId) > 0) {
+        continue;
+      }
       const starterId = speciesDataRegistry.getStarter(species.speciesId);
       if (!this.gameData.starterData[starterId] || speciesDataRegistry.getStarterCost(starterId) == null) {
         // 블서로그: 시작 실험체 데이터나 코스트가 없는 종(야생동물 등)은 도감에서 빼요. 없으면 읽다가 도감 화면이 까맣게 멈춰요
@@ -1471,9 +1461,6 @@ export class PokedexUiHandler extends MessageUiHandler {
           data.passive2 = false;
         }
       }
-
-      // Gen filter
-      const fitsGen = this.filterBar.getVals(DropDownColumn.GEN).includes(species.generation);
 
       // Type filter
       const fitsType = this.filterBar
@@ -1698,7 +1685,6 @@ export class PokedexUiHandler extends MessageUiHandler {
         fitsName
         && fitsAbilities
         && fitsMoves
-        && fitsGen
         && fitsBiome
         && fitsType
         && fitsCaught

@@ -29,6 +29,7 @@ import { UiInputs } from "#app/ui-inputs";
 import { STARTING_WAVE } from "#balance/misc";
 import { FRIENDSHIP_GAIN_FROM_BATTLE } from "#balance/starters";
 import { initCommonAnims, initMoveAnim, loadCommonAnimAssets, loadMoveAnimAssets } from "#data/battle-anims";
+import { bseoDebug } from "#data/bseorogue/debug-hooks";
 import { opBossSegments } from "#data/bseorogue/difficulty";
 import { isBseoSpecies } from "#data/bseorogue/hooks";
 import { leagueForWave } from "#data/bseorogue/league";
@@ -239,6 +240,10 @@ export class BattleScene extends SceneBase {
   public pokeballCounts: PokeballCounts;
   /** 블서로그: 이 판에서 영입에 실패한 횟수 (쌓이면 확정, src/data/bseorogue/catch.ts) */
   public bseoCatchFails = 0;
+  /** 블서로그: 이 판에서 우리 실험체가 한 번이라도 기절했는지 (이터니티 조건 '노 데스', SG 12-04) */
+  public bseoRunFainted = false;
+  /** 블서로그: 이 판에서 실험체를 영입했는지 (이터니티 조건 '시작 3명으로만', SG 12-04) */
+  public bseoRunRecruited = false;
   public money: number;
   public pokemonInfoContainer: PokemonInfoContainer;
   private party: PlayerPokemon[];
@@ -412,6 +417,8 @@ export class BattleScene extends SceneBase {
     if (import.meta.env.DEV) {
       (window as unknown as { __bseoScene: BattleScene; __bseoMouse: typeof mouseController }).__bseoScene = this;
       (window as unknown as { __bseoMouse: typeof mouseController }).__bseoMouse = mouseController;
+      // 12-04 렌더 그림 검수 (scripts/browser-check/extras_check.py)
+      (window as unknown as { __bseoDebug: typeof bseoDebug }).__bseoDebug = bseoDebug;
     }
     this.scene.remove(LoadingScene.KEY);
     initGameSpeed(this);
@@ -1163,6 +1170,8 @@ export class BattleScene extends SceneBase {
       this.pokeballCounts[PokeballType.POKEBALL] = BSEO.startBalls; // 블서로그: 3 (포켓로그 5)
     }
     this.bseoCatchFails = 0;
+    this.bseoRunFainted = false;
+    this.bseoRunRecruited = false;
 
     this.modifiers = [];
     this.enemyModifiers = [];

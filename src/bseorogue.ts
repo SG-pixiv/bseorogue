@@ -21,11 +21,14 @@ export const BSEO = {
    * 보급 상자(알 뽑기)는 그대로 (src/data/bseorogue/catch.ts)
    */
   allowCatch: true,
-  /** 실패가 쌓여 이 번째로 던지는 볼은 반드시 잡혀요 (판 전체에서 이어지고, 잡으면 처음부터) */
-  catchGuaranteedThrow: 3,
-  /** 판을 시작할 때 볼 개수 · 보상으로 볼이 나올 때 개수 */
+  /**
+   * 실패가 쌓여 이 번째로 던지는 볼은 반드시 잡혀요 (판 전체에서 이어지고, 잡으면 처음부터). 0 = 끔.
+   * SG 12-04 엑셀: "확률을 만들고싶은데 기존 포켓로그의 몬스터볼 확률을 따라가는게 좋아보임" → 끔 (포켓로그 확률만)
+   */
+  catchGuaranteedThrow: 0,
+  /** 판을 시작할 때 볼 개수 · 보상으로 볼이 나올 때 개수 (SG 12-04 엑셀: 보상 3개) */
   startBalls: 3,
-  ballRewardCount: 2,
+  ballRewardCount: 3,
   /**
    * 처음부터 고를 수 있는 실험체 (ER 번호). 나머지는 판 중에 잡거나 보급 상자에서 얻으면 열려요.
    * 일레븐 · 유키 · 쇼이치 · 나딘 · 혜진 · 레니 (처음 직접 고른 시작 6명). 예전 저장에서 이미 열린 실험체는 그대로예요.
@@ -33,8 +36,27 @@ export const BSEO = {
   startUnlocked: [30, 11, 18, 6, 12, 69] as readonly number[],
   /** 클래식만 (새 게임에서 모드 고르기 없이 바로 클래식) */
   classicOnly: true,
-  /** 포켓로그 최종 보스(무한다이노) 2단계 연출. 블서로그는 루미 연출을 따로 만들 때까지 끔 */
+  /** 포켓로그 최종 보스(무한다이노) 2단계 연출. 블서로그는 끄고 루미 연출(lumiFinale)을 써요 */
   pokerogueFinale: false,
+  /** 루미(경계 모드) 최종 보스 2단계 연출 (12-04, src/data/bseorogue/lumi-finale.ts) */
+  lumiFinale: true,
+  /** 시작 화면을 이터널 리턴 로비처럼 (12-10, src/data/bseorogue/lobby.ts) */
+  lobbyTitle: true,
+  /** 메뉴 '설정' · 로비 톱니를 블서로그 설정 창으로 (12-10, src/ui/settings/bseo-settings-ui-handler.ts) */
+  settingsWindow: true,
+  /** 실험체 고르는 화면을 ER 선택 화면처럼: 발판 · 무기 칩 · 스킬 아이콘 줄 (12-10, src/data/bseorogue/pick-card.ts) */
+  pickCard: true,
+  /**
+   * 3D 렌더 실험체의 서 있기를 한 장으로 (12-10 SG "전투시에도 너무 두리번거리고 떨리는 느낌 — 그냥 가만히").
+   * 서 있기 동작 첫 장만 쓰고, 공격 · 스킬 · 쓰러짐 동작은 그대로 (render-art.ts buildBseoRenderAnims)
+   */
+  stillIdle: true,
+  /** 쓰러지면 아래로 내려가지 않고 그 자리에서 흐려져요 (12-10, src/phases/faint-phase.ts) */
+  fadeFaint: true,
+  /** 등장 · 교체를 몬스터볼 대신 하이퍼루프 순간이동으로 (12-10, src/data/bseorogue/hyperloop.ts) */
+  hyperloopEntry: true,
+  /** 원거리 실험체 투사체 (총알 · 화살 · 던지는 무기 · 빛 구슬, 12-10, src/data/bseorogue/projectile.ts) */
+  projectiles: true,
   /**
    * 팀 전투 자리 (팀마다 실험체 3명, 무명섬 관리 화면에서 정해요).
    * 11-19 부터 티어마다 사기 실험체(영입 불가 보스) · 마스터즈 팀 · KEL 팀 중 무엇이 나올지 달라요

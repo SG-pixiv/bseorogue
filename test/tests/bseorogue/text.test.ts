@@ -62,7 +62,9 @@ describe("블서로그 글 (이리 느낌)", () => {
     }
     const summary = read("pokemon-summary");
     expect(summary.metFragment.normal).toContain("합류했다");
-    expect(read("battle").playerGo).toBe("나가자, {{pokemonName}}!");
+    // 12-10 SG "등장 때도 가라 ~ 이런 식 말고 이터널리턴 설정에 맞춰서": 하이퍼루프로 도착 (hyperloop.ts)
+    expect(read("battle").playerGo).toBe("{{pokemonName}}[[가]]\n하이퍼루프로 도착했다!");
+    expect(read("battle").trainerSendOut).toContain("하이퍼루프");
   });
 
   it("한국어 글 전체에 포켓몬 용어가 없어요 (scripts/text/er_terms.py, 포켓몬 이름 · 사람 이름 파일은 빼고)", () => {

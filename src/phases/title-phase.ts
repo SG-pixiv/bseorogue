@@ -16,6 +16,7 @@ import { Gender } from "#data/gender";
 import { BattleType } from "#enums/battle-type";
 import { GameModes } from "#enums/game-modes";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
+import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { Unlockables } from "#enums/unlockables";
 import { getBiomeKey } from "#field/arena";
@@ -42,7 +43,11 @@ export class TitlePhase extends Phase {
     globalScene.ui.fadeIn(250);
 
     const now = new Date();
-    if (now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 15)) {
+    // 블서로그 12-10 검수: 겨울 · 할로윈 타이틀 곡(winter_title · halloween_title)은 포켓로그 파일이라 없어서
+    // 12월 ~ 1월 15일 · 10월 20일 ~ 11월 5일에 타이틀이 조용했어요 (404) → 늘 이터널 리턴 로비 곡
+    if (BSEO.classicOnly) {
+      audioManager.playBgm("title", true);
+    } else if (now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 15)) {
       audioManager.playBgm("winter_title", true);
     } else if ((now.getMonth() === 9 && now.getDate() >= 20) || (now.getMonth() === 10 && now.getDate() <= 5)) {
       audioManager.playBgm("halloween_title", true);
@@ -217,6 +222,19 @@ export class TitlePhase extends Phase {
         },
         keepOpen: true,
       },
+      // 블서로그 12-10: 설정 창 (로비 위 띠 톱니와 같아요)
+      ...(BSEO.settingsWindow
+        ? [
+            {
+              label: "설정",
+              handler: () => {
+                ui.setOverlayMode(UiMode.BSEO_SETTINGS);
+                return true;
+              },
+              keepOpen: true,
+            },
+          ]
+        : []),
       {
         label: i18next.t("menu:menu"),
         handler: () => {
@@ -226,6 +244,10 @@ export class TitlePhase extends Phase {
         keepOpen: true,
       },
     );
+    // 블서로그 12-10: 로비의 첫 줄(이어하기 · 새 게임)은 금색 '게임 시작' 판이라 글자를 어둡게 (lobby.ts)
+    if (BSEO.lobbyTitle && options[0]) {
+      options[0] = { ...options[0], color: TextStyle.WINDOW_ALT };
+    }
     const config: OptionSelectModeConfig = { options, blockCancelButton: true };
     await ui.setMode(UiMode.TITLE, config);
   }

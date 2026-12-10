@@ -14,7 +14,13 @@
 - JSON: {"v": 1, "k": k, "slots": {"idle": [[x, y, w, h, dx, dy], ...], ...}}
   x · y · w · h = 묶음 그림 안 자리, dx · dy = 그 조각 왼쪽 위가 발 기준점에서 떨어진 거리 (모두 묶음 픽셀)
 - 실험체 번호는 scripts/characters.tsv (ER번호 · 게임 안 이름), 나오는 파일 <ER번호>_<front|back>.webp · .json
+- 스킨 진화(12-10): 폴더 <이름>_s1 · <이름>_s2 (E:\\er-render\\skins) → 번호 1000 · 2000 + ER 번호
 - 결과 요약 pack-result.tsv · 한눈에 보기 preview/<ER번호>.png (idle · 자리마다 가운데 장)
+- 12-10 SG "설정에 화질 · 선명하게" (선명한 그림 char-hd):
+    --k 6 --fit   4096 에 안 들어가는 묶음만 k 를 0.25 씩 낮춰 맞춰요 (3 아래로는 안 내려요 → 그래도 넘으면 건너뜀)
+    --jobs N      실험체 · 방향을 N 개씩 동시에 (기본 1). 안 되면 하나씩으로 돌아가요
+    --no-preview  한눈에 보기 안 만들기
+    --zip <앞이름> --zip-mb 300   결과를 300MB 안쪽 zip 여러 개로 (<앞이름>-01.zip …, 그림 · JSON 은 같은 zip 에)
 
 ComfyUI 포터블 파이썬(Pillow · numpy 있음)으로도, 작업 공간 파이썬으로도 똑같이 돌아요.
 """
@@ -23,9 +29,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import re
 import sys
 import time
+import zipfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -37,26 +47,45 @@ VIEW_H = {"front": 70, "back": 95}
 # render_er.py: 한 장에 키의 1.8배 → 1024 / 1.8
 RENDER_UNIT = 1024 / 1.8
 SOLID = 16
+# 스킨 진화 그림 번호 = 단계 × 1000 + ER 번호 (render-art.ts BSEO_SKIN_RENDER_STEP 과 같게)
+SKIN_CODE_STEP = 1000
 PAD = 2
-SHADOW_ALPHA = 0.3
-SHADOW_H = 6  # 칸
+SHADOW_ALPHA = 0.42  # 가운데 진하기 (가장자리로 옅어져요, 12-10)
+SHADOW_H = 6  # 칸 (가장 얇을 때)
+SHADOW_RATIO = 0.3  # 그림자 높이 / 폭 (카메라가 18° 로 내려다봐요)
 ATLAS_W = 2048
 MAX_SIDE = 4096
 
 
 def load_codes(root: Path) -> dict[str, int]:
-    """characters.tsv: 게임 안 이름(소문자) → ER 번호"""
-    for p in (root / "scripts" / "characters.tsv", Path(__file__).with_name("characters.tsv")):
+    """characters.tsv: 게임 안 이름(소문자) → ER 번호 (+ extras.tsv 보스 · 야생동물 9xx)"""
+    out: dict[str, int] = {}
+    for name in ("characters.tsv", "extras.tsv"):
+        for p in (root / "scripts" / name, Path(__file__).with_name(name)):
+            if p.exists():
+                for line in p.read_text(encoding="utf-8-sig").splitlines():
+                    if not line.strip() or line.startswith("#"):
+                        continue
+                    cols = line.split("\t")
+                    if len(cols) >= 2 and cols[0].strip().isdigit():
+                        out[cols[1].strip().lower()] = int(cols[0])
+                break
+    if not out:
+        raise SystemExit("characters.tsv 를 못 찾았어요")
+    return out
+
+
+def load_heights(root: Path) -> dict[str, float]:
+    """extras.tsv 넷째 칸: 키 배율 (실험체 키 = 1, 12-04 닭 0.45 · 곰 1.05 …). 없으면 1"""
+    for p in (root / "scripts" / "extras.tsv", Path(__file__).with_name("extras.tsv")):
         if p.exists():
             out = {}
             for line in p.read_text(encoding="utf-8-sig").splitlines():
-                if not line.strip() or line.startswith("#"):
-                    continue
                 cols = line.split("\t")
-                if len(cols) >= 2 and cols[0].strip().isdigit():
-                    out[cols[1].strip().lower()] = int(cols[0])
+                if line.strip() and not line.startswith("#") and len(cols) >= 4 and cols[0].strip().isdigit():
+                    out[cols[1].strip().lower()] = float(cols[3])
             return out
-    raise SystemExit("characters.tsv 를 못 찾았어요")
+    return {}
 
 
 def solid_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -67,16 +96,29 @@ def solid_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
 
 
 def anchor_of(img: Image.Image) -> tuple[float, float, float]:
-    """서 있기 첫 장의 발 기준점 (렌더 픽셀): 발 가운데 x, 발바닥 y, 발 폭"""
+    """서 있기 첫 장의 발 기준점 (렌더 픽셀): 발 가운데 x, 발이 땅에 닿는 가운데 y, 발 폭.
+    12-10 SG "렌더링된 모델이 좀 붕 떠있는거처럼 보이는 문제": 예전에는 가장 아래 픽셀(앞발 끝)을 기준으로
+    그림자를 그 아래까지 깔아서, 비스듬히 내려다보는 그림에서 뒷발 · 몸이 그림자 위에 떠 보였어요.
+    맨 아래 15% 띠에서 칸(세로줄)마다 가장 아래 픽셀을 보고, 띠 아래쪽 절반까지 내려온 칸(= 땅에 닿은 발)들의
+    가장 앞 · 가장 뒤 가운데를 땅 높이로 써요 (두 발 · 네 발이 앞뒤로 벌어져 있어도 그 가운데)"""
     a = np.asarray(img.getchannel("A"))
     box = solid_bbox(a)
     if box is None:
         return img.width / 2, img.height * 0.88, img.width * 0.1
     _, y0, _, y1 = box
-    top = y1 - max(1, round((y1 - y0) * 0.15))
-    _, xs = np.nonzero(a[top:y1] > SOLID)
-    left, right = int(xs.min()), int(xs.max()) + 1
-    return (left + right) / 2, float(y1), float(right - left)
+    band = max(2, round((y1 - y0) * 0.15))
+    top = y1 - band
+    region = a[top:y1] > SOLID
+    cols = np.nonzero(region.any(axis=0))[0]
+    # 칸마다 가장 아래 픽셀 (띠 안 줄 번호)
+    bottoms = band - 1 - np.argmax(region[::-1, cols], axis=0)
+    feet = cols[bottoms >= band // 2]
+    feet_bottoms = bottoms[bottoms >= band // 2]
+    if len(feet) == 0:
+        feet, feet_bottoms = cols, bottoms
+    left, right = int(feet.min()), int(feet.max()) + 1
+    ground = top + (int(feet_bottoms.max()) + int(feet_bottoms.min())) / 2 + 1
+    return (left + right) / 2, float(ground), float(right - left)
 
 
 def shrink(img: Image.Image, scale: float) -> Image.Image:
@@ -87,12 +129,20 @@ def shrink(img: Image.Image, scale: float) -> Image.Image:
 
 
 def with_shadow(img: Image.Image, cx: float, cy: float, w: float, k: float) -> Image.Image:
-    """발밑 그림자를 그림 뒤에"""
-    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(shadow)
+    """발밑 그림자를 그림 뒤에. 12-10: 납작한 띠(높이 6칸 고정) 대신 땅을 18° 로 내려다본 타원(폭의 0.3)에
+    가운데가 진하고 가장자리로 갈수록 옅어지는 그림자 — 발이 땅에 닿아 보이게"""
     rx = w / 2
-    ry = SHADOW_H * k / 2
-    d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=(0, 0, 0, round(255 * SHADOW_ALPHA)))
+    ry = max(SHADOW_H * k / 2, rx * SHADOW_RATIO)
+    x0, x1 = max(0, int(cx - rx) - 1), min(img.width, int(cx + rx) + 2)
+    y0, y1 = max(0, int(cy - ry) - 1), min(img.height, int(cy + ry) + 2)
+    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    if x1 > x0 and y1 > y0:
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        r2 = ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2
+        alpha = np.clip(1.0 - r2, 0.0, 1.0) ** 0.7 * (255 * SHADOW_ALPHA)
+        patch = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
+        patch[..., 3] = alpha.astype(np.uint8)
+        shadow.paste(Image.fromarray(patch, "RGBA"), (x0, y0))
     shadow.alpha_composite(img)
     return shadow
 
@@ -112,8 +162,10 @@ def pack(pieces: list[Image.Image | None], width: int = ATLAS_W) -> tuple[list[t
     return spots, y + row_h + PAD
 
 
-def pack_view(render: Path, view: str, slots: list[tuple[str, int]], k: float) -> tuple[Image.Image, dict]:
-    scale = k * VIEW_H[view] / RENDER_UNIT
+def pack_view(
+    render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float = 1.0
+) -> tuple[Image.Image, dict]:
+    scale = k * VIEW_H[view] * height / RENDER_UNIT
     idle0 = Image.open(render / view / "idle" / "00.png").convert("RGBA")
     ax, ay, foot_w = anchor_of(idle0)
     ax, ay = ax * scale, ay * scale
@@ -156,6 +208,79 @@ def pack_view(render: Path, view: str, slots: list[tuple[str, int]], k: float) -
     return sheet, {"v": 1, "k": k, "slots": out}
 
 
+MIN_FIT_K = 3.0
+
+
+def pack_fit(render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float, fit: bool):
+    """--fit: 4096 을 넘으면 넘친 만큼 k 를 낮춰(0.25 칸) 다시 묶어요. 3 아래로는 안 내려가요"""
+    sheet, data = pack_view(render, view, slots, k, height)
+    tries = 0
+    while fit and (sheet.height > MAX_SIDE or sheet.width > MAX_SIDE) and k > MIN_FIT_K and tries < 8:
+        ratio = math.sqrt(0.94 * MAX_SIDE * MAX_SIDE / (sheet.width * sheet.height))
+        nk = max(MIN_FIT_K, math.floor(k * min(ratio, 0.97) * 4) / 4)
+        if nk >= k:
+            nk = max(MIN_FIT_K, k - 0.25)
+        k = nk
+        sheet, data = pack_view(render, view, slots, k, height)
+        tries += 1
+    return sheet, data
+
+
+def pack_job(job: dict) -> dict:
+    """실험체 한 명 · 한 방향 묶기 (따로 돌 수 있게 경로 · 숫자만 받아요)"""
+    render, view, label = Path(job["render"]), job["view"], job["label"]
+    out = Path(job["out"])
+    t = time.time()
+    sheet, data = pack_fit(render, view, job["slots"], job["k"], job["height"], job["fit"])
+    res = {"code": job["code"], "name": job["name"], "label": label, "i": job["i"], "n": job["n"]}
+    if sheet.height > MAX_SIDE or sheet.width > MAX_SIDE:
+        # 폭을 다 넓혀도 4096 을 넘으면 그림이 잘못된 것 (12-10 헤이즈 진화 1 뒤 3089x15842: 큰 물건이 같이 그려짐)
+        res.update(row=f"{job['code']}\t{job['name']}\t{label}\t0\t{sheet.width}x{sheet.height}\ttoo-big\t0",
+                   msg=f"그림이 너무 커요 {sheet.width}x{sheet.height} (렌더 확인), 건너뜀", preview=None)
+        return res
+    data["name"] = job["name"]
+    webp = out / f"{job['code']}_{label}.webp"
+    sheet.save(webp, "WEBP", quality=job["quality"], method=6, alpha_quality=90)
+    (out / f"{job['code']}_{label}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    n = sum(len(v) for v in data["slots"].values())
+    kb = webp.stat().st_size // 1024
+    k_note = "" if data["k"] == job["k"] else f" (k {data['k']:g})"
+    res.update(
+        row=f"{job['code']}\t{job['name']}\t{label}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}",
+        msg=f"{n}장 {sheet.width}x{sheet.height} {kb}KB{k_note}",
+        preview=None if job["no_preview"] else preview(sheet, data, f"{job['code']} {label}"),
+    )
+    return res
+
+
+def write_zips(out: Path, prefix: Path, limit_mb: float) -> list[Path]:
+    """묶음(webp + json)을 limit_mb 안쪽 zip 여러 개로. 같은 그림의 webp · json 은 같은 zip. 압축은 안 해요(WebP)"""
+    stems: dict[str, list[Path]] = {}
+    for f in sorted(out.iterdir()):
+        if f.is_file() and f.suffix in (".webp", ".json"):
+            stems.setdefault(f.stem, []).append(f)
+    zips: list[Path] = []
+    cur: zipfile.ZipFile | None = None
+    size = 0.0
+    for stem in sorted(stems, key=lambda s: (int(s.split("_")[0]) if s.split("_")[0].isdigit() else 0, s)):
+        files = stems[stem]
+        add = sum(f.stat().st_size for f in files) / 1e6
+        if cur is None or size + add > limit_mb:
+            if cur:
+                cur.close()
+            zips.append(prefix.with_name(f"{prefix.name}-{len(zips) + 1:02d}.zip"))
+            cur = zipfile.ZipFile(zips[-1], "w", zipfile.ZIP_STORED)
+            size = 0.0
+            if len(zips) == 1 and (out / "pack-result.tsv").exists():
+                cur.write(out / "pack-result.tsv", "pack-result.tsv")
+        for f in files:
+            cur.write(f, f.name)
+        size += add
+    if cur:
+        cur.close()
+    return zips
+
+
 def preview(sheet: Image.Image, data: dict, title: str) -> Image.Image:
     """자리마다 가운데 장 한 줄 (어두운 바탕)"""
     k = data["k"]
@@ -178,22 +303,34 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--k", type=float, default=3.0)
     ap.add_argument("--quality", type=int, default=80)
+    ap.add_argument("--fit", action="store_true")
+    ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--no-preview", action="store_true")
+    ap.add_argument("--zip", type=Path, default=None)
+    ap.add_argument("--zip-mb", type=float, default=300)
     args = ap.parse_args()
     codes = load_codes(args.root)
+    heights = load_heights(args.root)
     only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "preview").mkdir(exist_ok=True)
     rows = ["# ER번호\t이름\t방향\t장 수\t묶음 크기\tKB\t걸린 초"]
     dirs = sorted(p for p in args.root.iterdir() if (p / "render" / "frames.json").exists())
+    jobs: list[dict] = []
     for i, cdir in enumerate(dirs, 1):
         name = cdir.name.lower()
         if only and name not in only:
             continue
         code = codes.get(name)
+        height = heights.get(name, 1.0)
+        # 스킨 진화 렌더 (12-10 skins-1210.ps1): E:\er-render\skins\<이름>_s1 · _s2 → 1000 · 2000 + ER 번호
+        sm = re.match(r"^(.+)_s([12])$", name)
+        if code is None and sm and sm.group(1) in codes:
+            code = int(sm.group(2)) * SKIN_CODE_STEP + codes[sm.group(1)]
+            height = heights.get(sm.group(1), 1.0)
         if code is None:
             print(f"[{i}/{len(dirs)}] {name}: characters.tsv 에 없어요, 건너뜀", flush=True)
             continue
-        prev = []
         # 기본 무기 + 스킬에 따라 바뀌는 다른 무기 (run-character.ps1 이 render\\forms\\<무기>\\ 에 렌더, 블레어 TwinBlade 등)
         renders = [(cdir / "render", "")]
         forms_dir = cdir / "render" / "forms"
@@ -211,25 +348,51 @@ def main() -> None:
                 if not any(s == "idle" for s, _ in slots) or not (render / view / "idle" / "00.png").exists():
                     print(f"[{i}/{len(dirs)}] {name} {label}: 서 있기 그림이 없어요, 건너뜀", flush=True)
                     continue
-                t = time.time()
-                sheet, data = pack_view(render, view, slots, args.k)
-                data["name"] = cdir.name
-                webp = args.out / f"{code}_{label}.webp"
-                sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)
-                (args.out / f"{code}_{label}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-                n = sum(len(v) for v in data["slots"].values())
-                kb = webp.stat().st_size // 1024
-                rows.append(f"{code}\t{cdir.name}\t{label}\t{n}\t{sheet.width}x{sheet.height}\t{kb}\t{time.time() - t:.0f}")
-                print(f"[{i}/{len(dirs)}] {cdir.name} {label}: {n}장 {sheet.width}x{sheet.height} {kb}KB", flush=True)
-                prev.append(preview(sheet, data, f"{code} {label}"))
-        if prev:
-            img = Image.new("RGBA", (max(p.width for p in prev), sum(p.height for p in prev)))
-            y = 0
-            for p in prev:
-                img.paste(p, (0, y))
-                y += p.height
-            img.convert("RGB").resize((img.width // 2, img.height // 2)).save(args.out / "preview" / f"{code}.jpg", quality=80)
+                jobs.append(
+                    {
+                        "render": str(render), "view": view, "label": label, "slots": slots, "k": args.k,
+                        "height": height, "fit": args.fit, "quality": args.quality, "out": str(args.out),
+                        "code": code, "name": cdir.name, "i": i, "n": len(dirs), "no_preview": args.no_preview,
+                    }
+                )
+    previews: dict[int, list] = {}
+    done = 0
+
+    def took(res: dict) -> None:
+        nonlocal done
+        done += 1
+        rows.append(res["row"])
+        print(f"[{res['i']}/{res['n']}] ({done}/{len(jobs)}) {res['name']} {res['label']}: {res['msg']}", flush=True)
+        if res.get("preview") is not None:
+            previews.setdefault(res["code"], []).append((res["label"], res["preview"]))
         (args.out / "pack-result.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    left = jobs
+    finished: set[int] = set()
+    if args.jobs > 1 and len(jobs) > 1:
+        try:
+            with ProcessPoolExecutor(max_workers=args.jobs) as ex:
+                futs = {ex.submit(pack_job, j): n for n, j in enumerate(jobs)}
+                for f in as_completed(futs):
+                    took(f.result())
+                    finished.add(futs[f])
+            left = []
+        except Exception as e:  # noqa: BLE001 — 여러 개 동시에가 안 되는 파이썬이면 하나씩
+            print(f"동시에 묶기가 멈췄어요 ({type(e).__name__}: {e}) → 남은 것을 하나씩", flush=True)
+            left = [j for n, j in enumerate(jobs) if n not in finished]
+    for job in left:
+        took(pack_job(job))
+    for code, items in previews.items():
+        prev = [p for _, p in sorted(items, key=lambda x: x[0])]
+        img = Image.new("RGBA", (max(p.width for p in prev), sum(p.height for p in prev)))
+        y = 0
+        for p in prev:
+            img.paste(p, (0, y))
+            y += p.height
+        img.convert("RGB").resize((img.width // 2, img.height // 2)).save(args.out / "preview" / f"{code}.jpg", quality=80)
+    if args.zip:
+        for z in write_zips(args.out, args.zip, args.zip_mb):
+            print(f"zip {z.name} {z.stat().st_size / 1e6:.1f}MB", flush=True)
     print("Done", flush=True)
 
 

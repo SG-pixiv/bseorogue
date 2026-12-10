@@ -1,8 +1,8 @@
 {
-  "pokeBall": "보급상자",
-  "greatBall": "슈퍼볼",
-  "ultraBall": "하이퍼볼",
-  "rogueBall": "로그볼",
-  "masterBall": "마스터볼",
+  "pokeBall": "영입 신호기",
+  "greatBall": "영입 신호기 II",
+  "ultraBall": "영입 신호기 III",
+  "rogueBall": "영입 신호기 IV",
+  "masterBall": "영입 신호기 ∞",
   "luxuryBall": "럭셔리볼"
 }

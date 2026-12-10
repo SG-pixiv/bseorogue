@@ -173,7 +173,8 @@ check(
     jackie,
     {
         "idle": "Jackie_Axe_wait",
-        "r": "Jackie_Common_skill04_start",
+        # 12-10: 나뉜 동작은 조각을 이어요 (render_er.action_segments)
+        "r": "Jackie_Common_skill04_start+Jackie_Common_skill04_end",
         "death": "Jackie_Common_death",
     },
 )
@@ -355,3 +356,34 @@ assert got["e"] == "Bernice_Snipe_weaponskill_shot", got
 assert pick_actions(["a", "b"], "all") == [("a", "a"), ("b", "b")]
 assert pick_actions(["Run", "Idle"], "id") == [("Idle", "Idle")]
 print("er_actions 규칙 검사 통과")
+
+
+# 12-10: 사본 번호 붙은 끝 조각(_end_1)보다 시작, 그리고 조각 잇기 · 끝의 _R 은 R 스킬이 아니에요
+check(
+    [
+        "Jackie_Axe_wait",
+        "Jackie_Axe_atk01",
+        "Jackie_Axe_skill01",
+        "Jackie_Common_skill04_end_1",
+        "Jackie_Common_skill04_start",
+        "Jackie_Common_skill04_loop",
+        "Jackie_Common_skill04_end",
+        "Jackie_Common_death",
+    ],
+    {"r": "Jackie_Common_skill04_start+Jackie_Common_skill04_loop+Jackie_Common_skill04_end"},
+)
+check(
+    [
+        "Barbara_Pistol_wait",
+        "Barbara_Pistol_atk01",
+        "Barbara_Pistol_skill01",
+        "Barbara_Pistol_skill02",
+        "Barbara_Pistol_skill02_R",
+        "Barbara_Pistol_skill02_R_1",
+        "Barbara_Pistol_skill03",
+        "Barbara_Bat_skill04",
+        "Barbara_Common_death",
+    ],
+    {"w": "Barbara_Pistol_skill02", "r": "Barbara_Bat_skill04"},
+)
+print("er_actions 12-10 조각 잇기 · R 검사 통과")

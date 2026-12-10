@@ -5,9 +5,10 @@ import { applyChallenges } from "#utils/challenge-utils";
 import { NumberHolder } from "#utils/common";
 
 // TODO: Expand granularity to account for other multipliers - this can actually go as far as 32x at some callsites
-export type TypeDamageMultiplier = 0 | 0.125 | 0.25 | 0.5 | 1 | 2 | 4 | 8;
+/** 블서로그: 역할군 상성의 0.75 · 1.5 (SG 12-04) */
+export type TypeDamageMultiplier = 0 | 0.125 | 0.25 | 0.5 | 0.75 | 1 | 1.5 | 2 | 4 | 8;
 
-export type SingleTypeDamageMultiplier = 0 | 0.5 | 1 | 2;
+export type SingleTypeDamageMultiplier = 0 | 0.5 | 0.75 | 1 | 1.5 | 2;
 
 /**
  * Get the baseline type effectiveness of one `PokemonType` against another. \
@@ -314,8 +315,12 @@ export function getTypeDamageMultiplierColor(
         return "#FF7400";
       case 0.5:
         return "#FE8E00";
+      case 0.75:
+        return "#F2B04A";
       case 1:
         return;
+      case 1.5:
+        return highContrast ? "#6CC8FF" : "#7DBB47";
       case 2:
         return highContrast ? "#2DB4FF" : "#4AA500";
       case 4:
@@ -333,8 +338,12 @@ export function getTypeDamageMultiplierColor(
       return "#00A4FF";
     case 0.5:
       return "#0093FF";
+    case 0.75:
+      return "#5AB4FF";
     case 1:
       return;
+    case 1.5:
+      return "#F2B04A";
     case 2:
       return "#FE8E00";
     case 4:

@@ -5,6 +5,7 @@ import { getPokemonNameWithAffix } from "#app/messages";
 import { ConditionalProtectTag } from "#data/arena-tag";
 import { MoveAnim } from "#data/battle-anims";
 import { ProtectedTag, SemiInvulnerableTag, SubstituteTag, TypeBoostTag } from "#data/battler-tags";
+import { playBseoProjectile } from "#data/bseorogue/projectile";
 import { playBseoRenderMove } from "#data/bseorogue/render-art";
 import { SpeciesFormChangePostMoveTrigger } from "#data/form-change-triggers";
 import type { TypeDamageMultiplier } from "#data/type";
@@ -184,6 +185,13 @@ export class MoveEffectPhase extends PokemonPhase {
       // 블서로그 12-02: 3D 렌더 그림이 있는 실험체는 쓰는 기술의 동작 (Q W E R · 기본 공격, 연속 기술은 첫 번째만)
       if (this.firstHit) {
         playBseoRenderMove(user, user.getSpeciesForm().speciesId, move.id as MoveId);
+        // 12-10: 원거리 실험체는 총알 · 화살 · 던지는 무기 · 빛 구슬이 대상에게 날아가요 (projectile.ts)
+        if (move.category !== MoveCategory.STATUS) {
+          playBseoProjectile(
+            user,
+            moveTargets.find(t => t !== user),
+          );
+        }
       }
 
       for (const target of targetsForAnimation) {

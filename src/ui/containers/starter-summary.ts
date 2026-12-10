@@ -1,7 +1,9 @@
+import { BSEO } from "#app/bseorogue";
 import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { speciesEggMoves } from "#balance/egg-moves";
+import { addBseoPickStage, BseoSkillRow, BseoWeaponChip, loadBseoPickIcons } from "#data/bseorogue/pick-card";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
@@ -44,6 +46,11 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   private pokemonGrowthRateText: Phaser.GameObjects.Text;
   private type1Icon: Phaser.GameObjects.Sprite;
   private type2Icon: Phaser.GameObjects.Sprite;
+  /** 블서로그 12-10: ER 선택 화면처럼 (pick-card.ts) */
+  private bseoStage: Phaser.GameObjects.Graphics | null = null;
+  private bseoWeaponChip: BseoWeaponChip | null = null;
+  private bseoMoveRows: BseoSkillRow[] = [];
+  private bseoEggRows: BseoSkillRow[] = [];
   private pokemonLuckLabelText: Phaser.GameObjects.Text;
   private pokemonLuckText: Phaser.GameObjects.Text;
   private pokemonGenderText: Phaser.GameObjects.Text;
@@ -206,7 +213,20 @@ export class StarterSummary extends Phaser.GameObjects.Container {
 
     globalScene.add.existing(this.statsContainer);
 
+    if (BSEO.pickCard) {
+      this.bseoStage = addBseoPickStage();
+      this.bseoWeaponChip = new BseoWeaponChip(26, 98.5);
+      this.pokemonPermanentInfoContainer.add(this.bseoWeaponChip.container);
+      this.bseoMoveRows = this.pokemonMoveContainers.map(
+        (c, i) => new BseoSkillRow(c, this.pokemonMoveBgs[i], this.pokemonMoveLabels[i]),
+      );
+      this.bseoEggRows = this.pokemonEggMoveContainers.map(
+        (c, i) => new BseoSkillRow(c, this.pokemonEggMoveBgs[i], this.pokemonEggMoveLabels[i]),
+      );
+    }
+
     this.add([
+      ...(this.bseoStage ? [this.bseoStage] : []),
       this.shinyOverlay,
       this.pokemonSprite,
       this.pokemonNumberText,
@@ -489,6 +509,11 @@ export class StarterSummary extends Phaser.GameObjects.Container {
       this.type2Icon //
         .setVisible(true)
         .setFrame(PokemonType[type2].toLowerCase());
+    }
+    // 블서로그: 역할군 칩 옆에 무기 칩
+    if (this.bseoWeaponChip) {
+      this.bseoWeaponChip.container.setX(type2 === null ? 26 : 44);
+      this.bseoWeaponChip.set(this.speciesId ?? null);
     }
   }
 
@@ -844,11 +869,22 @@ export class StarterSummary extends Phaser.GameObjects.Container {
       this.pokemonMoveLabels[m].setText(move ? move.name : "-");
       this.pokemonMoveContainers[m].setVisible(!!move);
     }
+    if (this.bseoMoveRows.length > 0) {
+      if (this.speciesId != null) {
+        loadBseoPickIcons(this.speciesId);
+      }
+      this.bseoMoveRows.forEach((row, m) => row.set(m < starterMoveset.length ? starterMoveset[m] : null));
+    }
 
     this.pokemonAdditionalMoveCountLabel.setText(`(+${Math.max(totalMoves - 4, 0)})`).setVisible(totalMoves > 4);
   }
 
   public updateEggMoves(eggMoves: number): void {
+    // 블서로그: 추가 스킬이 없는 실험체는 '추가 스킬 ???' 칸을 안 보여요 (12-10 ER 선택 화면처럼)
+    if (BSEO.pickCard && !(speciesEggMoves[this.speciesId] ?? []).some(m => !!allMoves[m])) {
+      this.hideEggMoves();
+      return;
+    }
     for (let em = 0; em < 4; em++) {
       const eggMove = allMoves[speciesEggMoves[this.speciesId][em]];
       const eggMoveUnlocked = eggMove && eggMoves & (1 << em);
@@ -856,6 +892,7 @@ export class StarterSummary extends Phaser.GameObjects.Container {
         PokemonType[eggMove ? eggMove.type : PokemonType.UNKNOWN].toString().toLowerCase(),
       );
       this.pokemonEggMoveLabels[em].setText(eggMove && eggMoveUnlocked ? eggMove.name : "???");
+      this.bseoEggRows[em]?.set(eggMove ? eggMove.id : null, !eggMoveUnlocked);
     }
 
     this.pokemonEggMovesContainer.setVisible(true);

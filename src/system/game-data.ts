@@ -766,6 +766,8 @@ export class GameData {
       playTime: globalScene.sessionPlayTime,
       bseoTier: getRunTier(),
       bseoCatchFails: globalScene.bseoCatchFails,
+      bseoRunFainted: globalScene.bseoRunFainted,
+      bseoRunRecruited: globalScene.bseoRunRecruited,
       gameMode: globalScene.gameMode.modeId,
       dailyConfig: getSerializedDailyRunConfig(),
       party: globalScene.getPlayerParty().map(p => new PokemonData(p)),
@@ -904,6 +906,8 @@ export class GameData {
     globalScene.lastSavePlayTime = 0;
     setRunTier(fromSession.bseoTier ?? 0);
     globalScene.bseoCatchFails = fromSession.bseoCatchFails ?? 0;
+    globalScene.bseoRunFainted = fromSession.bseoRunFainted ?? false;
+    globalScene.bseoRunRecruited = fromSession.bseoRunRecruited ?? false;
 
     const loadPokemonAssets: Promise<void>[] = [];
 

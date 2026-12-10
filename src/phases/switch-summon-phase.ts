@@ -1,8 +1,10 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { BSEO } from "#app/bseorogue";
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { SubstituteTag } from "#data/battler-tags";
+import { playBseoHyperloopOut } from "#data/bseorogue/hyperloop";
 import { allMoves } from "#data/data-lists";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
 import { getPokeballTintColor } from "#data/pokeball";
@@ -108,6 +110,15 @@ export class SwitchSummonPhase extends SummonPhase {
             pokemonName: pokemon.getNameToRender(),
           }),
     );
+    // 블서로그 12-10: 하이퍼루프 빛 속으로 떠나요 (hyperloop.ts)
+    if (BSEO.hyperloopEntry) {
+      pokemon.hideInfo();
+      playBseoHyperloopOut(pokemon, () => {
+        globalScene.time.delayedCall(450, () => this.switchAndSummon());
+        pokemon.leaveField(this.switchType === SwitchType.SWITCH, false);
+      });
+      return;
+    }
     audioManager.playSound("se/pb_rel");
     pokemon.hideInfo();
     pokemon.tint(getPokeballTintColor(pokemon.getPokeball(true)), 1, 250, "Sine.easeIn");

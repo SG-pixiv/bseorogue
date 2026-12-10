@@ -114,14 +114,17 @@ WEAPON_RX = re.compile(
 DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
 
-def choose_models(folder, name, skin="S000", others=None):
+def choose_models(folder, name, skin="S000", others=None, weapon=None):
     """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]. others 에 리스트를 주면 다음 후보 몸 모델들을 순서대로 넣어요
-    (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka)"""
+    (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka).
+    12-10 스킨 진화 렌더: 다른 스킨(S003 · S005 를 한 폴더에 같이 꺼내요)의 몸은 다음 후보에도 안 넣고,
+    무기가 정해져 있으면 그 무기 것만 (재키 S005 는 손마다 도끼 · 쌍검 · 한손검 · 양손검이 다 있어요)"""
     # 번호 붙은 것(Debi (3))도 후보: 이름이 같은 다른 모델일 수 있어요 (데비 기본 스킨이 Debi (3))
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
     for f in files:
-        if re.match(r"(?i)^(wp|wpl|wpa|wp_special)_", f):
+        # 무기 · 무대 소품 모델은 몸 후보가 아니에요 (12-10 하트 S007: 몸이 없어서 Weapon_Special_Hart_S007_02 큰 기타를 몸으로 그렸어요)
+        if re.match(r"(?i)^(wp|wpl|wpa|wp_special|weapon|weapon_special)_", f):
             continue
         keys = list(read_sidecar(os.path.join(folder, f))["meshVisible"].keys())
         if not keys:
@@ -130,7 +133,7 @@ def choose_models(folder, name, skin="S000", others=None):
         if skin == "S000":
             right_skin = not re.search(r"_S00[1-9]", text)
         else:
-            right_skin = skin in text
+            right_skin = bool(re.search(rf"(?i)_{re.escape(skin)}(?![0-9])", text))
         whole = len(keys) >= 2  # 몸 · 얼굴 · 머리가 같이 든 것
         # 한 덩어리 몸(아이작 Isaac_S000_LOD1)은 되지만 부위만 든 것(_Body · _Face · _Hair · _Chair)은 맨 뒤
         part = not whole and re.search(
@@ -153,9 +156,22 @@ def choose_models(folder, name, skin="S000", others=None):
                 f,
             )
         )
+    if skin != "S000":
+        # 그 스킨 몸이 없으면 없음 (다른 스킨 몸으로 그리면 틀린 그림이에요)
+        bodies = [b for b in bodies if b[3]]
     ranked = [b[-1] for b in sorted(bodies, reverse=True)]
     body = ranked[0] if ranked else None
     weapons = {}
+    want = _weapon_set(weapon)
+    # 정한 무기 것이 하나도 없으면 무기 종류는 안 따져요 (예전 그대로)
+    if want and not any(
+        (m := WEAPON_RX.match(f))
+        and m["name"].lower() == name.lower()
+        and m["skin"].upper() == skin.upper()
+        and m["weapon"].lower() in want
+        for f in files
+    ):
+        want = set()
     for f in files:
         m = WEAPON_RX.match(f)
         if (
@@ -165,6 +181,7 @@ def choose_models(folder, name, skin="S000", others=None):
             or "lobby" in f.lower()
             # 화살은 활 쏠 때 손에 잡는 탄이라 무기로 안 붙여요 (12-03 나딘: 석궁 대신 화살만 들었어요)
             or m["weapon"].lower() == "arrow"
+            or (want and m["weapon"].lower() not in want)
         ):
             continue
         key = m["side"].upper()
@@ -245,6 +262,13 @@ EXTRA_WEAPONS = {
     ],
     "priya": [("WP_Priya_S000_Guitar_01_LOD", "R", "Guitar", None)],
     "adriana": [("WP_Throw_Adriana_01", "R", "Throw", None)],
+    # 12-10 SG "무기가 제대로 갖춰져 있는지": 아이작 톤파 · 슈린 레이피어는 스킬 무기(_SP0n_)라 공용 · 전용 무기에 없어서 맨손이었어요
+    # (final-1210 이 E:\er-render\weapons\dedicated 에 꺼내요). 스킨 진화는 같은 이름의 그 스킨 것(S001 …)이 있으면 그것
+    "isaac": [
+        ("WP_Isaac_S000_SP01_Tonfa_R_LOD1", "R", "Tonfa", None),
+        ("WP_Isaac_S000_SP02_Tonfa_L_LOD1", "L", "Tonfa", None),
+    ],
+    "xuelin": [("WP_Xuelin_S000_SP01_Rapier", "R", "Rapier", None)],
     # 히스이: 칼 3자루(자세마다 다른 칼) 중 SG 가 고를 때까지 지금 고른 동작(Sword03 자세)의 3번 칼. 무기 동작은
     # 몸 동작과 같은 이름(Hisui_2Hand_Sword03_…)이라 저절로 합쳐져요
     "hisui": [("WP_Hisui_S000_SP03_Sword03", "R", "2Hand", None)],
@@ -265,6 +289,9 @@ EXTRA_WEAPONS = {
             ["WPA_Justyna_SP03_{weapon}_{rest}"],
         ),
     ],
+    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기": 마르티나 카메라 (resources.assets 의 WP_Martina_ANY_Camera_01_LOD1,
+    # 스킨은 WP_Martina_S00n_ANY_Camera — extra_attaches 가 _ANY_ 앞에 스킨을 넣어 먼저 찾아요). 몸 동작 Martina_Camera_<x>
+    "martina": [("WP_Martina_ANY_Camera_01_LOD1", "R", "Camera", None)],
 }
 
 # 몸 모델 안에 든 진짜 무기 (Weapon_L · Weapon_R 아래라서 로비 소품처럼 숨겨지던 것). 이 실험체는 공용 무기를 안 붙여요.
@@ -289,6 +316,13 @@ IN_BODY_WEAPONS = {
         r"(?i)^wp_special_estelle_000(_01)?$",
         ("WPA_Estelle_S000_SP02_Shield_{rest}",),
     ),
+    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기" (아르카나는 공용 무기 모델이 없어요): 몸 모델 안에 처음엔 꺼져 있는 자기 소품을
+    # 늘 보이게. 바냐 날개 · 엠마 모자(손에 듦). 마르티나 스킨 진화는 EXTRA_WEAPONS 카메라(WP_Martina_S00n_ANY_Camera).
+    # 미리 보기(arm-preview 22:22)에서 뺀 것: 샬럿 Wp_Special_Charlotte_000_1 · _2 = 머리 위 멀리 뜬 큰 칼(캐릭터가 작아짐),
+    # 유민 부채 · 마르티나 기본 카메라(Wp_Special_Martina_000) = 서 있기에선 손이 아니라 발옆 땅에 놓임 (스킬 동작에선 켜기 곡선대로).
+    # 마르티나 기본 카메라 WP_Martina_ANY_Camera_01_LOD1 은 이 이름으로 못 꺼냈어요 (S001 · S002 만 나옴)
+    "vanya": (r"(?i)^wp_special_vanya(_s\d{3})?_wings?$", ()),
+    "emma": (r"(?i)^wp_special_emma(_s\d{3})?_01$", ()),
 }
 
 # 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → {"rotation": 쿼터니언 x, y, z, w, "grip": m}).
@@ -322,14 +356,22 @@ def _weapon_set(weapon):
     return {w.strip().lower() for w in (weapon or "").split("+") if w.strip()}
 
 
-def extra_attaches(folders, name, weapon=None):
-    """EXTRA_WEAPONS 에서 [(경로, 마운트, 무기, 쪽, 무기 동작 틀)] — 파일이 있는 것만"""
+def extra_attaches(folders, name, weapon=None, skin="S000"):
+    """EXTRA_WEAPONS 에서 [(경로, 마운트, 무기, 쪽, 무기 동작 틀)] — 파일이 있는 것만.
+    스킨 진화(skin S001 …)는 이름의 S000 을 그 스킨으로 바꾼 것(끝 _LOD1 없는 것도)을 먼저 찾아요"""
     want = _weapon_set(weapon)
     out = []
     for stem, side, wtype, tmpl in EXTRA_WEAPONS.get((name or "").lower(), []):
         if want and wtype.lower() not in want:
             continue
-        p = find_glb(folders, stem)
+        p = None
+        if skin and skin.upper() != "S000" and ("_S000_" in stem or "_ANY_" in stem):
+            if "_S000_" in stem:
+                skin_stem = stem.replace("_S000_", f"_{skin.upper()}_")
+            else:  # WP_Martina_ANY_Camera_01_LOD1 → WP_Martina_S001_ANY_Camera
+                skin_stem = re.sub(r"_ANY_(.+?)_\d+(_LOD\d*)?$", rf"_{skin.upper()}_ANY_\1", stem)
+            p = find_glb(folders, skin_stem) or find_glb(folders, re.sub(r"_LOD\d*$", "", skin_stem))
+        p = p or find_glb(folders, stem)
         if p:
             mount = side[1:] if side.startswith("@") else "Weapon_" + side
             out.append((p, mount, wtype, side.lstrip("@"), tmpl))

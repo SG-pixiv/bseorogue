@@ -17,6 +17,9 @@ import type { TypeHints } from "#enums/type-hints";
 import type { UiTheme } from "#enums/ui-theme";
 import type { UiWindowStyle } from "#enums/ui-window-style";
 
+/** 블서로그 3D 렌더 그림 화질 (high: 1칸 6픽셀 그림 assets/er/render/char-hd, normal: 1칸 3픽셀) */
+export type RenderQuality = "normal" | "high";
+
 interface MetaSettings {
   gameVersion: string;
 }
@@ -63,6 +66,8 @@ export interface DisplaySettings {
   hideUsername: boolean;
   language?: string;
   moneyFormat: MoneyFormat;
+  /** 블서로그 3D 렌더 그림 화질 (처음엔 보통, SG 12-10) */
+  renderQuality: RenderQuality;
   shopCursorTarget: ShopCursorTarget;
   shopOverlayOpacity: number;
   showArenaFlyout: boolean;
