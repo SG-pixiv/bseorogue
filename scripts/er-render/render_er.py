@@ -405,6 +405,21 @@ HIDE_PARTS = {
     "bihyung": r"(?i)^Bihyung_000_Item$",
 }
 
+# 스킨 진화 로비 몸에 같이 든 소품 ("<모델 이름>_<스킨>" 소문자 → 메시 끝 이름 정규식). 12-10 SG "전체 캐릭터가 바닥에 붙어있는지 ·
+# 무기가 제대로" 검수: 큰 소품이 몸을 가리거나(아비게일 해변 판 · 비앙카 관 · 하트 앰프 · 이바 튜브 · 엠마 별 · 일레븐 받침대),
+# 바닥에 꽂힌 무기 때문에 발이 떠 보였어요(블레어 글레이브). 바바라 우주 헬멧 유리는 투명 그림이 까맣게 찍혀서 숨겨요
+SKIN_HIDE_PARTS = {
+    "hart_s004": r"(?i)^Hart_S004_Amp",
+    "barbara_s002": r"(?i)^Barbara_S002_Body_Alpha_0[12]$",
+    "bianca_s005": r"(?i)^Bianca_S005_(Coffin|LOD1_Ghost)",
+    "abigail_s003": r"(?i)^Abigail_S003_(Bg|Table|WaterMelron_Part|Hat)$",
+    "blair_s002": r"(?i)^(Blair_S002_Weapon_Glaive|Wp_Special_Blair_S002_(Glave_0\d|Chair|Pen|Rotulus|Cartridge))$",
+    "emma_s004": r"(?i)^Emma_S004_(LOD1_)?(Card|Fish|Gull|Seal|Shell\d|Star|StarStick|Starfish)$",
+    "eva_s004": r"(?i)^Eva_S004_(BeachBall|Basket|Clam|Juice|PicnicBlanket|PicnicMat|Starfish|Tube)$",
+    "eleven_s004": r"(?i)^FX_FBX_Eleven_S004_Prop_0\d$",
+    "cathy_s004": r"(?i)^Cathy_S004_Weapon$",
+}
+
 
 # 흔들림 물리로 늘어지는 머리 뼈 (게임은 물리, 렌더는 물리가 없어서 쉬는 자세로 옆에 뻣뻣하게 뻗어요).
 # 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1, 바깥쪽, 앞쪽). 그 뼈들이 아래 + 몸 바깥(이름의 L · R 쪽) + 앞을 향하게
@@ -514,21 +529,24 @@ def body_box(meshes, arms):
     return world_bbox(core, trim=2.0) if core else None
 
 
-def tidy_parts(meshes, rest, arms, name=""):
+def tidy_parts(meshes, rest, arms, name="", skin="S000"):
     """서 있기 첫 장에서 몸 상자를 재고, 몸에서 떨어진 것(옆 · 머리 위 · 발보다 아래에만 있는 것)을 숨겨요
     (설린 칼 · 컵이 6m 옆, 유민 구름이 땅 아래, 헨리 머리 위 나뭇잎 · 소품, 12-02). 숨긴 것 [(경로, 이유)]"""
     notes = []
-    rx = HIDE_PARTS.get(name.lower())
-    whole = bool(rx and rx.startswith("path:"))
-    if whole:
-        rx = rx[len("path:") :]
-    for ob in meshes:
-        target = mesh_path(ob) if whole else mesh_path(ob).split("/")[-1]
-        if rx and not ob.hide_render and re.search(rx, target):
-            rest[ob.name] = False
-            FORCE_HIDE.add(ob.name)
-            ob.hide_render = True
-            notes.append((mesh_path(ob), "로비 소품"))
+    rules = [HIDE_PARTS.get(name.lower())]
+    if skin and skin.upper() != "S000":
+        rules.append(SKIN_HIDE_PARTS.get(f"{name}_{skin}".lower()))
+    for rx in [r for r in rules if r]:
+        whole = rx.startswith("path:")
+        if whole:
+            rx = rx[len("path:") :]
+        for ob in meshes:
+            target = mesh_path(ob) if whole else mesh_path(ob).split("/")[-1]
+            if not ob.hide_render and re.search(rx, target):
+                rest[ob.name] = False
+                FORCE_HIDE.add(ob.name)
+                ob.hide_render = True
+                notes.append((mesh_path(ob), "로비 소품"))
     box = body_box(meshes, arms)
     if box is None:
         return notes
@@ -546,11 +564,15 @@ def tidy_parts(meshes, rest, arms, name=""):
             or lo.z > chi.z + up_m
         )
         below = hi.z < clo.z + 0.05 * h
-        if far or below:
+        # 스킨 진화(12-10): 로비 무대 · 방 · 상자처럼 몸을 둘러싼 큰 물건 (헤이즈 · 하트 · 히스이 진화 스킨의 로비 몸에 같이 들었어요,
+        # 키보다 훨씬 커서 그림이 4096 을 넘었어요). 기본 스킨 렌더는 12-04 검수 그대로 두려고 스킨 진화만
+        size = hi - lo
+        huge = skin != "S000" and (max(size.x, size.y) > 1.5 * h or size.z > 1.35 * h)
+        if far or below or huge:
             rest[ob.name] = False
             FORCE_HIDE.add(ob.name)
             ob.hide_render = True
-            notes.append((mesh_path(ob), "멀리 떨어짐" if far else "발보다 아래"))
+            notes.append((mesh_path(ob), "너무 큼 (무대 · 배경)" if huge and not far and not below else "멀리 떨어짐" if far else "발보다 아래"))
     return notes
 
 
@@ -1543,7 +1565,7 @@ def main():
                 attaches.append((path, "Weapon_" + hand, opts["weapon"] or "", hand))
             how = "정한 무기"
         if not attaches:
-            attaches = extra_attaches(folders, opts["name"], opts["weapon"])
+            attaches = extra_attaches(folders, opts["name"], opts["weapon"], opts["skin"])
         if not attaches and ded != "0":
             attaches = dedicated_attaches(
                 ded, opts["name"], opts["skin"], opts["weapon"]
@@ -1693,7 +1715,7 @@ def main():
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
     # 몸에서 멀리 떨어진 부품 · 뼈 정리 (12-02 하트 · 헨리 · 유민 · 설린 · 펜리르)
     stray = mask_stray_bones(meshes, arms)
-    tidy = tidy_parts(meshes, rest, arms, opts["name"] or "")
+    tidy = tidy_parts(meshes, rest, arms, opts["name"] or "", opts.get("skin") or "S000")
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
     debug_boxes(meshes, arms)
     apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)

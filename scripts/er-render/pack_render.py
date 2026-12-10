@@ -263,6 +263,15 @@ def main() -> None:
                     continue
                 t = time.time()
                 sheet, data = pack_view(render, view, slots, args.k, height)
+                # 폭을 다 넓혀도 4096 을 넘으면 그림이 잘못된 것 (12-10 헤이즈 진화 1 뒤 3089x15842: 큰 물건이 같이 그려짐)
+                # → 묶지 않고 건너뛰어요 (게임은 기본 스킨 그림). 예전엔 WebP 한계 16383 에서 묶기 전체가 멈췄어요
+                if sheet.height > MAX_SIDE or sheet.width > MAX_SIDE:
+                    print(
+                        f"[{i}/{len(dirs)}] {name} {label}: 그림이 너무 커요 {sheet.width}x{sheet.height} (렌더 확인), 건너뜀",
+                        flush=True,
+                    )
+                    rows.append(f"{code}\t{cdir.name}\t{label}\t0\t{sheet.width}x{sheet.height}\ttoo-big\t0")
+                    continue
                 data["name"] = cdir.name
                 webp = args.out / f"{code}_{label}.webp"
                 sheet.save(webp, "WEBP", quality=args.quality, method=6, alpha_quality=90)

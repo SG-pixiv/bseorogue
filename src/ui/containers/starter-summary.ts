@@ -880,6 +880,11 @@ export class StarterSummary extends Phaser.GameObjects.Container {
   }
 
   public updateEggMoves(eggMoves: number): void {
+    // 블서로그: 추가 스킬이 없는 실험체는 '추가 스킬 ???' 칸을 안 보여요 (12-10 ER 선택 화면처럼)
+    if (BSEO.pickCard && !(speciesEggMoves[this.speciesId] ?? []).some(m => !!allMoves[m])) {
+      this.hideEggMoves();
+      return;
+    }
     for (let em = 0; em < 4; em++) {
       const eggMove = allMoves[speciesEggMoves[this.speciesId][em]];
       const eggMoveUnlocked = eggMove && eggMoves & (1 << em);

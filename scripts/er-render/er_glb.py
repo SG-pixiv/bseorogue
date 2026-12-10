@@ -261,6 +261,13 @@ EXTRA_WEAPONS = {
     ],
     "priya": [("WP_Priya_S000_Guitar_01_LOD", "R", "Guitar", None)],
     "adriana": [("WP_Throw_Adriana_01", "R", "Throw", None)],
+    # 12-10 SG "무기가 제대로 갖춰져 있는지": 아이작 톤파 · 슈린 레이피어는 스킬 무기(_SP0n_)라 공용 · 전용 무기에 없어서 맨손이었어요
+    # (final-1210 이 E:\er-render\weapons\dedicated 에 꺼내요). 스킨 진화는 같은 이름의 그 스킨 것(S001 …)이 있으면 그것
+    "isaac": [
+        ("WP_Isaac_S000_SP01_Tonfa_R_LOD1", "R", "Tonfa", None),
+        ("WP_Isaac_S000_SP02_Tonfa_L_LOD1", "L", "Tonfa", None),
+    ],
+    "xuelin": [("WP_Xuelin_S000_SP01_Rapier", "R", "Rapier", None)],
     # 히스이: 칼 3자루(자세마다 다른 칼) 중 SG 가 고를 때까지 지금 고른 동작(Sword03 자세)의 3번 칼. 무기 동작은
     # 몸 동작과 같은 이름(Hisui_2Hand_Sword03_…)이라 저절로 합쳐져요
     "hisui": [("WP_Hisui_S000_SP03_Sword03", "R", "2Hand", None)],
@@ -338,14 +345,19 @@ def _weapon_set(weapon):
     return {w.strip().lower() for w in (weapon or "").split("+") if w.strip()}
 
 
-def extra_attaches(folders, name, weapon=None):
-    """EXTRA_WEAPONS 에서 [(경로, 마운트, 무기, 쪽, 무기 동작 틀)] — 파일이 있는 것만"""
+def extra_attaches(folders, name, weapon=None, skin="S000"):
+    """EXTRA_WEAPONS 에서 [(경로, 마운트, 무기, 쪽, 무기 동작 틀)] — 파일이 있는 것만.
+    스킨 진화(skin S001 …)는 이름의 S000 을 그 스킨으로 바꾼 것(끝 _LOD1 없는 것도)을 먼저 찾아요"""
     want = _weapon_set(weapon)
     out = []
     for stem, side, wtype, tmpl in EXTRA_WEAPONS.get((name or "").lower(), []):
         if want and wtype.lower() not in want:
             continue
-        p = find_glb(folders, stem)
+        p = None
+        if skin and skin.upper() != "S000" and "_S000_" in stem:
+            skin_stem = stem.replace("_S000_", f"_{skin.upper()}_")
+            p = find_glb(folders, skin_stem) or find_glb(folders, re.sub(r"_LOD\d*$", "", skin_stem))
+        p = p or find_glb(folders, stem)
         if p:
             mount = side[1:] if side.startswith("@") else "Weapon_" + side
             out.append((p, mount, wtype, side.lstrip("@"), tmpl))

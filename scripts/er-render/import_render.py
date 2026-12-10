@@ -157,6 +157,10 @@ def main() -> None:
             sheet.save(buf, "WEBP", quality=WEBP_QUALITY, method=6, alpha_quality=90)
             files[webp] = buf.getvalue()
             print(f"{stem}: {old_size[0]}x{old_size[1]} → {sheet.width}x{sheet.height} (4096 안으로 다시 놓음)")
+            if max(sheet.size) > MAX_SIDE:
+                # 다시 놓아도 넘으면 렌더가 잘못된 것 (12-10 스킨 진화 로비 무대) → 안 넣어요 (게임은 기본 스킨 그림)
+                errors.append(f"{stem}: 그림이 너무 커요 {sheet.width}x{sheet.height}, 안 넣음")
+                continue
         (OUT / webp).write_bytes(files[webp])
         (OUT / fname).write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
         if not form:

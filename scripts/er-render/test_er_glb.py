@@ -522,3 +522,18 @@ assert len(att) == 2, att
 body, _ = er_glb.choose_models(d, "Jackie", "S004", [], "Axe")
 assert body is None, body
 print("er_glb 스킨 진화 고르기 검사 통과")
+
+
+# ---------------------------------------------------------------- 스킬 무기 (12-10 아이작 톤파 · 슈린 레이피어)
+d = tempfile.mkdtemp()
+for f in ("WP_Isaac_S000_SP01_Tonfa_R_LOD1.glb", "WP_Isaac_S000_SP02_Tonfa_L_LOD1.glb", "WP_Isaac_S001_SP01_Tonfa_R.glb"):
+    touch(d, f)
+att = er_glb.extra_attaches([d], "Isaac", "")
+assert [(os.path.basename(a[0]), a[1]) for a in att] == [
+    ("WP_Isaac_S000_SP01_Tonfa_R_LOD1.glb", "Weapon_R"),
+    ("WP_Isaac_S000_SP02_Tonfa_L_LOD1.glb", "Weapon_L"),
+], att
+# 스킨 진화: 그 스킨 무기가 있으면 그것, 없으면 기본 무기
+att = er_glb.extra_attaches([d], "Isaac", "", "S001")
+assert [os.path.basename(a[0]) for a in att] == ["WP_Isaac_S001_SP01_Tonfa_R.glb", "WP_Isaac_S000_SP02_Tonfa_L_LOD1.glb"], att
+print("er_glb 스킬 무기 검사 통과")

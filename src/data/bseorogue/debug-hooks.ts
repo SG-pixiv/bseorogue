@@ -37,6 +37,10 @@ function resolveSpecies(species: string | number): SpeciesId | null {
 }
 
 export const bseoDebug = {
+  /** 화면 UI(대사 창 · 정보 칸)를 숨기기 · 보이기 — 내 쪽 발판이 대사 창에 가려서 발을 볼 때 (ground_check.py) */
+  ui(visible: boolean): void {
+    globalScene.ui.setVisible(visible);
+  },
   /** 지금 나는 소리 (키 · 실제 크기) — 설정 창 검사(settings_check.py)에서 크기가 진짜 바뀌는지 봐요 */
   sounds(): [string, number][] {
     const list = (globalScene.sound as unknown as { sounds: { key: string; isPlaying: boolean; volume: number }[] })

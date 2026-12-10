@@ -118,7 +118,9 @@ if ($stopped) {
 
 # 묶기: 실험체 렌더와 같은 규칙 (발 기준점 · 그림자, 12-10) → 번호 1000 · 2000 + ER 번호
 Say "묶기 시작: $base → $(Join-Path $Root 'pack-skins')"
-& (Join-Path $scripts "pack-render.ps1") -Root $Root -Src $base -Name "pack-skins"
+# -Only 로 몇 명만 다시 했으면 그 사람 폴더만 다시 묶어요 (나머지 묶음은 pack-skins 에 그대로, zip 은 전부)
+$packOnly = if ($Only) { (@($rows | ForEach-Object { $n = $_.Name.ToLower(); "${n}_s1"; "${n}_s2" }) -join ",") } else { "" }
+& (Join-Path $scripts "pack-render.ps1") -Root $Root -Src $base -Name "pack-skins" -Only $packOnly
 $packState = if (Test-Path (Join-Path $Root "pack-skins-done.txt")) { (Get-Content (Join-Path $Root "pack-skins-done.txt") -TotalCount 1 -Encoding UTF8).Trim() } else { "?" }
 Say "묶기 끝: $packState"
 Set-Content -Path $doneFile -Value ("끝 $packState " + (Get-Date).ToString("MM-dd HH:mm")) -Encoding UTF8
