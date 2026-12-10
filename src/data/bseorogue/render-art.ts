@@ -16,6 +16,7 @@
  * (텍스처 resolution + trim) 예전 96칸 그림과 같은 자리 · 크기로 선명하게 그려요.
  * 기본 스킨 모델만 렌더해서, 스킨 진화한 모습도 같은 그림이에요.
  */
+import { BSEO } from "#app/bseorogue";
 import { globalScene } from "#app/global-scene";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
@@ -279,7 +280,9 @@ export function buildBseoRenderAnims(code: number, view: BseoRenderView, data: B
       continue;
     }
     const frames: Phaser.Types.Animations.AnimationFrame[] = [];
-    pieces.forEach((piece, i) => {
+    // 서 있기는 첫 장만 (BSEO.stillIdle — 고개 돌리기 · 숨쉬기 동작이 두리번 · 떨림처럼 보였어요)
+    const use = slot === "idle" && BSEO.stillIdle ? pieces.slice(0, 1) : pieces;
+    use.forEach((piece, i) => {
       const name = `${slot}_${i}`;
       if (tex.has(name) || addHiResFrame(tex, name, piece, k)) {
         frames.push({ key, frame: name });
@@ -519,4 +522,97 @@ export function playBseoRenderDeath(actor: BseoRenderActor, speciesId: SpeciesId
   sprites[0].once(`animationcomplete-${key}`, finish);
   globalScene.time.delayedCall(DEATH_WAIT_MS, finish);
   return true;
+}
+
+/**
+ * 발밑 접지 그림자 (12-10 SG "전체적으로 살짝씩 발판에서 떨어져서 떠 있는 느낌 — 확실히 수정").
+ * 그림 안에 구운 그림자(pack_render.py with_shadow, 진하기 0.42)는 밤 · 그늘 배경에서 거의 안 보여서, 발 기준점에
+ * 진한 타원을 하나 더 깔아요. 실험체(Container)의 getAt(0) 은 그림이라 안에 못 넣고, 같은 부모에서 바로 뒤에 두고
+ * 매 장 자리 · 크기 · 투명도를 따라가요 (교체 · 쓰러짐 흐려짐 · 등장 빛에도 같이)
+ */
+const CONTACT_SHADOW_KEY = "bseo_contact_shadow";
+const contactShadows = new WeakMap<object, { image: Phaser.GameObjects.Image; on: boolean }>();
+
+interface BseoShadowActor extends Phaser.GameObjects.Container {
+  isPlayer(): boolean;
+  getSprite(): Phaser.GameObjects.Sprite;
+}
+
+function contactShadowTexture(): boolean {
+  const textures = globalScene?.textures;
+  if (!textures) {
+    return false;
+  }
+  if (textures.exists(CONTACT_SHADOW_KEY)) {
+    return true;
+  }
+  const w = 256;
+  const h = 64;
+  const tex = textures.createCanvas(CONTACT_SHADOW_KEY, w, h);
+  if (!tex) {
+    return false;
+  }
+  try {
+    const ctx = tex.getContext();
+    ctx.save();
+    ctx.scale(1, h / w);
+    const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, "rgba(0,0,0,0.62)");
+    g.addColorStop(0.45, "rgba(0,0,0,0.42)");
+    g.addColorStop(0.8, "rgba(0,0,0,0.12)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, w);
+    ctx.restore();
+    tex.refresh();
+  } catch {
+    // 검사 환경(가짜 캔버스)
+  }
+  return true;
+}
+
+/** 3D 렌더 실험체면 발밑 그림자를 켜고(on), 아니면 숨겨요 */
+export function syncBseoContactShadow(actor: BseoShadowActor, on: boolean): void {
+  const known = contactShadows.get(actor);
+  if (known) {
+    known.on = on;
+    return;
+  }
+  if (!on || !actor.parentContainer || !contactShadowTexture() || !globalScene.add?.image) {
+    return;
+  }
+  const image = globalScene.add.image(0, 0, CONTACT_SHADOW_KEY).setVisible(false);
+  const entry = { image, on };
+  contactShadows.set(actor, entry);
+  const follow = () => {
+    const parent = actor.parentContainer;
+    const sprite = actor.active ? actor.getSprite() : undefined;
+    const show = entry.on && !!parent && !!sprite && actor.visible && sprite.visible && actor.alpha > 0.01;
+    image.setVisible(show);
+    if (!show || !parent || !sprite) {
+      return;
+    }
+    if (image.parentContainer !== parent) {
+      image.parentContainer?.remove(image);
+      parent.addAt(image, Math.max(0, parent.getIndex(actor)));
+    } else if (parent.getIndex(image) !== parent.getIndex(actor) - 1) {
+      parent.moveBelow<Phaser.GameObjects.GameObject>(image, actor);
+    }
+    // 발 기준점: 그림 칸 아래에서 3칸 위 (RENDER_FOOT_Y), 그림 칸 크기는 실험체 크기(scale)를 따라요
+    const sx = actor.scaleX * sprite.scaleX;
+    const width = (actor.isPlayer() ? 34 : 26) * sx;
+    image.setPosition(
+      actor.x + sprite.x * actor.scaleX,
+      actor.y + (sprite.y - (RENDER_CELL - RENDER_FOOT_Y)) * actor.scaleY,
+    );
+    image.setDisplaySize(width, width * 0.26);
+    image.setAlpha(actor.alpha * sprite.alpha);
+  };
+  globalScene.events.on("update", follow);
+  actor.once("destroy", () => {
+    globalScene.events.off("update", follow);
+    image.destroy();
+    contactShadows.delete(actor);
+  });
+  follow();
 }

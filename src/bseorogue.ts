@@ -47,6 +47,17 @@ export const BSEO = {
   /** 실험체 고르는 화면을 ER 선택 화면처럼: 발판 · 무기 칩 · 스킬 아이콘 줄 (12-10, src/data/bseorogue/pick-card.ts) */
   pickCard: true,
   /**
+   * 3D 렌더 실험체의 서 있기를 한 장으로 (12-10 SG "전투시에도 너무 두리번거리고 떨리는 느낌 — 그냥 가만히").
+   * 서 있기 동작 첫 장만 쓰고, 공격 · 스킬 · 쓰러짐 동작은 그대로 (render-art.ts buildBseoRenderAnims)
+   */
+  stillIdle: true,
+  /** 쓰러지면 아래로 내려가지 않고 그 자리에서 흐려져요 (12-10, src/phases/faint-phase.ts) */
+  fadeFaint: true,
+  /** 등장 · 교체를 몬스터볼 대신 하이퍼루프 순간이동으로 (12-10, src/data/bseorogue/hyperloop.ts) */
+  hyperloopEntry: true,
+  /** 원거리 실험체 투사체 (총알 · 화살 · 던지는 무기 · 빛 구슬, 12-10, src/data/bseorogue/projectile.ts) */
+  projectiles: true,
+  /**
    * 팀 전투 자리 (팀마다 실험체 3명, 무명섬 관리 화면에서 정해요).
    * 11-19 부터 티어마다 사기 실험체(영입 불가 보스) · 마스터즈 팀 · KEL 팀 중 무엇이 나올지 달라요
    * (난이도 시트 '팀 전투 자리' → src/data/bseorogue/difficulty.ts)

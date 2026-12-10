@@ -1,4 +1,5 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { BSEO } from "#app/bseorogue";
 import { audioManager } from "#app/global-audio-manager";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
@@ -214,15 +215,23 @@ export class FaintPhase extends PokemonPhase {
       }
       pokemon.hideInfo();
       audioManager.playSound("se/faint");
+      // 블서로그 12-10 SG "사망이나 기절 시 아래로 내려가는 게 아니라 흐려지면서 없어지게 (쓰러짐 씬은 유지)":
+      // 쓰러짐 동작(faintCry → render-art playBseoRenderDeath)이 끝난 자리에서 그대로 흐려져요
+      const fade = BSEO.fadeFaint;
       globalScene.tweens.add({
         targets: pokemon,
-        duration: 500,
-        y: pokemon.y + 150,
-        ease: "Sine.easeIn",
+        duration: fade ? 700 : 500,
+        ...(fade ? { alpha: 0 } : { y: pokemon.y + 150 }),
+        ease: fade ? "Quad.easeIn" : "Sine.easeIn",
         onComplete: () => {
           pokemon.lapseTags(BattlerTagLapseType.FAINT);
 
-          pokemon.y -= 150;
+          if (fade) {
+            pokemon.setAlpha(1);
+            pokemon.setVisible(false);
+          } else {
+            pokemon.y -= 150;
+          }
           pokemon.doSetStatus(StatusEffect.FAINT);
           if (pokemon.isPlayer()) {
             globalScene.currentBattle.removeFaintedParticipant(pokemon as PlayerPokemon);

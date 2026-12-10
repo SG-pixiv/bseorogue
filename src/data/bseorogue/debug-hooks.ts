@@ -13,10 +13,12 @@
 
 import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
+import { playBseoHyperloopIn, playBseoHyperloopOut } from "#data/bseorogue/hyperloop";
 import {
   type BseoRenderSlot,
   bseoRenderPropSprite,
   playBseoRenderAction,
+  playBseoRenderDeath,
   playBseoRenderIdle,
 } from "#data/bseorogue/render-art";
 import { bseoSpeciesId } from "#data/bseorogue/roster";
@@ -96,6 +98,64 @@ export const bseoDebug = {
       w: Math.round(sprite.displayWidth),
       h: Math.round(sprite.displayHeight),
       prop: prop ? { anim: prop.anims.currentAnim?.key ?? null, x: prop.x, y: prop.y } : null,
+      // 화면(320 × 180) 칸: 그림 기준점 · 칸 아래 · 프레임 (feet_check.py)
+      world: (() => {
+        const m = sprite.getWorldTransformMatrix();
+        const b = sprite.getBounds();
+        return {
+          x: m.tx,
+          y: m.ty,
+          top: b.top,
+          bottom: b.bottom,
+          left: b.left,
+          right: b.right,
+          frame: sprite.frame?.name,
+        };
+      })(),
     };
+  },
+  /** 연출 속도 (1 = 보통, 0.2 = 다섯 배 느리게) — 화면 찍기가 느려서 연출 중간을 볼 때 (entry_check.py) */
+  slow(scale: number): void {
+    globalScene.tweens.timeScale = scale;
+    globalScene.time.timeScale = scale;
+    globalScene.anims.globalTimeScale = scale;
+  },
+  /** 하이퍼루프 등장 · 퇴장 연출만 다시 (entry_check.py) */
+  arrive(player: boolean, out = false): void {
+    const pokemon = fieldPokemon(player);
+    if (pokemon) {
+      (out ? playBseoHyperloopOut : playBseoHyperloopIn)(pokemon, () => {
+        pokemon.setAlpha(1);
+        pokemon.setVisible(true);
+      });
+    }
+  },
+  /** 쓰러짐 연출만 (동작 → 그 자리에서 흐려짐, faint-phase.ts 와 같게) — 다 끝나면 다시 보이게 (entry_check.py) */
+  faint(player: boolean): void {
+    const pokemon = fieldPokemon(player);
+    if (!pokemon) {
+      return;
+    }
+    const fade = () =>
+      globalScene.tweens.add({
+        targets: pokemon,
+        alpha: 0,
+        duration: 700,
+        ease: "Quad.easeIn",
+        onComplete: () =>
+          globalScene.time.delayedCall(800, () => {
+            pokemon.setAlpha(1);
+            pokemon.playAnim();
+          }),
+      });
+    if (!playBseoRenderDeath(pokemon, pokemon.species.speciesId, fade)) {
+      fade();
+    }
+  },
+  /** 실험체 그림 숨기기 · 보이기 (feet_check.py: 숨긴 화면과 빼서 실험체 픽셀만 찾아요) */
+  show(player: boolean, visible: boolean): void {
+    const pokemon = fieldPokemon(player);
+    pokemon?.getSprite()?.setVisible(visible);
+    pokemon?.getTintSprite()?.setVisible(false);
   },
 };

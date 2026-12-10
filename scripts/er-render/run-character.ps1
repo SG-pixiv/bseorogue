@@ -31,7 +31,11 @@ param(
     [string]$Weapon = "",
     [switch]$Raw,
     [string]$Skins = "",
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    # 12-10 고르기 화면 한 장: -Views pick -OutName pick -StillOnly (render_er.py --views · --still-only, <이름>\pick\still_pick.png)
+    [string]$Views = "",
+    [string]$OutName = "",
+    [switch]$StillOnly
 )
 
 $ErrorActionPreference = "Continue"
@@ -52,7 +56,7 @@ $env:TEMP = $tmp
 $env:TMP = $tmp
 
 $progress = if ($CheckOnly) { Join-Path $Root "check.txt" } else { Join-Path $work "progress.txt" }
-Remove-Item -Path $progress, (Join-Path $work "done.txt") -ErrorAction SilentlyContinue
+Remove-Item -Path $progress, (Join-Path $work $(if ($OutName) { "done-$OutName.txt" } else { "done.txt" })) -ErrorAction SilentlyContinue
 
 function Say($msg) {
     $line = "[{0}] {1}" -f (Get-Date).ToString("HH:mm:ss"), $msg
@@ -61,7 +65,8 @@ function Say($msg) {
 }
 
 function Finish($code, $state) {
-    if (-not $CheckOnly) { Set-Content -Path (Join-Path $work "done.txt") -Value $state -Encoding UTF8 }
+    $doneName = if ($OutName) { "done-$OutName.txt" } else { "done.txt" }
+    if (-not $CheckOnly) { Set-Content -Path (Join-Path $work $doneName) -Value $state -Encoding UTF8 }
     Stop-Transcript | Out-Null
     exit $code
 }
@@ -142,7 +147,7 @@ if ($CheckOnly) { Say "점검 끝: 다 괜찮아요"; Finish 0 "check-ok" }
 
 # ---------------------------------------------------------------- 꺼내기
 $export = Join-Path $work "export"
-$render = Join-Path $work "render"
+$render = Join-Path $work $(if ($OutName) { $OutName } else { "render" })
 $names = Join-Path $work "names.tsv"
 if ($RenderOnly) {
     Remove-Item -Recurse -Force -Path $render -ErrorAction SilentlyContinue
@@ -230,10 +235,12 @@ function Render-With($engine, $out, $w) {
     $log = Join-Path $logs "blender-$($Name.ToLower())$tag-$engine-$stamp.txt"
     $argList = @("-b", "--factory-startup", "-P", $renderPy, "--", "--model-dir", $modelDir, "--name", $match, "--skin", $skinTag, "--out", $out, "--engine", $engine)
     if ($w) { $argList += @("--weapon", $w) }
+    if ($Views) { $argList += @("--views", $Views) }
+    if ($StillOnly) { $argList += @("--still-only", "1") }
     # 무기 폴더는 늘 E:\er-render\weapons (render_er.py 는 모델 폴더 세 칸 위를 봐서, skins\<이름>\export\… 면 못 찾아요 — 12-10 재키 S003 맨손)
     $argList += @("--common-weapons", (Join-Path $Root "weapons\glb"), "--dedicated-weapons", (Join-Path $Root "weapons\dedicated"))
     $code = Run $Blender $argList $log
-    $sheet = Join-Path $out "sheet_front.png"
+    $sheet = if ($StillOnly) { Join-Path $out ("still_{0}.png" -f (($Views -split ",")[0]).Trim()) } else { Join-Path $out "sheet_front.png" }
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))
     if (-not (Test-Path $sheet)) { Tail $log 8; Tail ($log + ".err.txt") 8 }
     return (Test-Path $sheet)
@@ -279,7 +286,7 @@ if (-not $rendered -and $Engine -ne "CYCLES") {
     $usedEngine = "CYCLES"
 }
 # 스킬에 따라 바뀌는 다른 무기 (알렉스 · 리오 · 헤이즈): render\forms\<무기>\ — 안 돼도 이 실험체는 ok
-if ($rendered -and $weapons.Count -gt 1) {
+if ($rendered -and $weapons.Count -gt 1 -and -not $StillOnly) {
     foreach ($w in $weapons[1..($weapons.Count - 1)]) {
         $formOut = Join-Path $render ("forms\" + $w)
         Remove-Item -Recurse -Force -Path $formOut -ErrorAction SilentlyContinue
@@ -296,6 +303,6 @@ $summary += "렌더: " + $(if ($rendered) { "됨" } else { "안 됨" })
 if (Test-Path $rig) { $summary += Get-Content $rig -Encoding UTF8 -TotalCount 2 }
 $actions = Join-Path $render "actions.txt"
 if (Test-Path $actions) { $summary += Get-Content $actions -Encoding UTF8 }
-Set-Content -Path (Join-Path $work "결과.txt") -Value $summary -Encoding UTF8
+Set-Content -Path (Join-Path $work $(if ($OutName) { "결과-$OutName.txt" } else { "결과.txt" })) -Value $summary -Encoding UTF8
 Say "끝. 결과: $work"
 if ($rendered) { Finish 0 "ok" } else { Finish 3 "render-failed" }

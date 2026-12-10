@@ -88,6 +88,11 @@ def parse_args():
         # "procedural" 이면 동작 없는 물체(감마)에 몸 전체 동작을, "procedural-prop" 이면 떠 있는 물건
         # (코렐라인 W 거울)에 떠 있기 · 나타나기 · 공격을 만들어요 (make_procedural)
         "slots": "",
+        # 12-10 SG "실험체 선택창에서 얼굴이 안 보여": pick = 고르기 화면 한 장 (서 있기 첫 장만, 얼굴 쪽에서).
+        # 얼굴 방향은 얼굴 메시 가운데 - 머리 뼈 (find_facing). pick-turn = 얼굴이 화면 왼쪽으로 돌아간 각도
+        "still-only": "0",
+        "pick-turn": "28",
+        "pick-yaw": "",
     }
     i = 0
     while i < len(argv):
@@ -1122,11 +1127,12 @@ def setup_scene(opts, lo, hi):
     return cam, height
 
 
-def place_camera(cam, view, lo, hi, height):
+def place_camera(cam, view, lo, hi, height, yaw=None):
     # 캐릭터 정면 = -Y. front: 상대 자리 — 화면 왼쪽 아래(플레이어)를 봐요 → 카메라는 캐릭터 왼쪽 앞(+X 쪽)
     # back: 내 자리 — 화면 오른쪽 위(상대)를 봐요 → 카메라는 캐릭터 오른쪽 뒤
     # (12-03 SG "서로 다른 곳을 보고 있으니 어색하다": 12-02 까지 -35 · 145 로 둘 다 반대쪽을 봤어요)
-    yaw = {"front": 35.0, "back": -145.0}[view]
+    if yaw is None:
+        yaw = {"front": 35.0, "back": -145.0}[view]
     pitch = 18.0
     cx = (lo.x + hi.x) / 2
     cy = (lo.y + hi.y) / 2
@@ -1142,6 +1148,58 @@ def place_camera(cam, view, lo, hi, height):
     cam.location = target + direction * dist
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.data.clip_end = dist * 3
+
+
+def find_facing(meshes, arms):
+    """서 있는 자세에서 얼굴이 보는 쪽 (가로, 단위 벡터) — 얼굴 메시(눈 · 입) 가운데에서 머리 뼈를 뺀 방향.
+    얼굴 메시가 없으면 머리카락 반대쪽, 그것도 없으면 None"""
+    head = None
+    for arm in arms:
+        for pb in arm.pose.bones:
+            if re.search(r"(?i)(^|\s|_)head$", pb.name):
+                head = arm.matrix_world @ pb.head
+                break
+        if head is not None:
+            break
+    if head is None:
+        return None
+    dg = bpy.context.evaluated_depsgraph_get()
+
+    def center(rx):
+        pts = []
+        for ob in meshes:
+            if ob.hide_render or not re.search(rx, mesh_path(ob).split("/")[-1]):
+                continue
+            ev = ob.evaluated_get(dg)
+            me = ev.to_mesh()
+            mw = ob.matrix_world
+            step = max(1, len(me.vertices) // 400)
+            pts += [mw @ me.vertices[i].co for i in range(0, len(me.vertices), step)]
+            ev.to_mesh_clear()
+        if not pts:
+            return None
+        return sum(pts, Vector()) / len(pts)
+
+    face = center(r"(?i)face|eye")
+    if face is not None:
+        d = face - head
+    else:
+        hair = center(r"(?i)hair")
+        if hair is None:
+            return None
+        d = head - hair
+    d.z = 0
+    if d.length < 1e-6:
+        return None
+    return d.normalized()
+
+
+def pick_yaw(facing, turn_deg):
+    """얼굴 방향 → 카메라 yaw (place_camera 식). 카메라를 얼굴 방향에서 turn 만큼 돌려 얼굴이 화면 왼쪽을 보게"""
+    t = math.radians(turn_deg)
+    dx = facing.x * math.cos(t) - facing.y * math.sin(t)
+    dy = facing.x * math.sin(t) + facing.y * math.cos(t)
+    return math.degrees(math.atan2(dx, -dy))
 
 
 # ---------------------------------------------------------------- 보이기 · 숨기기
@@ -1487,6 +1545,31 @@ def pick_for(arms, opts, attaches):
     return actions, chosen
 
 
+def action_segments(name, by_name):
+    """동작 이름 → [(동작, 시작, 끝)]. "A+B+C" 는 나뉜 동작(시작 · 반복 · 끝)을 이어서 한 동작으로 (12-10 SG "각 스킬 모션
+    확실히 갖고 왔는지": 재키 R 처럼 _start · _loop · _end 로 나뉜 스킬이 끝 조각만 그려졌어요 — er_actions.expand_parts)"""
+    segs = []
+    for part in name.split("+"):
+        act = by_name.get(part)
+        if act is None:
+            continue
+        s0, e0 = act.frame_range
+        segs.append((act, s0, max(e0, s0 + 1)))
+    return segs
+
+
+def seg_at(segs, vf):
+    """이은 시간 vf (첫 조각 시작이 0) → (그 조각 동작, 그 동작 안 프레임)"""
+    t = vf
+    for act, s0, e0 in segs:
+        length = e0 - s0
+        if t <= length or act is segs[-1][0]:
+            return act, s0 + min(t, length)
+        t -= length
+    act, s0, e0 = segs[-1]
+    return act, e0
+
+
 def fit_frame(
     meshes, side, rest, arms, loose, plans, cam_home, right, up, ortho, size, cap
 ):
@@ -1496,14 +1579,18 @@ def fit_frame(
     half = ortho / 2
     x0 = y0 = math.inf
     x1 = y1 = -math.inf
-    for slot, name, action, frames, shifts, start in plans:
-        set_action(arms, action)
-        for i, fr in enumerate(frames):
+    for slot, name, action, frames, shifts, start, segs in plans:
+        cur = None
+        for i, vf in enumerate(frames):
+            act, fr = seg_at(segs, vf)
+            if act is not cur:
+                set_action(arms, act)
+                cur = act
             sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
             settle_loose(arms, loose)
-            hang_springs(arms, action)
-            follow_twists(arms, action)
-            apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
+            hang_springs(arms, act)
+            follow_twists(arms, act)
+            apply_visibility(meshes, side, rest, act.name, (fr - act.frame_range[0]) / 24.0)
             dg = bpy.context.evaluated_depsgraph_get()
             pts = [mesh_points(ob, dg) for ob in meshes if not ob.hide_render]
             pts = [q for q in pts if len(q)]
@@ -1775,11 +1862,24 @@ def main():
         "views": {},
     }
     base_ortho = cam.data.ortho_scale
+    still_only = opts["still-only"] == "1"
+    if still_only:
+        chosen = [c for c in chosen if c[0] == "idle"][:1] or chosen[:1]
+    yaws = {}
+    if "pick" in opts["views"]:
+        if opts["pick-yaw"]:
+            yaws["pick"] = float(opts["pick-yaw"])
+        else:
+            facing = find_facing([ob for ob in meshes if not ob.hide_render], arms)
+            yaws["pick"] = pick_yaw(facing, float(opts["pick-turn"])) if facing else -60.0
+            print(f"[er-render] pick: 얼굴 방향 {tuple(round(v, 2) for v in facing) if facing else '못 찾음'} → yaw {yaws['pick']:.1f}", flush=True)
+        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+            f.write(f"pick-yaw\t{yaws['pick']:.1f}\n")
     for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
         layout["views"][view] = []
         cam.data.ortho_scale = base_ortho
         sc.render.resolution_x = sc.render.resolution_y = size
-        place_camera(cam, view, lo, hi, height)
+        place_camera(cam, view, lo, hi, height, yaws.get(view))
         cam_home = cam.location.copy()
         # matrix_world 는 장면이 다시 계산되기 전엔 옛값이라(앞 장면 · 처음엔 단위 행렬) 회전에서 바로 구해요
         axes = cam.rotation_euler.to_matrix()
@@ -1788,12 +1888,17 @@ def main():
         rows_px, rows_thumb = [], []
         plans = []
         for slot, name in chosen:
-            action = by_name[name]
+            segs = action_segments(name, by_name)
+            if not segs:
+                continue
+            action = segs[0][0]
             set_action(arms, action)
-            start, end = action.frame_range
-            length = max(end - start, 1)
+            start = 0.0
+            length = max(sum(e0 - s0 for _, s0, e0 in segs), 1)
             seconds = length / 24.0  # glTF 가져오기는 24fps 로 키를 놓아요
-            count = int(min(mx, max(mn, round(seconds * 10))))
+            # 이은 동작은 조각이 많아서 장 수 한도를 조금 늘려요 (12 → 16)
+            cap_n = mx + 4 if len(segs) > 1 else mx
+            count = 1 if still_only else int(min(cap_n, max(mn, round(seconds * 10))))
             loop = slot == "idle"
             frames = [
                 start + length * i / (count if loop else max(count - 1, 1))
@@ -1806,18 +1911,23 @@ def main():
             side_x = [0.0] * len(frames)
             rise = [0.0] * len(frames)
             if rb and idle:
-                for i, fr in enumerate(frames):
+                cur = None
+                for i, vf in enumerate(frames):
+                    act, fr = seg_at(segs, vf)
+                    if act is not cur:
+                        set_action(arms, act)
+                        cur = act
                     sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                     settle_loose(arms, loose)
-                    hang_springs(arms, action)
-                    follow_twists(arms, action)
+                    hang_springs(arms, act)
+                    follow_twists(arms, act)
                     moved = root_pos(rb) - root_rest
                     side_x[i] = moved.dot(right)
                     rise[i] = max(0.0, moved.dot(up) - 0.4 * height)
                 if max(abs(x) for x in side_x) < 0.25 * height:
                     side_x = [0.0] * len(frames)
             shifts = [right * x + up * z for x, z in zip(side_x, rise, strict=True)]
-            plans.append((slot, name, action, frames, shifts, start))
+            plans.append((slot, name, action, frames, shifts, start, segs))
         view_size, view_thumb = size, thumb_factor
         cap = float(opts["fit"])
         if cap > 1:
@@ -1846,24 +1956,37 @@ def main():
                     flush=True,
                 )
         layout.setdefault("view_size", {})[view] = view_size
-        for slot, name, action, frames, shifts, start in plans:
-            set_action(arms, action)
+        for slot, name, action, frames, shifts, start, segs in plans:
             count = len(frames)
             folder = os.path.join(opts["out"], view, slot)
             imgs_px, imgs_thumb = [], []
-            for i, fr in enumerate(frames):
+            cur = None
+            for i, vf in enumerate(frames):
+                act, fr = seg_at(segs, vf)
+                if act is not cur:
+                    set_action(arms, act)
+                    cur = act
                 sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
                 settle_loose(arms, loose)
-                hang_springs(arms, action)
-                follow_twists(arms, action)
+                hang_springs(arms, act)
+                follow_twists(arms, act)
                 cam.location = cam_home + shifts[i]
-                apply_visibility(meshes, side, rest, action.name, (fr - start) / 24.0)
+                apply_visibility(meshes, side, rest, act.name, (fr - act.frame_range[0]) / 24.0)
                 path = os.path.join(folder, f"{i:02d}.png")
                 sc.render.filepath = path
                 bpy.ops.render.render(write_still=True)
                 full = load_png(path)
                 if slot == chosen[0][0] and i == 0:
                     save_png(full, os.path.join(opts["out"], f"still_{view}.png"))
+                    if still_only:
+                        # 발 기준점(가로 가운데 · 바닥)이 그림의 어디인지 — 고르기 화면 그림을 발판에 세울 때 (import_pick.py)
+                        from bpy_extras.object_utils import world_to_camera_view
+
+                        bpy.context.view_layer.update()
+                        foot = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+                        u = world_to_camera_view(sc, cam, foot)
+                        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+                            f.write(f"still-anchor\t{view}\t{u.x * view_size:.1f}\t{(1 - u.y) * view_size:.1f}\t{view_size}\n")
                 imgs_thumb.append(shrink(full, view_thumb))
                 if pixel:
                     px = to_pixel(full, pixel_factor)

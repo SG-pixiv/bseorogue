@@ -73,7 +73,9 @@ SLOTS = [
             r"_skill(?:_?0)?4[a-d]?$",
             r"_skill(?:_?0)?4[a-d]?_",
             r"(^|_)skill_?r(_|$)",
-            r"(^|_)(r|ult|ultimate)(_|$)",
+            # 끝의 _R · _L 은 오른손 · 왼손이라 R 스킬이 아니에요 (12-10 바바라 R = Pistol_skill02_R 로 잘못 골랐음)
+            r"(^|_)(r|ult|ultimate)_(?!\d*$)",
+            r"(^|_)(ult|ultimate)$",
         ],
     ),
     ("death", [r"_common_death$", r"(^|_)(die|death|dead)"]),
@@ -217,11 +219,27 @@ def pick_weapon(names, prefer=None, weapon=None):
 # 여러 조각으로 나뉜 동작 (재키 R: skill04_start · skill04_end 만 있음): 시작 > 반복 > 끝
 def _part_rank(n):
     low = n.lower()
-    if re.search(r"_end\d*$|_cancel$", low):
+    # _end_1 · _loop_2 처럼 사본 번호가 붙은 것도 (12-10 재키 R 이 _end_1 로 골라졌어요)
+    if re.search(r"_end(_?\d+)?$|_cancel(_?\d+)?$", low):
         return 2
-    if re.search(r"_loop\d*$|_wait$", low) and not re.search(r"_[a-z]+_wait$", low):
+    if re.search(r"_loop(_?\d+)?$|_wait$", low) and not re.search(r"_[a-z]+_wait$", low):
         return 1
     return 0
+
+
+PART_RX = re.compile(r"(?i)^(.*?)_(start|loop|end)(_?\d+)?$")
+
+
+def expand_parts(name, names):
+    """나뉜 동작(<이름>_start · _loop · _end) 중 하나를 골랐으면 같은 이름의 조각을 차례로 이어 "A+B+C" (render_er.py 가
+    한 동작으로 그려요). 사본 번호(_1 · _2) 없는 조각만, 조각이 하나뿐이면 그대로"""
+    m = PART_RX.match(name)
+    if not m:
+        return name
+    base = m.group(1)
+    low = {n.lower(): n for n in names}
+    parts = [low[f"{base}_{p}".lower()] for p in ("start", "loop", "end") if f"{base}_{p}".lower() in low]
+    return "+".join(parts) if len(parts) >= 2 else name
 
 
 def pick_actions(names, mode, prefer=None, weapon=None):
@@ -257,7 +275,8 @@ def pick_actions(names, mode, prefer=None, weapon=None):
             used.add(best)
     order = [s for s, _ in SLOTS]
     chosen.sort(key=lambda x: order.index(x[0]))
-    return chosen
+    # 스킬 · 공격이 나뉜 동작이면 조각을 이어요 (서 있기 · 쓰러짐은 그대로)
+    return [(s, expand_parts(n, names) if s in ("attack", "q", "w", "e", "r") else n) for s, n in chosen]
 
 
 def _best(names, patterns, tiers, used, slot):
