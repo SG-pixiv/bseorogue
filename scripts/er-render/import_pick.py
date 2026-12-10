@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pack_render import RENDER_UNIT, anchor_of, shrink, solid_bbox, with_shadow  # noqa: E402
+from pack_render import RENDER_UNIT, anchor_of, frame_scale, shrink, solid_bbox, with_shadow  # noqa: E402
 
 import numpy as np  # noqa: E402
 
@@ -43,7 +43,8 @@ def import_pick(src: Path, k: float = K, out: Path = OUT) -> dict[int, list[int]
         if solid_bbox(np.asarray(img.getchannel("A"))) is None:
             print(f"{png.name}: 빈 그림, 건너뜀")
             continue
-        scale = k * PICK_H / RENDER_UNIT
+        # 화면을 넓힌 실험체(샬럿 후광, er_glb.FRAME_IGNORE)는 그만큼 크게 (파일 이름 <번호>_<이름>.png)
+        scale = k * PICK_H / RENDER_UNIT * frame_scale(png.stem.split("_", 1)[1] if "_" in png.stem else "")
         ax, ay, foot_w = anchor_of(img)
         ax, ay = ax * scale, ay * scale
         shadow_w = min(64, max(20, foot_w * scale / k + 10)) * k

@@ -877,14 +877,14 @@
  },
  "1073_back": {
   "name": "charlotte_s1",
-  "frames": 72,
-  "k": 6.0,
+  "frames": 74,
+  "k": 4.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1073_front": {
   "name": "charlotte_s1",
-  "frames": 72,
-  "k": 6.0,
+  "frames": 74,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1074_back": {
@@ -926,7 +926,7 @@
  "1077_back": {
   "name": "yumin_s1",
   "frames": 84,
-  "k": 5.75,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1077_front": {
@@ -2041,14 +2041,14 @@
  },
  "2073_back": {
   "name": "charlotte_s2",
-  "frames": 72,
-  "k": 5.5,
+  "frames": 74,
+  "k": 4.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2073_front": {
   "name": "charlotte_s2",
-  "frames": 72,
-  "k": 6.0,
+  "frames": 74,
+  "k": 5.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2074_back": {
@@ -2090,7 +2090,7 @@
  "2077_back": {
   "name": "yumin_s2",
   "frames": 84,
-  "k": 6.0,
+  "k": 5.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2077_front": {
@@ -2977,14 +2977,14 @@
  },
  "73_back": {
   "name": "charlotte",
-  "frames": 72,
-  "k": 6.0,
+  "frames": 74,
+  "k": 4.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "73_front": {
   "name": "charlotte",
-  "frames": 72,
-  "k": 6.0,
+  "frames": 74,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "74_back": {
@@ -3026,7 +3026,7 @@
  "77_back": {
   "name": "yumin",
   "frames": 84,
-  "k": 6.0,
+  "k": 5.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "77_front": {
