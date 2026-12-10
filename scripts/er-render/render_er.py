@@ -1575,7 +1575,13 @@ def main():
                 f"[er-render] {os.path.basename(tried[-1][0])}: 서 있기 동작이 팔다리 뼈를 {tried[-1][1]:.0%} 만 움직여요 → 다음 몸 모델",
                 flush=True,
             )
-        loaded = load_body(opts, cand, attaches)
+        try:
+            loaded = load_body(opts, cand, attaches)
+        except Exception as err:  # noqa: BLE001
+            # 가져오기가 깨지는 모델은 0점으로 다음 후보 (12-10 리 다이린 S005 로비 몸: glTF 가져오기 ZeroDivisionError)
+            print(f"[er-render] {os.path.basename(cand)}: 가져오기 실패 ({type(err).__name__}) → 다음 몸 모델", flush=True)
+            tried.append((cand, -1.0))
+            continue
         arms, meshes, side, notes = loaded
         if opts["slots"].strip().lower() in ("procedural", "procedural-prop"):
             kind = "prop" if opts["slots"].strip().lower().endswith("prop") else "body"
@@ -1594,6 +1600,8 @@ def main():
             best = (cand, ratio)
         if ratio >= 0.5:
             break
+    if best is None:
+        raise SystemExit("[er-render] 몸 모델을 하나도 못 가져왔어요")
     body = tried[-1][0]
     if tried[-1][1] < 0.5 and best[0] != body:
         body = best[0]
