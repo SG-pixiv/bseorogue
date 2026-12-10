@@ -41,6 +41,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from er_glb import FRAME_IGNORE  # noqa: E402
+
 SLOTS = ("idle", "attack", "q", "w", "e", "r", "death")
 # SG 12-03 11:10 "실험체 크기를 전체적으로 조금만 줄여서" → 적(앞) 80 → 70칸, 내 쪽(뒤) 90 → 95칸 (render_battle.py 와 같게)
 VIEW_H = {"front": 70, "back": 95}
@@ -73,6 +76,12 @@ def load_codes(root: Path) -> dict[str, int]:
     if not out:
         raise SystemExit("characters.tsv 를 못 찾았어요")
     return out
+
+
+def frame_scale(name: str) -> float:
+    """render_er.py 가 화면을 넓힌 실험체(er_glb.FRAME_IGNORE, 12-11 샬럿 후광 1.15배)는 그만큼 크게 묶어서
+    몸 크기가 다른 실험체와 같게 (스킨 진화 폴더 <이름>_s1 도 같은 배수)"""
+    return FRAME_IGNORE.get(re.sub(r"_s[12]$", "", name.lower()), (None, 1.0))[1]
 
 
 def load_heights(root: Path) -> dict[str, float]:
@@ -322,12 +331,12 @@ def main() -> None:
         if only and name not in only:
             continue
         code = codes.get(name)
-        height = heights.get(name, 1.0)
+        height = heights.get(name, 1.0) * frame_scale(name)
         # 스킨 진화 렌더 (12-10 skins-1210.ps1): E:\er-render\skins\<이름>_s1 · _s2 → 1000 · 2000 + ER 번호
         sm = re.match(r"^(.+)_s([12])$", name)
         if code is None and sm and sm.group(1) in codes:
             code = int(sm.group(2)) * SKIN_CODE_STEP + codes[sm.group(1)]
-            height = heights.get(sm.group(1), 1.0)
+            height = heights.get(sm.group(1), 1.0) * frame_scale(name)
         if code is None:
             print(f"[{i}/{len(dirs)}] {name}: characters.tsv 에 없어요, 건너뜀", flush=True)
             continue
