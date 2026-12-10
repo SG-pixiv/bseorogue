@@ -40,6 +40,7 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
 from er_glb import (
+    FRAME_IGNORE,
     JUNK_RX,
     REST_ANIM,
     choose_models,
@@ -1832,10 +1833,20 @@ def main():
     if stray:
         print(f"[er-render] 멀리 떨어진 뼈 꼭짓점 지움: {' '.join(stray)}", flush=True)
     shown = [ob for ob in meshes if not ob.hide_render] or meshes
-    lo, hi = world_bbox(shown)
+    # 머리 위에 크게 뜬 소품(샬럿 후광)은 키에서 빼고, 그만큼 화면을 넓혀요 (er_glb.FRAME_IGNORE, 12-11)
+    frame_rx, frame_k = FRAME_IGNORE.get((opts["name"] or "").lower(), (None, 1.0))
+    framed = [
+        ob
+        for ob in shown
+        if not (frame_rx and re.search(frame_rx, mesh_path(ob).split("/")[-1]))
+    ] or shown
+    lo, hi = world_bbox(framed)
     height = hi.z - lo.z
     add_outline(meshes, height * float(opts["outline"]))
     cam, height = setup_scene(opts, lo, hi)
+    if frame_k != 1.0:
+        cam.data.ortho_scale *= frame_k
+        print(f"[er-render] 키는 몸만 · 화면 {frame_k}배 ({len(shown) - len(framed)}개 소품 뺌)", flush=True)
     size = int(opts["size"])
     thumb_factor = max(1, size // max(1, int(opts["thumb"])))
     pixel = int(opts["pixel"])
