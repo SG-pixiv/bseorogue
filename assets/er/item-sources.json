@@ -203,8 +203,8 @@
   ]
  },
  "focus_band": {
-  "file": "02. Armor/02. Head/001. Hairband.png",
-  "name": "기합의머리띠"
+  "file": "나무위키 이터널 리턴/아이템/장비/머리: 기사단장의 투구",
+  "name": "기사단장의 투구 (머리 · 영웅, 전에는 기합의머리띠)"
  },
  "full_heal": {
   "file": "03. Consumables/Food/029. First Aid Kit.png",
@@ -237,8 +237,8 @@
   ]
  },
  "golden_punch": {
-  "file": "01. Weapons/16. Glove/012. Buddha_s Palm.png",
-  "name": "골든펀치"
+  "file": "나무위키 이터널 리턴/아이템/장비/팔·장식: 금팔찌",
+  "name": "금팔찌 (팔/장식 · 희귀, 전에는 골든펀치)"
  },
  "grass_tera_shard": {
   "file": "05. Material/034. Crimson Shard.png",
@@ -250,8 +250,8 @@
   ]
  },
  "grip_claw": {
-  "file": "01. Weapons/16. Glove/014. White Claw Punch.png",
-  "name": "끈기갈고리손톱"
+  "file": "나무위키 이터널 리턴/아이템/장비/팔·장식: 해적 깃발",
+  "name": "해적 깃발 (팔/장식 · 영웅, 전에는 끈기갈고리손톱)"
  },
  "ground_tera_shard": {
   "file": "05. Material/034. Crimson Shard.png",
@@ -272,13 +272,8 @@
   ]
  },
  "healing_charm": {
-  "file": "01. Weapons/13. Shuriken/010. Mystic Jade Charm.png",
-  "name": "부적 (healing_charm)",
-  "tint": [
-   84,
-   170,
-   84
-  ]
+  "file": "나무위키 이터널 리턴/아이템/장비/팔·장식: 클라다 반지",
+  "name": "클라다 반지 (팔/장식 · 전설, 전에는 치유의 부적)"
  },
  "hp_up": {
   "file": "03. Consumables/Boost/05. Zen Vitality.png",
@@ -302,16 +297,16 @@
   "name": "성수"
  },
  "kings_rock": {
-  "file": "02. Armor/02. Head/011. Crown.png",
-  "name": "왕의징표석"
+  "file": "나무위키 이터널 리턴/아이템/장비/머리: 제국 왕관",
+  "name": "제국 왕관 (머리 · 영웅, 전에는 왕의징표석)"
  },
  "lansat_berry": {
   "file": "03. Consumables/Food/027. Truffle.png",
   "name": "트러플"
  },
  "leftovers": {
-  "file": "03. Consumables/Omurice.png",
-  "name": "먹다 남은 도시락 (2026 시즌 11 오므라이스)"
+  "file": "나무위키 이터널 리턴/아이템/장비/옷: 성기사의 갑옷",
+  "name": "성기사의 갑옷 (옷 · 영웅, 전에는 먹다 남은 도시락)"
  },
  "leppa_berry": {
   "file": "03. Consumables/Food/021. Breakfast Sandwich.png",
@@ -476,8 +471,8 @@
   ]
  },
  "quick_claw": {
-  "file": "02. Armor/03. Arm, Accessory/043. Nightmare Nails.png",
-  "name": "선제공격손톱"
+  "file": "나무위키 이터널 리턴/아이템/장비/다리: 전투화",
+  "name": "전투화 (다리 · 희귀, 전에는 선제공격손톱)"
  },
  "rare_candy": {
   "file": "05. Material/060. VF Blood Sample.png",
@@ -496,8 +491,8 @@
   "name": "가젯 에너지 팩"
  },
  "reviver_seed": {
-  "file": "05. Material/057. Tree of Life.png",
-  "name": "부활의씨앗"
+  "file": "나무위키 이터널 리턴/아이템/장비/옷: 방탄조끼",
+  "name": "방탄조끼 (옷 · 희귀, 전에는 부활의씨앗)"
  },
  "rock_tera_shard": {
   "file": "05. Material/034. Crimson Shard.png",
@@ -521,8 +516,8 @@
   "name": "실험체 분석기"
  },
  "scope_lens": {
-  "file": "01. Weapons/21. Camera/002. Rangefinder.png",
-  "name": "초점렌즈"
+  "file": "나무위키 이터널 리턴/아이템/장비/팔·장식: 바이탈 센서",
+  "name": "바이탈 센서 (팔/장식 · 영웅, 전에는 초점렌즈)"
  },
  "sharp_beak": {
   "file": "05. Material/062. Tac. Skill Module.png",
@@ -534,8 +529,8 @@
   ]
  },
  "shell_bell": {
-  "file": "05. Material/019. Turtle Shell.png",
-  "name": "조개껍질방울"
+  "file": "나무위키 이터널 리턴/아이템/장비/다리: 스텔라 스텝",
+  "name": "스텔라 스텝 (다리 · 영웅, 전에는 조개껍질방울)"
  },
  "shiny_charm": {
   "file": "01. Weapons/13. Shuriken/010. Mystic Jade Charm.png",
@@ -819,7 +814,7 @@
  },
  "wide_lens": {
   "file": "01. Weapons/21. Camera/001. Lens.png",
-  "name": "광각렌즈"
+  "name": "렌즈 (ER 카메라, 12-11 광각렌즈 → 렌즈)"
  },
  "x_attack": {
   "file": "03. Consumables/Boost/02. Capsule_Sanguine.png",
@@ -839,6 +834,6 @@
  },
  "zoom_lens": {
   "file": "01. Weapons/21. Camera/012. Triple Focus.png",
-  "name": "멀티렌즈"
+  "name": "트리플 포커스 (ER 카메라 전설, 12-11 멀티렌즈 → 트리플 포커스)"
  }
 }

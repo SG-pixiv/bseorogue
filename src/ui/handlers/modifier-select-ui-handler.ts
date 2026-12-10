@@ -3,9 +3,11 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { activeOverrides } from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
+import { bseoErGradeName } from "#data/bseorogue/er-grade";
 import { allMoves } from "#data/data-lists";
 import { getPokeballAtlasKey } from "#data/pokeball";
 import { Button } from "#enums/buttons";
+import type { ModifierTier } from "#enums/modifier-tier";
 import type { PokeballType } from "#enums/pokeball";
 import { ShopCursorTarget } from "#enums/shop-cursor-target";
 import { TextStyle } from "#enums/text-style";
@@ -587,9 +589,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       const type = options[this.cursor].modifierTypeOption.type;
       if (type) {
         const messageHandler = ui.getMessageHandler();
-        ui.showText(type.getDescription());
-
         const cost = options[this.cursor].modifierTypeOption.cost;
+        // 블서로그: 보상(공짜) 아이템은 ER 아이템 등급을 앞에 (12-11 "이리템으로")
+        const grade = cost > 0 ? "" : bseoErGradeName(type.tier);
+        ui.showText(grade ? `${grade} 등급 · ${type.getDescription()}` : type.getDescription());
+
         if (cost > 0) {
           const formattedMoney = formatMoney(settings.display.moneyFormat, cost);
           const costStyleName = cost <= globalScene.money ? "MONEY" : "PARTY_RED";
@@ -825,8 +829,16 @@ class ModifierOption extends Phaser.GameObjects.Container {
     this.itemContainer.setAlpha(0);
     this.add(this.itemContainer);
 
+    // 블서로그: ER 아이템 칸처럼 등급 색 바탕 (12-11 "라운드 클리어 후 나오는 아이템도 이리템으로")
+    const tier = this.modifierTypeOption.type?.tier;
+    if (tier !== undefined && !this.modifierTypeOption.cost) {
+      this.itemContainer.add(bseoGradeFrame(tier));
+    }
+
+    // 블서로그: 등급 바탕 안에 들어가게 아이템을 조금 위로 (아래에 이름 글자)
+    const itemY = tier !== undefined && !this.modifierTypeOption.cost ? -4 : 0;
     const getItem = () => {
-      const item = globalScene.add.sprite(0, 0, "items", this.modifierTypeOption.type?.iconImage);
+      const item = globalScene.add.sprite(0, itemY, "items", this.modifierTypeOption.type?.iconImage);
       return item;
     };
 
@@ -1072,4 +1084,22 @@ class ModifierOption extends Phaser.GameObjects.Container {
     this.itemCostText.setColor(getTextColor(textStyle, false));
     this.itemCostText.setShadowColor(getTextColor(textStyle, true));
   }
+}
+
+/**
+ * 블서로그: 보상 아이템 뒤 ER 등급 바탕 (위는 어둡게 → 아래로 등급 색, 테두리 등급 색). 아이템 그림 32칸 기준 크기
+ */
+function bseoGradeFrame(tier: ModifierTier): Phaser.GameObjects.Graphics {
+  const color = getModifierTierTextTint(tier);
+  const dark = Phaser.Display.Color.IntegerToColor(color).darken(70).color;
+  // 칸: 가로 40 · 세로 28, 위 -18 ~ 아래 10 (보일 때 2배 → 이름 글자(y 25) 위에서 끝나요)
+  const w = 40;
+  const h = 28;
+  const top = -18;
+  const g = globalScene.make.graphics();
+  g.fillGradientStyle(dark, dark, color, color, 0.85, 0.85, 0.55, 0.55);
+  g.fillRect(-w / 2, top, w, h);
+  g.lineStyle(1, color, 0.95);
+  g.strokeRect(-w / 2, top, w, h);
+  return g;
 }

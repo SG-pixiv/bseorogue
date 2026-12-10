@@ -13,6 +13,7 @@
 
 import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
+import { activeOverrides } from "#app/overrides";
 import { playBseoHyperloopIn, playBseoHyperloopOut } from "#data/bseorogue/hyperloop";
 import {
   type BseoRenderSlot,
@@ -39,6 +40,12 @@ function resolveSpecies(species: string | number): SpeciesId | null {
 }
 
 export const bseoDebug = {
+  /** 다음 보상 고르기 칸 앞쪽을 이 아이템들로 (reward_check.py, 12-11 ER 장비 이름 · 그림 · 등급 색 확인). 빈 목록이면 원래대로 */
+  rewards(names: string[]): void {
+    (activeOverrides as unknown as { ITEM_REWARD_OVERRIDE: { name: string }[] }).ITEM_REWARD_OVERRIDE = names.map(
+      name => ({ name }),
+    );
+  },
   /** 화면 UI(대사 창 · 정보 칸)를 숨기기 · 보이기 — 내 쪽 발판이 대사 창에 가려서 발을 볼 때 (ground_check.py) */
   ui(visible: boolean): void {
     globalScene.ui.setVisible(visible);
