@@ -18,7 +18,7 @@ import { BSEO_RENDER_HD, BSEO_RENDER_HD_FORMS } from "#data/bseorogue/render-man
 import { BSEO_SETTINGS_TABS } from "#ui/bseo-settings-ui-handler";
 import { displaySettingUiItems } from "#ui/settings-ui-items";
 // 12-10 SG "설정에 화질 높이는 거 낮추는 거 설정하고 선명하게 하자": 설정 '그림 화질' · 선명한 그림(char-hd)
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -97,7 +97,11 @@ describe("블서로그 그림 화질 (12-10)", () => {
         if (!f.endsWith(".webp") || f.includes("_still")) {
           continue;
         }
-        const buf = readFileSync(join(HD_DIR, f));
+        // 앞 32바이트만 (WebP 머리: 캔버스 크기)
+        const buf = Buffer.alloc(32);
+        const fd = openSync(join(HD_DIR, f), "r");
+        readSync(fd, buf, 0, 32, 0);
+        closeSync(fd);
         if (buf.toString("ascii", 12, 16) !== "VP8X") {
           continue;
         }

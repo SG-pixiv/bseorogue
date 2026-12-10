@@ -289,6 +289,9 @@ EXTRA_WEAPONS = {
             ["WPA_Justyna_SP03_{weapon}_{rest}"],
         ),
     ],
+    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기": 마르티나 카메라 (resources.assets 의 WP_Martina_ANY_Camera_01_LOD1,
+    # 스킨은 WP_Martina_S00n_ANY_Camera — extra_attaches 가 _ANY_ 앞에 스킨을 넣어 먼저 찾아요). 몸 동작 Martina_Camera_<x>
+    "martina": [("WP_Martina_ANY_Camera_01_LOD1", "R", "Camera", None)],
 }
 
 # 몸 모델 안에 든 진짜 무기 (Weapon_L · Weapon_R 아래라서 로비 소품처럼 숨겨지던 것). 이 실험체는 공용 무기를 안 붙여요.
@@ -313,6 +316,13 @@ IN_BODY_WEAPONS = {
         r"(?i)^wp_special_estelle_000(_01)?$",
         ("WPA_Estelle_S000_SP02_Shield_{rest}",),
     ),
+    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기" (아르카나는 공용 무기 모델이 없어요): 몸 모델 안에 처음엔 꺼져 있는 자기 소품을
+    # 늘 보이게. 바냐 날개 · 엠마 모자(손에 듦). 마르티나 스킨 진화는 EXTRA_WEAPONS 카메라(WP_Martina_S00n_ANY_Camera).
+    # 미리 보기(arm-preview 22:22)에서 뺀 것: 샬럿 Wp_Special_Charlotte_000_1 · _2 = 머리 위 멀리 뜬 큰 칼(캐릭터가 작아짐),
+    # 유민 부채 · 마르티나 기본 카메라(Wp_Special_Martina_000) = 서 있기에선 손이 아니라 발옆 땅에 놓임 (스킬 동작에선 켜기 곡선대로).
+    # 마르티나 기본 카메라 WP_Martina_ANY_Camera_01_LOD1 은 이 이름으로 못 꺼냈어요 (S001 · S002 만 나옴)
+    "vanya": (r"(?i)^wp_special_vanya(_s\d{3})?_wings?$", ()),
+    "emma": (r"(?i)^wp_special_emma(_s\d{3})?_01$", ()),
 }
 
 # 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → {"rotation": 쿼터니언 x, y, z, w, "grip": m}).
@@ -355,8 +365,11 @@ def extra_attaches(folders, name, weapon=None, skin="S000"):
         if want and wtype.lower() not in want:
             continue
         p = None
-        if skin and skin.upper() != "S000" and "_S000_" in stem:
-            skin_stem = stem.replace("_S000_", f"_{skin.upper()}_")
+        if skin and skin.upper() != "S000" and ("_S000_" in stem or "_ANY_" in stem):
+            if "_S000_" in stem:
+                skin_stem = stem.replace("_S000_", f"_{skin.upper()}_")
+            else:  # WP_Martina_ANY_Camera_01_LOD1 → WP_Martina_S001_ANY_Camera
+                skin_stem = re.sub(r"_ANY_(.+?)_\d+(_LOD\d*)?$", rf"_{skin.upper()}_ANY_\1", stem)
             p = find_glb(folders, skin_stem) or find_glb(folders, re.sub(r"_LOD\d*$", "", skin_stem))
         p = p or find_glb(folders, stem)
         if p:

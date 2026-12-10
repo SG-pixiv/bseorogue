@@ -6,15 +6,14 @@
 /**
  * 실험체 · 동물 · 보스 그림
  *
- * 실험체 도트가 있으면 도트(scripts/er-dot/import_dot.py → assets/er/dot/, 80×80 1배),
- * 없으면 팬키트 그림(scripts/fankit/build_art.py 가 assets/er/ 에 만들어요),
+ * 3D 렌더 그림(render-art.ts)이 있으면 그것, 없으면 팬키트 그림(scripts/fankit/build_art.py 가 assets/er/ 에 만들어요),
+ * (12-10 SG "지우기": 비어 있던 실험체 도트 길 dot-manifest.ts 는 뺐어요. 도트를 다시 하면 git 기록 · scripts/er-dot)
  * 둘 다 없으면 게임 안에서 역할군 색 카드에 이름을 적어 그려요 (보스 · KEL 팀 · 관장 그림도 아직 카드).
  * 스킨 진화한 모습은 그 스킨 그림, 없으면 기본 모습 그림을 써요.
  */
 import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { BSEO_ART_SKINS, BSEO_ICON_FRAMES } from "#data/bseorogue/art-manifest";
-import { BSEO_DOT_ICON_FRAMES, BSEO_DOT_SKINS } from "#data/bseorogue/dot-manifest";
 import { BSEO_PICK_STILL, BSEO_PICK_STILL_HD } from "#data/bseorogue/pick-manifest";
 import {
   addHiResFrame,
@@ -165,20 +164,12 @@ function pickSkin(have: readonly number[] | undefined, want: number): number | n
   return [...have].sort((a, b) => a - b)[0];
 }
 
-/**
- * 전투 그림 파일 고르기. 도트가 한 장이라도 있는 실험체는 도트만 (한 실험체 안에서 그림체가 섞이지 않게),
- * 없으면 팬키트 그림. 둘 다 없으면 null
- */
+/** 전투 그림 파일 고르기: 팬키트 그림 (없으면 null). 12-10 실험체 도트 길은 지웠어요 (11-20 도트 멈춤, SG 12-10 "지우기") */
 export function pickArtFile(
   key: string,
   want: number,
   artSkins: Readonly<Record<string | number, readonly number[]>> = BSEO_ART_SKINS,
-  dotSkins: Readonly<Record<number, readonly number[]>> = BSEO_DOT_SKINS,
 ): string | null {
-  const dot = pickSkin(dotSkins[Number(key)], want);
-  if (dot != null) {
-    return `er/dot/${key}_${dot}.png`;
-  }
   const skin = pickSkin(artSkins[key], want);
   return skin == null ? null : `er/char/${key.replace("wild:", "wild_")}_${skin}.png`;
 }
@@ -189,20 +180,16 @@ export function bseoArtFile(speciesId: SpeciesId): string | null {
   return a ? pickArtFile(a.key, a.skin) : null;
 }
 
-/** 팬키트 아이콘 한 장 · 도트 아이콘 한 장 (로딩 화면 loading-scene.ts 에서 미리 받아요) */
+/** 팬키트 아이콘 한 장 (로딩 화면 loading-scene.ts 에서 미리 받아요) */
 const BSEO_ICON_SHEET_KEY = "bseo_char_icons";
-const BSEO_DOT_ICON_SHEET_KEY = "bseo_dot_icons";
 
-/** 아이콘 자리: 도트 아이콘이 있으면 도트 (er/dot-icons.png), 없으면 팬키트 (er/char-icons.png). 없으면 null */
+/** 아이콘 자리: 팬키트 (er/char-icons.png). 없으면 null */
 function bseoIconFrame(speciesId: SpeciesId): { sheet: string; at: readonly [number, number] } | null {
   const a = artKeyOf(speciesId);
   if (!a) {
     return null;
   }
-  for (const [sheet, frames] of [
-    [BSEO_DOT_ICON_SHEET_KEY, BSEO_DOT_ICON_FRAMES[Number(a.key)]],
-    [BSEO_ICON_SHEET_KEY, BSEO_ICON_FRAMES[a.key]],
-  ] as const) {
+  for (const [sheet, frames] of [[BSEO_ICON_SHEET_KEY, BSEO_ICON_FRAMES[a.key]]] as const) {
     const skin = pickSkin(frames ? Object.keys(frames).map(Number) : undefined, a.skin);
     if (frames && skin != null && frames[skin] && globalScene.textures.exists(sheet)) {
       return { sheet, at: frames[skin] };

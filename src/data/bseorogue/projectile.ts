@@ -12,6 +12,8 @@
  *    칼라 R · 유민 · 레니 · 가넷 R · 코렐라인 · 에키온 · 이렘 공, 던지는 무기(표창 · 카드 · 독침 · 차크람 · 수류탄 · 쇠공 · 유리병)
  *  - 총알 · 아르카나 구슬 · 대부분의 스킬 투사체는 모델이 아니라 이펙트(입자)예요 → 빛 줄기 · 빛 구슬로 그려요
  * 그림은 처음 쓸 때 캔버스로 만들고(무기 종류마다 모양 · 색), 기본 공격과 공격 스킬(Q W E R)에 써요.
+ * 12-10 SG "3D 모델 그림으로": 게임 파일에서 꺼내 렌더한 던지는 무기(표창 · 카드 · 독침 · 차크람 · 유리병 · 수류탄 · 쇠공 · 이렘 공,
+ * assets/er/render/props, scripts/er-render/render_prop.py)가 있으면 그 그림 (처음 한 번은 받는 동안 캔버스 그림)
  * 근접 무기(검 · 도끼 · 글러브 …)는 없어요.
  */
 
@@ -19,6 +21,7 @@ import { BSEO } from "#app/bseorogue";
 import { globalScene } from "#app/global-scene";
 import { bseoCharacter, erCodeOfSpecies } from "#data/bseorogue/roster";
 import type { Pokemon } from "#field/pokemon";
+import { getCachedUrl } from "#utils/fetch-utils";
 import Phaser from "phaser";
 
 export type BseoProjectileKind =
@@ -42,6 +45,8 @@ export interface BseoProjectileSpec {
   readonly kind: BseoProjectileKind;
   /** 빛 · 그림 색 (0xRRGGBB) */
   readonly color: number;
+  /** 3D 렌더 그림 (assets/er/render/props/<이름>.webp, 가로가 긴 쪽) */
+  readonly prop?: string;
 }
 
 /** 무기 종류 → 투사체 (실험체 시트의 무기 칸) */
@@ -51,8 +56,8 @@ const BY_WEAPON: ReadonlyMap<string, BseoProjectileSpec> = new Map([
   ["저격총", { kind: "snipe", color: 0xfff2c0 }],
   ["활", { kind: "arrow", color: 0xd8b27a }],
   ["석궁", { kind: "bolt", color: 0xb8c4d0 }],
-  ["암기", { kind: "star", color: 0xc8d0dc }],
-  ["투척", { kind: "ball", color: 0x6a6f78 }],
+  ["암기", { kind: "star", color: 0xc8d0dc, prop: "Weapon_Shuriken_ThrowinStar_01" }],
+  ["투척", { kind: "ball", color: 0x6a6f78, prop: "Weapon_Throw_Ironball_01" }],
   ["아르카나", { kind: "orb", color: 0xb48cff }],
   ["카메라", { kind: "flash", color: 0xffffff }],
   ["기타", { kind: "wave", color: 0xff9ad0 }],
@@ -63,15 +68,15 @@ const BY_WEAPON: ReadonlyMap<string, BseoProjectileSpec> = new Map([
 const BY_CODE: Readonly<Record<number, BseoProjectileSpec>> = {
   // 암기: 혜진 부적 · 엠마 카드 · 클로에 · 타지아 독침 · 츠바메 · 헨리 표창
   12: { kind: "card", color: 0xffe27a },
-  19: { kind: "card", color: 0xffffff },
-  40: { kind: "dart", color: 0xe7c6ff },
-  60: { kind: "dart", color: 0x9fe0b0 },
+  19: { kind: "card", color: 0xffffff, prop: "Weapon_Shuriken_PlayingCards_01" },
+  40: { kind: "dart", color: 0xe7c6ff, prop: "Weapon_Shuriken_VenomDart_01" },
+  60: { kind: "dart", color: 0x9fe0b0, prop: "Weapon_Shuriken_VenomDart_02" },
   // 투척: 자히르 차크람 · 아드리아나 화염병 · 셀린 수류탄 · 윌리엄 야구공 · 이렘 공
-  5: { kind: "chakram", color: 0xffc86b },
-  17: { kind: "bottle", color: 0xff7a3a },
-  43: { kind: "grenade", color: 0x8aa06a },
+  5: { kind: "chakram", color: 0xffc86b, prop: "Weapon_Shuriken_Chakram_01" },
+  17: { kind: "bottle", color: 0xff7a3a, prop: "Weapon_Throw_GlassBottle_01" },
+  43: { kind: "grenade", color: 0x8aa06a, prop: "Weapon_Throw_Grenade_01" },
   32: { kind: "ball", color: 0xf4f4f4 },
-  61: { kind: "ball", color: 0xff9ac2 },
+  61: { kind: "ball", color: 0xff9ac2, prop: "Projectile_FX_BI_Irem_Skill01_BoundBall_1" },
   // 아르카나: 요한 빛 · 비앙카 피 · 아디나 별 · 유민 · 샬럿
   41: { kind: "orb", color: 0xfff1a8 },
   42: { kind: "orb", color: 0xff4a5a },
@@ -298,6 +303,22 @@ function draw(ctx: CanvasRenderingContext2D, spec: BseoProjectileSpec, W: number
   }
 }
 
+/** 3D 렌더 그림 열쇠 (받았으면). 아직이면 받기 시작하고 null — 이번엔 캔버스 그림 */
+export function bseoPropKey(spec: BseoProjectileSpec): string | null {
+  if (!spec.prop || !globalScene?.textures || typeof globalScene.load?.image !== "function") {
+    return null;
+  }
+  const key = `bseo_prop_${spec.prop}`;
+  if (globalScene.textures.exists(key)) {
+    return key;
+  }
+  globalScene.load.image(key, getCachedUrl(`er/render/props/${spec.prop}.webp`));
+  if (!globalScene.load.isLoading()) {
+    globalScene.load.start();
+  }
+  return null;
+}
+
 /** 몸 가운데(가슴 높이) 화면 자리 (전투 칸) */
 function chest(p: Pokemon): { x: number; y: number } {
   const h = (p.isPlayer() ? 95 : 70) * p.scaleY;
@@ -337,13 +358,16 @@ export function playBseoProjectile(user: Pokemon, target: Pokemon | undefined): 
   if (!spec) {
     return;
   }
-  const key = textureKey(spec);
+  const prop = bseoPropKey(spec);
+  const key = prop ?? textureKey(spec);
   if (!key) {
     return;
   }
+  const shape = SHAPE[spec.kind];
+  // 그림 1픽셀 = 칸 몇 (캔버스는 칸 × RES, 3D 그림은 가로가 그 모양 폭 칸이 되게)
+  const unit = prop ? shape.w / Math.max(1, globalScene.textures.get(prop).getSourceImage().width) : 1 / RES;
   const from = chest(user);
   const to = chest(target);
-  const shape = SHAPE[spec.kind];
   const shots = spec.kind === "burst" ? 3 : 1;
   const thrown = ["star", "card", "dart", "chakram", "ball", "grenade", "bottle"].includes(spec.kind);
   const lobbed = ["ball", "grenade", "bottle"].includes(spec.kind);
@@ -356,10 +380,10 @@ export function playBseoProjectile(user: Pokemon, target: Pokemon | undefined): 
   for (let i = 0; i < shots; i++) {
     globalScene.time.delayedCall(230 + i * 90, () => {
       const img = globalScene.add.image(from.x, from.y, key).setRotation(angle);
-      if (shape.add) {
+      if (shape.add && !prop) {
         img.setBlendMode(Phaser.BlendModes.ADD);
       }
-      img.setScale(nearFrom / RES);
+      img.setScale(nearFrom * unit);
       globalScene.field.add(img);
       const state = { t: 0 };
       globalScene.tweens.add({
@@ -371,7 +395,7 @@ export function playBseoProjectile(user: Pokemon, target: Pokemon | undefined): 
           const t = state.t;
           const arc = lobbed ? -Math.sin(Math.PI * t) * 26 : thrown ? -Math.sin(Math.PI * t) * 6 : 0;
           img.setPosition(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + arc);
-          img.setScale((nearFrom + (nearTo - nearFrom) * t) / RES);
+          img.setScale((nearFrom + (nearTo - nearFrom) * t) * unit);
           if (thrown && spec.kind !== "dart") {
             img.setRotation(t * Math.PI * (lobbed ? 4 : 8));
           }
