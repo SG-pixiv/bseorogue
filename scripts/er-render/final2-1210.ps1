@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # 블서로그 12-10 마무리 2 (final2-1210.bat): 전체 스킨 견본에서 더 찾은 로비 소품 (render_er.SKIN_HIDE_PARTS 2차)
-#  매그너스 진화2 컨테이너 · 리 다이린 진화2 호박 시종 · 쇠공 · 로지 진화1 탁자 · 프리야 진화2 꽃 · 츠바메 동전 · 수박 · 의자
+#  매그너스 진화2 컨테이너 · 리 다이린 진화2 호박 시종 · 쇠공 · 로지 진화1 탁자 · 프리야 진화2 꽃 · 츠바메 동전 · 수박 · 의자 · 엠마 진화1 소품(이름 접두사 없음)
 #  final-1210 이 끝날 때까지 기다렸다가(같이 켜도 돼요) 그 5명 스킨 진화를 다시 렌더 → 복사해서 묶기 → pack-fix1210t.zip
 #  진행 E:\er-render\final2-1210.txt · 끝 E:\er-render\final2-1210-done.txt
 param(
@@ -28,7 +28,7 @@ if (-not (Test-Path $first)) {
     while (-not (Test-Path $first) -and ((Get-Date) - $w).TotalMinutes -lt 240) { Start-Sleep -Seconds 30 }
 }
 $runner = Join-Path $scripts "run-character.ps1"
-$want = @("Magnus", "LiDailin", "Rozzi", "Priya", "Tsubame")
+$want = @("Magnus", "LiDailin", "Rozzi", "Priya", "Tsubame", "Emma")
 $rows = @(Get-Content (Join-Path $scripts "skins-1210.tsv") -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith("#") } | ForEach-Object {
         $c = $_ -split "`t"
         [pscustomobject]@{ Name = $c[1]; Ko = $c[2]; Model = $c[3].Trim(); Weapon = $c[4].Trim(); S1 = [int]$c[5]; S2 = [int]$c[6] }

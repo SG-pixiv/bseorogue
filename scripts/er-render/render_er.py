@@ -414,7 +414,8 @@ SKIN_HIDE_PARTS = {
     "bianca_s005": r"(?i)^Bianca_S005_(Coffin|LOD1_Ghost)",
     "abigail_s003": r"(?i)^Abigail_S003_(Bg|Table|WaterMelron_Part|Hat)$",
     "blair_s002": r"(?i)^(Blair_S002_Weapon_Glaive|Wp_Special_Blair_S002_(Glave_0\d|Chair|Pen|Rotulus|Cartridge))$",
-    "emma_s004": r"(?i)^Emma_S004_(LOD1_)?(Card|Fish|Gull|Seal|Shell\d|Star|StarStick|Starfish)$",
+    # 엠마 S004 로비 소품은 이름에 접두사가 없어요 (Card_B · Shell_B · Starfish_B · Seal · Gull · EventHat, final-1210 actions.txt)
+    "emma_s004": r"(?i)^(Emma_S004_(LOD1_)?)?(Card|Fish|Gull|Seal|Shell\d?|Star|StarStick|Star_Stick|Starfish|EventHat|Hat)(_[A-Z0-9]+)?$",
     "eva_s004": r"(?i)^Eva_S004_(BeachBall|Basket|Clam|Juice|PicnicBlanket|PicnicMat|Starfish|Tube)$",
     "eleven_s004": r"(?i)^FX_FBX_Eleven_S004_Prop_0\d$",
     "cathy_s004": r"(?i)^Cathy_S004_Weapon$",
