@@ -24,6 +24,30 @@ export class MockGraphics implements MockGameObject {
     return this;
   }
 
+  fillGradientStyle(
+    _topLeft,
+    _topRight,
+    _bottomLeft,
+    _bottomRight,
+    _alphaTopLeft?,
+    _alphaTopRight?,
+    _alphaBottomLeft?,
+    _alphaBottomRight?,
+  ): this {
+    // Sets a gradient fill style (WebGL only). 블서로그 보상 등급 바탕 (12-11)
+    return this;
+  }
+
+  lineStyle(_lineWidth, _color, _alpha?): this {
+    // Sets the line style used by the stroke methods.
+    return this;
+  }
+
+  strokeRect(_x, _y, _width, _height): this {
+    // Strokes a rectangle shape.
+    return this;
+  }
+
   createGeometryMask(): this {
     // Creates a geometry mask.
     return this;

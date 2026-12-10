@@ -985,7 +985,10 @@ def draw(name: str) -> Image.Image:
 
 
 # ── 보급 상자 (볼) 18장: 12×16 칸, 닫힘은 아래 12줄 · 열리는 중 13줄 · 열림 16줄 ──
-BALLS = {"pb": (SILVER, RED), "gb": (BLUE, RED), "ub": (BLACK, YELLOW), "rb": (TEAL, PINK), "mb": (PURPLE, PINK), "lb": (BLACK, GOLD)}
+# 12-11 SG "라운드 클리어 후 나오는 아이템도 이리템으로": 보상 상자 색 = ER 아이템 등급 색 (src/ui/text.ts getModifierTierTextTint)
+# pb 일반(영입 신호기와 같은 그림이라 그대로) · gb 고급 초록 · ub 희귀 파랑 · rb 영웅 보라 · mb 전설 노랑 · lb 초월 빨강
+BALLS = {"pb": (SILVER, RED), "gb": ((72, 170, 84), (196, 240, 190)), "ub": ((56, 128, 222), (190, 222, 255)),
+         "rb": ((140, 84, 214), (228, 204, 255)), "mb": ((226, 168, 40), (255, 238, 170)), "lb": ((206, 52, 64), (255, 196, 196))}
 
 
 def ball(kind, state):

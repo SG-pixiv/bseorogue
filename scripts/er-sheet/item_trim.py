@@ -114,25 +114,25 @@ ROWS = [
     ("크레딧", "BIG_NUGGET", "크레딧 많이", "희귀", KEEP, KEEP, ""),
     ("크레딧", "RELIC_GOLD", "크레딧 아주 많이", "로그", KEEP, KEEP, ""),
     ("크레딧", "AMULET_COIN", "받는 크레딧 +20%", "희귀", KEEP, KEEP, ""),
-    ("크레딧", "GOLDEN_PUNCH", "준 피해의 50%만큼 크레딧", "희귀", KEEP, KEEP, ""),
+    ("크레딧", "GOLDEN_PUNCH", "팔/장식 장비 · 준 피해의 50%만큼 크레딧", "희귀", KEEP, KEEP, ""),
     ("보급 요청권 · 지도", "VOUCHER", "보급 상자 뽑기 1번", "좋음", KEEP, KEEP, ""),
     ("보급 요청권 · 지도", "VOUCHER_PLUS", "보급 상자 뽑기 5번", "로그", KEEP, KEEP, ""),
     ("보급 요청권 · 지도", "VOUCHER_PREMIUM", "보급 상자 뽑기 10번", "마스터", KEEP, KEEP, ""),
     ("보급 요청권 · 지도", "MAP", "갈림길에서 다음 지역을 고름", "좋음", KEEP, KEEP, ""),
     ("보급 요청권 · 지도", "LOCK_CAPSULE", "보상을 갱신할 때 등급을 고정", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "LEFTOVERS", "매 턴 HP 1/16 회복", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "SHELL_BELL", "준 피해의 1/8 회복", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "FOCUS_BAND", "10% 확률로 HP 1 로 버팀", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "REVIVER_SEED", "쓰러질 때 한 번 HP 절반으로 회복", "희귀", KEEP, KEEP, ""),
-    ("지닌 물건", "QUICK_CLAW", "10% 확률로 먼저 행동", "희귀", KEEP, KEEP, ""),
-    ("지닌 물건", "KINGS_ROCK", "공격하면 10% 확률로 스턴", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "GRIP_CLAW", "공격하면 10% 확률로 상대 물건을 빼앗음", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "BATON", "교체할 때 능력 변화를 넘겨줌", "로그", KEEP, CUT, "교체로 능력 변화를 넘기는 포켓몬 전략용. 1:1 · 3명 파티에서는 거의 안 씀 (11-19)"),
-    ("지닌 물건", "WIDE_LENS", "명중률 +5", "희귀", KEEP, KEEP, ""),
-    ("지닌 물건", "SCOPE_LENS", "급소 ↑", "로그", KEEP, KEEP, ""),
-    ("지닌 물건", "MULTI_LENS", "공격이 한 번 더 맞음 (약하게)", "마스터", KEEP, KEEP, ""),
-    ("지닌 물건", "BERRY_POUCH", "먹은 음식이 30% 확률로 안 없어짐", "로그", KEEP, CUT, "음식이 5종만 남아 효과가 작고 맞는 ER 아이템이 없음 (11-19)"),
-    ("지닌 물건", "HEALING_CHARM", "회복 효과 +10%", "마스터", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "LEFTOVERS", "옷 장비 · 매 턴 HP 1/16 회복", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "SHELL_BELL", "다리 장비 · 준 피해의 1/8 회복", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "FOCUS_BAND", "머리 장비 · 10% 확률로 HP 1 로 버팀", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "REVIVER_SEED", "옷 장비 · 쓰러질 때 한 번 HP 절반으로 회복", "희귀", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "QUICK_CLAW", "다리 장비 · 10% 확률로 먼저 행동", "희귀", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "KINGS_ROCK", "머리 장비 · 공격하면 10% 확률로 스턴", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "GRIP_CLAW", "팔/장식 장비 · 공격하면 10% 확률로 상대 물건을 빼앗음", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "BATON", "교체할 때 능력 변화를 넘겨줌", "로그", KEEP, CUT, "교체로 능력 변화를 넘기는 포켓몬 전략용. 1:1 · 3명 파티에서는 거의 안 씀 (11-19)"),
+    ("장비 (지닌 물건)", "WIDE_LENS", "카메라 장비 · 명중률 +5", "희귀", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "SCOPE_LENS", "팔/장식 장비 · 급소 ↑", "로그", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "MULTI_LENS", "카메라 장비 · 공격이 한 번 더 맞음 (약하게)", "마스터", KEEP, KEEP, ""),
+    ("장비 (지닌 물건)", "BERRY_POUCH", "먹은 음식이 30% 확률로 안 없어짐", "로그", KEEP, CUT, "음식이 5종만 남아 효과가 작고 맞는 ER 아이템이 없음 (11-19)"),
+    ("장비 (지닌 물건)", "HEALING_CHARM", "팔/장식 장비 · 회복 효과 +10%", "마스터", KEEP, KEEP, ""),
     ("볼", "POKEBALL", "실험체를 잡는 볼 (판 중 영입)", "일반", KEEP, KEEP, ""),
     ("스킬", "TM_COMMON,TM_GREAT,TM_ULTRA", "같은 역할군 다른 실험체의 Q W E R 스킬을 배움 (Q·W 일반 · E 좋음 · R 희귀)", "일반 · 좋음 · 희귀", KEEP, KEEP, "11-19 SG: 기술머신 방식으로 다시 (skill-record.ts)"),
     # --- 처음부터 빠져 있는 것 (포켓몬 전용, 고정)
@@ -161,7 +161,7 @@ GONE = {
     "BATON", "BERRY_POUCH",
 }
 
-HEADERS = ["구분", "아이템", "효과", "나오는 곳", "결정 (남김 / 뺌)", "추천", "추천 이유", "메모", "키 (고치지 마세요)"]
+HEADERS = ["구분", "아이템", "효과", "나오는 곳 (ER 등급)", "결정 (남김 / 뺌)", "추천", "추천 이유", "메모", "키 (고치지 마세요)"]
 WIDTHS = [22, 24, 40, 13, 13, 8, 34, 24, 30]
 F = "맑은 고딕"
 thin = Side(style="thin", color="C9CED8")
@@ -249,6 +249,15 @@ def item_name(key: str, mt: dict, berry: dict, extra: dict, vouchers: dict, ball
     return (mt.get(head) or {}).get("name") or NAMES.get(head, head)
 
 
+# 12-11 SG "라운드 클리어 후 나오는 아이템도 이리템으로": 보상 등급을 ER 아이템 등급 이름으로 (색도 같음, src/ui/text.ts)
+GRADE_WORD = {"좋음": "고급", "로그": "영웅", "마스터": "전설"}
+
+
+def er_grade(where: str) -> str:
+    """'나오는 곳' 의 포켓로그 등급 말(좋음 · 로그 · 마스터) → ER 등급 말(고급 · 영웅 · 전설). 일반 · 희귀 · 상점은 그대로"""
+    return " · ".join(GRADE_WORD.get(w, w) for w in where.split(" · ")) if where else where
+
+
 def build_sheet(wb) -> None:
     """'아이템 줄이기' 시트를 새로 쓰기 (SG가 적은 결정 · 메모는 키로 찾아서 그대로)"""
     answers = {}
@@ -294,7 +303,7 @@ def build_sheet(wb) -> None:
             band, prev = band + 1, group
         said, memo, new_name = answers.get(key, (None, None, ""))
         name = key if fixed else (new_name or item_name(key, locale["ModifierType"], berry, locale, vouchers, balls))
-        vals = [group, name, effect, where, decision if fixed else (said or decision), rec, why, memo or "", "" if fixed else key]
+        vals = [group, name, effect, er_grade(where), decision if fixed else (said or decision), rec, why, memo or "", "" if fixed else key]
         for c, v in enumerate(vals, 1):
             cell = ws.cell(r, c, v)
             cell.font = Font(name=F, size=9 if c in (7, 9) else 10, color="7A808C" if c in (7, 9) or fixed else "000000", bold=c == 1)

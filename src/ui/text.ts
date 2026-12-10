@@ -697,20 +697,24 @@ export function updateCandyCountTextStyle(
   }
 }
 
+/**
+ * 보상 등급 색 = 이터널 리턴 아이템 등급 색 (블서로그 12-11 SG "라운드 클리어 후 나오는 아이템도 이리템으로").
+ * 일반(흰) · 고급(초록) · 희귀(파랑) · 영웅(보라) · 전설(노랑) · 초월(빨강). 등급 이름은 `#data/bseorogue/er-grade`
+ */
 export function getModifierTierTextTint(tier: ModifierTier): number {
   switch (tier) {
     case ModifierTier.COMMON:
-      return 0xf8f8f8;
+      return 0xf0f0f0;
     case ModifierTier.GREAT:
-      return 0x4998f8;
+      return 0x5fd068;
     case ModifierTier.ULTRA:
-      return 0xf8d038;
+      return 0x4aa6ff;
     case ModifierTier.ROGUE:
-      return 0xdb4343;
+      return 0xb67cf4;
     case ModifierTier.MASTER:
-      return 0xe331c5;
+      return 0xf5b935;
     case ModifierTier.LUXURY:
-      return 0xe74c18;
+      return 0xee4650;
   }
 }
 

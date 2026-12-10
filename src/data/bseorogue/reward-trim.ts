@@ -24,10 +24,10 @@ export const BSEO_REWARD_OFF: ReadonlySet<string> = new Set([
   "ATTACK_TYPE_BOOSTER:GRASS", // 야생 · 보스 · 그 밖 타입 강화 모듈
   "ATTACK_TYPE_BOOSTER:ELECTRIC", // 야생 · 보스 · 그 밖 타입 강화 모듈
   "ATTACK_TYPE_BOOSTER:ICE", // 야생 · 보스 · 그 밖 타입 강화 모듈
-  "GREAT_BALL", // 슈퍼볼
-  "ULTRA_BALL", // 하이퍼볼
-  "ROGUE_BALL", // 로그볼
-  "MASTER_BALL", // 마스터볼
+  "GREAT_BALL", // 영입 신호기 II
+  "ULTRA_BALL", // 영입 신호기 III
+  "ROGUE_BALL", // 영입 신호기 IV
+  "MASTER_BALL", // 영입 신호기 ∞
   "SUPER_POTION", // 눈물젖은 빵
   "MAX_POTION", // 일레븐 세트
   "SACRED_ASH", // 아글라이아의 선물
