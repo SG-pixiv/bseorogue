@@ -51,35 +51,10 @@ const MAX_LOADED_HD = 6;
 
 /**
  * 설정 '그림 화질'(12-10 SG "설정에 화질 높이는 거 낮추는 거"): 높음이면 선명한 그림(assets/er/render/char-hd, 1칸 6픽셀).
- * 자동은 큰 화면 PC 면 높음, 휴대폰 · 터치 · 작은 화면 · 메모리 적은 기기면 보통 (휴대폰은 화면이 작아 차이가 잘 안 보이고 메모리가 모자라요)
+ * 처음엔 모두 보통 (SG 21:10 "처음에 모두 보통으로, 휴대폰은 생각하지 말고 — 지원 안 해도 돼"). 예전 값(auto 등)도 보통
  */
 export function bseoRenderHighQuality(): boolean {
-  const q = settings.display.renderQuality;
-  if (q === "high" || q === "normal") {
-    return q === "high";
-  }
-  return bseoAutoHighQuality();
-}
-
-let autoHigh: boolean | undefined;
-
-/** 자동일 때 높음으로 할 기기인지 (한 번만 재요) */
-export function bseoAutoHighQuality(): boolean {
-  if (autoHigh !== undefined) {
-    return autoHigh;
-  }
-  autoHigh = false;
-  try {
-    const coarse = window.matchMedia?.("(hover: none), (pointer: coarse)").matches ?? false;
-    const phone = /android|iphone|ipad|ipod|mobile|silk|kindle/i.test(navigator.userAgent);
-    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    // 화면 짧은 쪽 실제 픽셀 (1920×1080 = 1080, 1366×768 노트북 = 768)
-    const short = Math.min(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1);
-    autoHigh = !coarse && !phone && (memory == null || memory >= 4) && short >= 1000;
-  } catch {
-    // 검사 환경
-  }
-  return autoHigh;
+  return settings.display.renderQuality === "high";
 }
 
 /** 이 그림을 선명한 것으로 받을지 (화질 높음이고 선명한 그림이 있을 때) */

@@ -27,16 +27,17 @@ const HD_DIR = join(ASSETS, "er/render/char-hd");
 
 describe("블서로그 그림 화질 (12-10)", () => {
   afterEach(() => {
-    settings.update("display", "renderQuality", "auto");
+    settings.update("display", "renderQuality", "normal");
   });
 
-  it("설정 화면 '화면' 탭 첫 줄: 그림 화질 자동 · 높음 · 보통 (기본 자동)", () => {
+  it("설정 화면 '화면' 탭 첫 줄: 그림 화질 보통 · 높음 (처음엔 보통)", () => {
     const row = BSEO_SETTINGS_TABS.find(t => t.name === "화면")?.rows[0];
     expect(row).toMatchObject({ kind: "choice", key: "renderQuality", label: "그림 화질" });
     const item = displaySettingUiItems.find(i => i.key === "renderQuality");
-    expect(item?.options.map(o => o.value)).toEqual(["auto", "high", "normal"]);
-    expect(row?.kind === "choice" && row.names).toEqual(["자동", "높음", "보통"]);
-    expect(settings.display.renderQuality).toBe("auto");
+    expect(item?.options.map(o => o.value)).toEqual(["normal", "high"]);
+    expect(row?.kind === "choice" && row.names).toEqual(["보통", "높음"]);
+    expect(settings.display.renderQuality).toBe("normal");
+    expect(bseoRenderHighQuality()).toBe(false);
   });
 
   it("높음 · 보통은 그대로, 선명한 그림은 화질 높음 + 그림이 있을 때만", () => {

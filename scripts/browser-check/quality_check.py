@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 SG
 # SPDX-License-Identifier: AGPL-3.0-only
 """블서로그 설정 '그림 화질' 검사 (12-10 SG "설정에 화질 높이는 거 낮추는 거"): 화면 탭 첫 줄 · 도움말 한 줄 ·
-←→ 로 자동 → 높음 → 보통 이 저장되는지, 자동이 이 창 크기에서 무엇으로 정해지는지.
+←→ 로 보통 → 높음 → 보통 이 저장되는지 (처음엔 보통).
   python3 -B scripts/browser-check/quality_check.py   (dist 를 http://localhost:8010 에)
 그림: /tmp/pwcheck/q-*.png
 """

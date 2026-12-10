@@ -382,9 +382,8 @@ export const displaySettingUiItems: SettingsUiItem<DisplaySettingsKey>[] = [
     key: "renderQuality",
     label: t("settings:renderQuality"),
     options: [
-      { value: "auto", label: t("settings:auto") },
-      { value: "high", label: t("settings:renderHigh") },
       { value: "normal", label: t("settings:normal") },
+      { value: "high", label: t("settings:renderHigh") },
     ],
   },
   {

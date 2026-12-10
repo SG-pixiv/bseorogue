@@ -20,7 +20,6 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { ER_SKILL_SFX } from "#data/bseorogue/er-sound-manifest";
 import { LOBBY_COLORS } from "#data/bseorogue/lobby";
-import { bseoAutoHighQuality } from "#data/bseorogue/render-art";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillSfxKey } from "#data/bseorogue/skill-sfx";
 import { playBseoVoice } from "#data/bseorogue/voice";
@@ -196,8 +195,8 @@ export const BSEO_SETTINGS_TABS: readonly BseoSettingsTab[] = [
         category: "display",
         key: "renderQuality",
         label: "그림 화질",
-        help: "높음: 실험체 그림 2배 선명 (PC용) · 자동: 큰 화면이면 높음",
-        names: ["자동", "높음", "보통"],
+        help: "높음은 실험체 그림이 2배 선명해요 (받는 그림이 커요).",
+        names: ["보통", "높음"],
       },
       {
         kind: "choice",
@@ -687,11 +686,7 @@ export class BseoSettingsUiHandler extends UiHandler {
           0,
           options.findIndex(o => o.value === currentValue(row)),
         );
-        let name = row.names?.[cur] ?? options[cur]?.label ?? "";
-        // 그림 화질 자동: 이 기기에서 무엇으로 정해졌는지 같이 (12-10)
-        if (row.key === "renderQuality" && options[cur]?.value === "auto") {
-          name += bseoAutoHighQuality() ? " (높음)" : " (보통)";
-        }
+        const name = row.names?.[cur] ?? options[cur]?.label ?? "";
         g.fillStyle(on ? LOBBY_COLORS.gold : 0x8a97b0, 1);
         g.fillTriangle(CTRL.x + 2, mid, CTRL.x + 6, mid - 3, CTRL.x + 6, mid + 3);
         const right = CTRL.valueX - 2;
