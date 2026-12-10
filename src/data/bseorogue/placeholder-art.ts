@@ -15,6 +15,7 @@ import { globalScene } from "#app/global-scene";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { BSEO_ART_SKINS, BSEO_ICON_FRAMES } from "#data/bseorogue/art-manifest";
 import { BSEO_DOT_ICON_FRAMES, BSEO_DOT_SKINS } from "#data/bseorogue/dot-manifest";
+import { BSEO_PICK_STILL } from "#data/bseorogue/pick-manifest";
 import { addHiResFrame, bseoRenderCode, bseoRenderFile, setHiRes } from "#data/bseorogue/render-art";
 import { BSEO_RENDER, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BOSS_TYPE, Role, WILD_TYPE } from "#data/bseorogue/roles";
@@ -359,7 +360,10 @@ export function drawsOwnShadow(speciesId: SpeciesId): boolean {
 function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolean): boolean {
   const view = back ? "back" : "front";
   const code = bseoRenderCode(speciesId, view);
-  const still = code == null ? undefined : BSEO_RENDER[code]?.[view];
+  // 12-10 SG "실험체 선택창에서 얼굴이 안 보여": 앞모습 한 장은 얼굴 쪽에서 찍은 고르기 그림이 있으면 그것
+  // (고르기 · 도감 · 정보 화면. 전투는 렌더 동작 묶음을 받으면 그것으로 바뀌어요)
+  const pick = !back && code != null ? BSEO_PICK_STILL[code] : undefined;
+  const still = pick ?? (code == null ? undefined : BSEO_RENDER[code]?.[view]);
   if (code == null || !still) {
     return false;
   }
@@ -385,7 +389,7 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   tex.refresh();
   // 캔버스는 다시 올릴 때마다 NEAREST 로 돌아가서 매번 다시 걸어요
   setHiRes(tex, k);
-  const stillKey = `bseo_still_${code}_${view}`;
+  const stillKey = pick ? `bseo_pick_${code}` : `bseo_still_${code}_${view}`;
   const draw = () => {
     try {
       const img = textures.get(stillKey).getSourceImage() as HTMLImageElement;
@@ -402,7 +406,10 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
     draw();
   } else {
     globalScene.load.once(`filecomplete-image-${stillKey}`, draw);
-    globalScene.load.image(stillKey, getCachedUrl(bseoRenderFile(code, view, "still")));
+    globalScene.load.image(
+      stillKey,
+      getCachedUrl(pick ? `er/render/char/${code}_pick_still.webp` : bseoRenderFile(code, view, "still")),
+    );
     if (!globalScene.load.isLoading()) {
       globalScene.load.start();
     }
