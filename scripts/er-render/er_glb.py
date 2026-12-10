@@ -289,9 +289,22 @@ EXTRA_WEAPONS = {
             ["WPA_Justyna_SP03_{weapon}_{rest}"],
         ),
     ],
-    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기": 마르티나 카메라 (resources.assets 의 WP_Martina_ANY_Camera_01_LOD1,
-    # 스킨은 WP_Martina_S00n_ANY_Camera — extra_attaches 가 _ANY_ 앞에 스킨을 넣어 먼저 찾아요). 몸 동작 Martina_Camera_<x>
-    "martina": [("WP_Martina_ANY_Camera_01_LOD1", "R", "Camera", None)],
+    # 12-10 SG "맨손 실험체 무기 찾아서 붙이기" · 12-11 "샬럿 유민 마르티나 무기 모델 찾고": 마르티나 손 카메라 (오른손).
+    # 기본 WP_Martina_SP01_Camera_01_LOD1, 스킨 진화 WP_Martina_S00n_SP01_Camera_01 (arm2-1211 이 꺼냄) + 무기 동작
+    # WPA_Martina_SP01_Camera_<동작> (wait · skill01). 12-10 에 붙인 …_ANY_Camera 는 다리 셋 달린 스킬용 설치 카메라였어요
+    # (Martina_Cam_Leg01~03, 손이 아니라 등 뒤에 붙었음). 몸 안 Wp_Special_Martina_000 은 로비용이라 숨긴 채로 둬요
+    "martina": [("WP_Martina_SP01_Camera_01_LOD1", "R", "Camera", ["WPA_Martina_SP01_Camera_{rest}"])],
+    # 유민 부채: 몸 안 부채(Wp_Special_YuMin_Fan) 는 Weapon_Special_1 (몸 동작이 안 움직이는 옆 0.95m 바닥 자리) 아래라 땅에
+    # 놓였어요 → 부채 자기 Animator WP_YuMin_S00n_SP01_Fan 을 따로 꺼내(arm2-1211) 오른손에 붙이고 무기 동작
+    # WPA_YuMin_SP01_Fan_<무기>_<동작> (Arcana_wait · Common_death …, 부채살 펴고 접기) 을 몸 동작에 맞춰요
+    "yumin": [
+        (
+            "WP_YuMin_S000_SP01_Fan",
+            "R",
+            "Arcana",
+            ["WPA_YuMin_SP01_Fan_{weapon}_{rest}"],
+        )
+    ],
 }
 
 # 몸 모델 안에 든 진짜 무기 (Weapon_L · Weapon_R 아래라서 로비 소품처럼 숨겨지던 것). 이 실험체는 공용 무기를 안 붙여요.
@@ -318,11 +331,19 @@ IN_BODY_WEAPONS = {
     ),
     # 12-10 SG "맨손 실험체 무기 찾아서 붙이기" (아르카나는 공용 무기 모델이 없어요): 몸 모델 안에 처음엔 꺼져 있는 자기 소품을
     # 늘 보이게. 바냐 날개 · 엠마 모자(손에 듦). 마르티나 스킨 진화는 EXTRA_WEAPONS 카메라(WP_Martina_S00n_ANY_Camera).
-    # 미리 보기(arm-preview 22:22)에서 뺀 것: 샬럿 Wp_Special_Charlotte_000_1 · _2 = 머리 위 멀리 뜬 큰 칼(캐릭터가 작아짐),
-    # 유민 부채 · 마르티나 기본 카메라(Wp_Special_Martina_000) = 서 있기에선 손이 아니라 발옆 땅에 놓임 (스킬 동작에선 켜기 곡선대로).
-    # 마르티나 기본 카메라 WP_Martina_ANY_Camera_01_LOD1 은 이 이름으로 못 꺼냈어요 (S001 · S002 만 나옴)
     "vanya": (r"(?i)^wp_special_vanya(_s\d{3})?_wings?$", ()),
     "emma": (r"(?i)^wp_special_emma(_s\d{3})?_01$", ()),
+    # 12-11 SG "샬럿 유민 마르티나 무기 모델 찾고": 샬럿 후광 Wp_Special_Charlotte_000_1 · _2 (스킨 S00n). 후광 뼈 Halo_Root 는
+    # Weapon_Special_1 아래이고, 몸 동작(Charlotte_Arcana_Wait …)이 그 뼈를 머리 위 0.85m 쯤(바닥에서 2.4m)에 띄워요 =
+    # 게임 데이터 그대로 머리 위에 뜬 큰 후광. 무기 동작 WPA_Charlotte_SP01_Halo_Wait 은 몸 동작과 같은 값이라 합칠 것이 없어요.
+    # 12-10 엔 후광까지 키로 재서 실험체가 작아졌어요 → 키는 몸만 재요 (FRAME_IGNORE)
+    "charlotte": (r"(?i)^wp_special_charlotte_(000|s\d{3})(_[12])?$", ("WPA_Charlotte_SP01_Halo_{rest}",)),
+}
+
+# 키(화면 크기)를 잴 때 빼는 메시: 모델 이름 소문자 → (메시 끝 이름 정규식, 화면을 넓힐 배수).
+# 머리 위에 크게 뜬 소품까지 키로 재면 실험체가 다른 실험체보다 작게 나와요 (12-10 샬럿). 배수만큼 화면을 넓혀 소품이 안 잘리게
+FRAME_IGNORE = {
+    "charlotte": (r"(?i)^wp_special_charlotte_(000|s\d{3})(_[12])?$", 1.15),
 }
 
 # 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → {"rotation": 쿼터니언 x, y, z, w, "grip": m}).
@@ -365,11 +386,13 @@ def extra_attaches(folders, name, weapon=None, skin="S000"):
         if want and wtype.lower() not in want:
             continue
         p = None
-        if skin and skin.upper() != "S000" and ("_S000_" in stem or "_ANY_" in stem):
+        if skin and skin.upper() != "S000":
             if "_S000_" in stem:
                 skin_stem = stem.replace("_S000_", f"_{skin.upper()}_")
-            else:  # WP_Martina_ANY_Camera_01_LOD1 → WP_Martina_S001_ANY_Camera
+            elif "_ANY_" in stem:  # WP_Martina_ANY_Camera_01_LOD1 → WP_Martina_S001_ANY_Camera
                 skin_stem = re.sub(r"_ANY_(.+?)_\d+(_LOD\d*)?$", rf"_{skin.upper()}_ANY_\1", stem)
+            else:  # WP_Martina_SP01_Camera_01_LOD1 → WP_Martina_S001_SP01_Camera_01 (12-11)
+                skin_stem = re.sub(r"^(WP_[A-Za-z]+)_", rf"\1_{skin.upper()}_", stem)
             p = find_glb(folders, skin_stem) or find_glb(folders, re.sub(r"_LOD\d*$", "", skin_stem))
         p = p or find_glb(folders, stem)
         if p:
@@ -784,12 +807,16 @@ def fold_in_body_anims(g, b, name):
         return 0
     anims = g.get("animations", [])
     by_name = {}
+    by_low = {}
     for a in anims:
         by_name.setdefault(a["name"], a)
+        by_low.setdefault(a["name"].lower(), a)
 
     def pick(rest):
+        # 대소문자가 섞여요 (샬럿 WPA_Charlotte_SP01_Halo_Wait 인데 서 있기는 "wait" 로 찾아요, 12-11)
         for t in templates:
-            a = by_name.get(t.format(rest=rest))
+            n = t.format(rest=rest)
+            a = by_name.get(n) or by_low.get(n.lower())
             if a:
                 return a
         return None
