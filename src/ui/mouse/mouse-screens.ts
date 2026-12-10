@@ -15,6 +15,7 @@ import { BaseControlSettingsUiHandler } from "#ui/base-control-settings-ui-handl
 import { BaseOptionSelectUiHandler } from "#ui/base-option-select-ui-handler";
 import { BaseSettingsUiHandler } from "#ui/base-settings-ui-handler";
 import { BattleMessageUiHandler } from "#ui/battle-message-ui-handler";
+import { BseoSettingsUiHandler } from "#ui/bseo-settings-ui-handler";
 import { CommandUiHandler } from "#ui/command-ui-handler";
 import { EggGachaUiHandler } from "#ui/egg-gacha-ui-handler";
 import { EggListUiHandler } from "#ui/egg-list-ui-handler";
@@ -45,7 +46,24 @@ import { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
 import { SaveSlotSelectUiHandler } from "#ui/save-slot-select-ui-handler";
 import { StarterSelectUiHandler } from "#ui/starter-select-ui-handler";
 import { SummaryUiHandler } from "#ui/summary-ui-handler";
+import { TitleUiHandler } from "#ui/title-ui-handler";
 import type { UiHandler } from "#ui/ui-handler";
+
+function titleTargets(handler: TitleUiHandler): MouseTarget[] {
+  const out = optionSelectTargets(handler);
+  const gear = handler.lobbyGearTarget();
+  if (gear) {
+    out.push({
+      label: "gear",
+      rect: gear.rect,
+      hover: () => gear.hover(true),
+      leave: () => gear.hover(false),
+      click: gear.open,
+      instant: true,
+    });
+  }
+  return out;
+}
 
 type Screen = [abstract new (...args: never[]) => UiHandler, (handler: never) => MouseTarget[]];
 
@@ -57,12 +75,15 @@ const SCREENS: readonly Screen[] = [
   [PartyUiHandler, partyTargets],
   [ModifierSelectUiHandler, modifierSelectTargets],
   [SummaryUiHandler, summaryTargets],
+  // 로비(타이틀): 버튼 줄 + 위 띠 톱니(설정, 12-10)
+  [TitleUiHandler, titleTargets],
   // 고르기 목록 (예/아니요 · 타이틀 · 메뉴 · 티어 고르기 등)
   [BaseOptionSelectUiHandler, optionSelectTargets],
   // 시작 · 메뉴
   [StarterSelectUiHandler, starterSelectTargets],
   [SaveSlotSelectUiHandler, saveSlotTargets],
   [BaseSettingsUiHandler, settingsTargets],
+  [BseoSettingsUiHandler, (h: BseoSettingsUiHandler) => h.mouseTargets()],
   [BaseControlSettingsUiHandler, controlSettingsTargets],
   [EggGachaUiHandler, eggGachaTargets],
   [EggListUiHandler, eggListTargets],

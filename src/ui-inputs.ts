@@ -8,6 +8,7 @@ import { Button } from "#enums/buttons";
 import { GameSpeed } from "#enums/game-speed";
 import { UiMode } from "#enums/ui-mode";
 import { SettingsAudioUiHandler } from "#ui/audio-settings-ui-handler";
+import { BseoSettingsUiHandler } from "#ui/bseo-settings-ui-handler";
 import { GameChallengesUiHandler } from "#ui/challenges-select-ui-handler";
 import { SettingsDisplayUiHandler } from "#ui/display-settings-ui-handler";
 import { SettingsGamepadUiHandler } from "#ui/gamepad-settings-ui-handler";
@@ -208,6 +209,10 @@ export class UiInputs {
         globalScene.ui.revertMode();
         audioManager.playSound("ui/select");
         break;
+      // 블서로그 설정 창: Esc 로 닫기 (취소와 같아요)
+      case UiMode.BSEO_SETTINGS:
+        globalScene.ui.processInput(Button.CANCEL);
+        break;
       default:
         return;
     }
@@ -225,6 +230,7 @@ export class UiInputs {
       SettingsAudioUiHandler,
       SettingsGamepadUiHandler,
       SettingsKeyboardUiHandler,
+      BseoSettingsUiHandler,
     ];
     const uiHandler = globalScene.ui?.getHandler();
     if (whitelist.some(handler => uiHandler instanceof handler)) {

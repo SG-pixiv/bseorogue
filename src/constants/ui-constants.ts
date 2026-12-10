@@ -9,4 +9,5 @@ export const SETTINGS_UI_MODES: readonly UiMode[] = [
   UiMode.KEYBOARD_BINDING,
   UiMode.SETTINGS_GAMEPAD,
   UiMode.GAMEPAD_BINDING,
+  UiMode.BSEO_SETTINGS,
 ] as const;

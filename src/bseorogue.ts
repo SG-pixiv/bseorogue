@@ -42,6 +42,10 @@ export const BSEO = {
   lumiFinale: true,
   /** 시작 화면을 이터널 리턴 로비처럼 (12-10, src/data/bseorogue/lobby.ts) */
   lobbyTitle: true,
+  /** 메뉴 '설정' · 로비 톱니를 블서로그 설정 창으로 (12-10, src/ui/settings/bseo-settings-ui-handler.ts) */
+  settingsWindow: true,
+  /** 실험체 고르는 화면을 ER 선택 화면처럼: 발판 · 무기 칩 · 스킬 아이콘 줄 (12-10, src/data/bseorogue/pick-card.ts) */
+  pickCard: true,
   /**
    * 팀 전투 자리 (팀마다 실험체 3명, 무명섬 관리 화면에서 정해요).
    * 11-19 부터 티어마다 사기 실험체(영입 불가 보스) · 마스터즈 팀 · KEL 팀 중 무엇이 나올지 달라요

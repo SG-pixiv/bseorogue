@@ -37,6 +37,12 @@ function resolveSpecies(species: string | number): SpeciesId | null {
 }
 
 export const bseoDebug = {
+  /** 지금 나는 소리 (키 · 실제 크기) — 설정 창 검사(settings_check.py)에서 크기가 진짜 바뀌는지 봐요 */
+  sounds(): [string, number][] {
+    const list = (globalScene.sound as unknown as { sounds: { key: string; isPlaying: boolean; volume: number }[] })
+      .sounds;
+    return list.filter(s => s.isPlaying).map(s => [s.key, Math.round(s.volume * 1000) / 1000]);
+  },
   /** 전투 자리 실험체를 다른 종으로 바꾸고 그림을 받아 서 있기까지 (ER 번호 · SpeciesId 숫자 · "BSEO_ALPHA" 같은 이름) */
   async setSpecies(player: boolean, species: string | number): Promise<string> {
     const pokemon = fieldPokemon(player);

@@ -539,7 +539,7 @@ export class MenuUiHandler extends OptionSelectUiHandler {
     const ui = this.getUi();
     switch (option) {
       case MenuOptions.GAME_SETTINGS:
-        ui.setOverlayMode(UiMode.SETTINGS_GENERAL);
+        ui.setOverlayMode(BSEO.settingsWindow ? UiMode.BSEO_SETTINGS : UiMode.SETTINGS_GENERAL);
         success = true;
         break;
       case MenuOptions.ACHIEVEMENTS:

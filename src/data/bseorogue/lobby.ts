@@ -60,6 +60,9 @@ export class BseoLobby {
   private readonly newsBody: Phaser.GameObjects.Text;
   private readonly newsSplash: Phaser.GameObjects.Text;
   private readonly buttons: Phaser.GameObjects.Graphics;
+  private readonly buttonLabels: Phaser.GameObjects.Container;
+  private readonly gear: Phaser.GameObjects.Graphics;
+  private gearHover = false;
 
   constructor() {
     const { width, height } = globalScene.scaledCanvas;
@@ -113,8 +116,47 @@ export class BseoLobby {
     });
 
     this.buttons = globalScene.add.graphics().setName("bseo-lobby-buttons");
+    this.buttonLabels = globalScene.add.container(0, 0).setName("bseo-lobby-button-labels");
 
-    this.container.add([shade, stage, this.heroLayer, bar, tab, news, this.newsTitle, this.newsBody, this.newsSplash]);
+    // 위 띠 오른쪽 톱니 = 설정 (ER 로비 오른쪽 위)
+    this.gear = globalScene.add.graphics().setName("bseo-lobby-gear");
+    this.drawGear(false);
+
+    this.container.add([
+      shade,
+      stage,
+      this.heroLayer,
+      bar,
+      tab,
+      news,
+      this.newsTitle,
+      this.newsBody,
+      this.newsSplash,
+      this.gear,
+    ]);
+  }
+
+  /** 톱니 (설정) 자리: 가운데 · 반지름 (칸) */
+  public static readonly GEAR = { x: 312, y: LOBBY_BAR_H / 2, r: 5 } as const;
+
+  public drawGear(hover: boolean): void {
+    this.gearHover = hover;
+    const { x, y, r } = BseoLobby.GEAR;
+    const g = this.gear;
+    g.clear();
+    const color = hover ? LOBBY_COLORS.gold : 0xc9d3e6;
+    g.fillStyle(color, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      g.fillCircle(x + Math.cos(a) * (r - 1), y + Math.sin(a) * (r - 1), 1.3);
+    }
+    g.fillCircle(x, y, r - 1.2);
+    g.fillStyle(LOBBY_COLORS.bar, 1);
+    g.fillCircle(x, y, 1.6);
+  }
+
+  public get gearHovered(): boolean {
+    return this.gearHover;
   }
 
   /** 화면에 보일 때: 소식 글 · 실험체 */
@@ -186,23 +228,27 @@ export class BseoLobby {
   }
 
   /**
-   * 오른쪽 아래 메뉴 창을 ER 버튼으로: 창 바탕은 숨기고 줄마다 버튼 판을 그려요.
-   * 첫 줄은 금색 '게임 시작' 판 (글자색은 title-phase.ts 가 어둡게)
+   * 오른쪽 아래 메뉴 창을 ER 버튼으로: 창 바탕 · 원래 글자 · 커서는 거의 투명하게 하고 줄마다 버튼 판과 글자를 그려요.
+   * 첫 줄(이어하기 · 새 게임)은 금색 '게임 시작' 판에 어두운 글자 + ▶. 키보드 · 마우스는 원래 고르기 창 그대로
+   * (완전히 숨기면 마우스 칸이 창 크기를 못 재요, mouse-battle.ts optionSelectTargets)
    */
   public drawButtons(
     owner: Phaser.GameObjects.Container,
     bg: Phaser.GameObjects.NineSlice,
-    text: Phaser.GameObjects.GameObject & { x: number; y: number; text: string },
+    text: Phaser.GameObjects.GameObject & { x: number; y: number; text: string; setAlpha: (a: number) => unknown },
     pitch: number,
     cursor: number,
+    labels: readonly string[],
   ): void {
     if (this.buttons.parentContainer !== owner) {
       owner.addAt(this.buttons, 1);
+      owner.add(this.buttonLabels);
     }
-    // 창 바탕은 거의 투명하게 (완전히 숨기면 마우스 칸이 창 크기를 못 재요, mouse-battle.ts optionSelectTargets)
     bg.setAlpha(0.01);
+    text.setAlpha(0.01);
     const g = this.buttons;
     g.clear();
+    this.buttonLabels.removeAll(true);
     const rows = text.text ? text.text.split("\n").length : 0;
     const left = bg.x - bg.displayWidth;
     const width = bg.displayWidth;
@@ -225,6 +271,20 @@ export class BseoLobby {
         g.fillStyle(LOBBY_COLORS.gold, on ? 1 : 0.5);
         g.fillRect(left, y, 1.5, h);
       }
+      const name = (labels[i] ?? "").replace(/\[[^\]]*\]/g, "");
+      const label = addTextObject(left + (main ? 6 : 7), y + h / 2, name, main ? TextStyle.WINDOW : TextStyle.WINDOW, {
+        fontSize: main ? "56px" : "50px",
+      }).setOrigin(0, 0.5);
+      if (main) {
+        label.setColor("#0b1220").setShadow(0, 0, "#000000", 0, false, false);
+        g.fillStyle(0x0b1220, on ? 1 : 0.8);
+        const tx = left + width - 6;
+        const ty = y + h / 2;
+        g.fillTriangle(tx, ty, tx - 3.5, ty - 3, tx - 3.5, ty + 3);
+      } else if (!on) {
+        label.setAlpha(0.8);
+      }
+      this.buttonLabels.add(label);
     }
   }
 

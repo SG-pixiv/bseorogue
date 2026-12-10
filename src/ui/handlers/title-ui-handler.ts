@@ -21,6 +21,7 @@ import { addTextObject } from "#ui/text";
 import { fixedInt, randInt, randItem } from "#utils/common";
 import { getEnumValues } from "#utils/enums";
 import i18next, { type TOptions } from "i18next";
+import Phaser from "phaser";
 
 /** If the stats can not be retrieved, use this fallback value */
 const BATTLES_WON_FALLBACK = -1;
@@ -55,7 +56,8 @@ export class TitleUiHandler extends OptionSelectUiHandler {
       ? usernameReplacement
       : displayUsername(i18next.t("common:guest"));
 
-    return i18next.t("menu:loggedInAs", { username: displayName });
+    // 블서로그 로비: 위 띠 오른쪽에 이름만 (ER 로비처럼)
+    return this.lobby ? displayName : i18next.t("menu:loggedInAs", { username: displayName });
   }
 
   private updateUsername(): void {
@@ -136,6 +138,13 @@ export class TitleUiHandler extends OptionSelectUiHandler {
       this.appVersionText.setOrigin(0, 0.5).setPosition(logo.x + logo.displayWidth + 4, LOBBY_BAR_H / 2 + 1);
       this.splashMessageText.setVisible(false);
       globalScene.tweens.killTweensOf(this.splashMessageText);
+      this.appVersionText.setAlpha(0.6);
+      // 이름은 톱니(설정) 왼쪽
+      this.usernameLabel
+        .setFontSize("44px")
+        .setOrigin(1, 0.5)
+        .setX(BseoLobby.GEAR.x - BseoLobby.GEAR.r - 4);
+      this.updateUsername();
     }
 
     eventBus.on("settings/update/success", ({ key }: SettingsUpdateEventArgs) => {
@@ -256,7 +265,7 @@ export class TitleUiHandler extends OptionSelectUiHandler {
   /** 블서로그 로비 (show 나머지 대신): 이름 · 판 번호 · 소식판 · 실험체 · ER 버튼 */
   private showLobby(): void {
     const ui = this.getUi();
-    this.usernameLabel.setY(3);
+    this.usernameLabel.setY(LOBBY_BAR_H / 2);
     this.splashMessage = randItem(getSplashMessages());
     const betaText = isBeta || isDev ? " (Beta)" : "";
     this.appVersionText.setText("v" + version + betaText);
@@ -271,13 +280,55 @@ export class TitleUiHandler extends OptionSelectUiHandler {
   }
 
   private drawLobbyButtons(): void {
-    this.lobby?.drawButtons(
+    if (!this.lobby) {
+      return;
+    }
+    // 버튼 줄은 화면 오른쪽 끝에서 조금 띄워요 · 원래 커서(▶ 그림)는 판 색으로 대신해요
+    this.optionSelectContainer.setX(globalScene.scaledCanvas.width - 6);
+    this.cursorObj?.setAlpha(0);
+    this.lobby.drawButtons(
       this.optionSelectContainer,
       this.optionSelectBg,
       this.optionSelectText,
       this.getRowPitch(),
       this.cursor,
+      (this.optionSelectText.text ?? "").split("\n"),
     );
+  }
+
+  protected override unblockInput(): void {
+    super.unblockInput();
+    if (this.lobby) {
+      this.drawLobbyButtons();
+    }
+  }
+
+  /** 로비 톱니 (설정 창). 마우스만 — 키보드는 '설정' 줄 */
+  public lobbyGearTarget(): {
+    rect: () => Phaser.Geom.Rectangle | null;
+    open: () => void;
+    hover: (on: boolean) => void;
+  } | null {
+    if (!this.lobby || !BSEO.settingsWindow) {
+      return null;
+    }
+    const { x, y, r } = BseoLobby.GEAR;
+    return {
+      rect: () => {
+        if (!this.titleContainer.visible || this.titleContainer.alpha === 0) {
+          return null;
+        }
+        const m = this.titleContainer.getBoundsTransformMatrix();
+        const a = m.transformPoint(x - r - 3, y - r - 2);
+        const b = m.transformPoint(x + r + 3, y + r + 2);
+        return new Phaser.Geom.Rectangle(a.x, a.y, b.x - a.x, b.y - a.y);
+      },
+      open: () => {
+        this.getUi().playSelect();
+        this.getUi().setOverlayMode(UiMode.BSEO_SETTINGS);
+      },
+      hover: on => this.lobby?.drawGear(on),
+    };
   }
 
   public override setCursor(cursor: number): boolean {

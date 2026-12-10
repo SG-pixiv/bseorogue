@@ -222,6 +222,19 @@ export class TitlePhase extends Phase {
         },
         keepOpen: true,
       },
+      // 블서로그 12-10: 설정 창 (로비 위 띠 톱니와 같아요)
+      ...(BSEO.settingsWindow
+        ? [
+            {
+              label: "설정",
+              handler: () => {
+                ui.setOverlayMode(UiMode.BSEO_SETTINGS);
+                return true;
+              },
+              keepOpen: true,
+            },
+          ]
+        : []),
       {
         label: i18next.t("menu:menu"),
         handler: () => {

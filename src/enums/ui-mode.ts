@@ -47,4 +47,6 @@ export enum UiMode {
   MYSTERY_ENCOUNTER,
   CHANGE_PASSWORD_FORM,
   ALERT_MODAL,
+  /** 블서로그 설정 창 (12-10, ER 설정 창처럼) */
+  BSEO_SETTINGS,
 }
