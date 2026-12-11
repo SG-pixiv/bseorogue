@@ -176,13 +176,13 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(bseoMechDebug(me)?.immune).toBe(0);
   });
 
-  it("받는 피해 감소: 에스텔 E 뒤 2턴 동안 피해 절반, 끝나면 방어 1단계 ↑", async () => {
+  it("받는 피해 감소: 에스텔 E 뒤 2턴 동안 피해 40% 줄고, 끝나면 방어 1단계 ↑", async () => {
     const [me, enemy] = await start(55, [sk(55, 2), sk(55, 0)]);
     const dmg = () => me.getAttackDamage({ source: enemy, move: allMoves[ATTACK] }).damage;
     const before = dmg();
     await turn(sk(55, 2));
-    expect(bseoGuardMultiplier(me, MoveCategory.PHYSICAL)).toBe(0.5);
-    expect(dmg()).toBe(Math.max(1, Math.floor(before * 0.5)));
+    expect(bseoGuardMultiplier(me, MoveCategory.PHYSICAL)).toBeCloseTo(0.6);
+    expect(dmg()).toBe(Math.max(1, Math.floor(before * (1 - 0.4))));
     expect(me.getStatStage(Stat.DEF)).toBe(0);
     await turn(sk(55, 0));
     expect(bseoGuardMultiplier(me, MoveCategory.PHYSICAL)).toBe(1);
@@ -199,11 +199,11 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(me.hp).toBe(1);
   });
 
-  it("1UP: 니아 E 뒤 쓰러질 공격을 한 번 버티고 체력 25% 회복", async () => {
+  it("1UP: 니아 E 뒤 쓰러질 공격을 한 번 버티고 체력 35% 회복", async () => {
     game.override.enemyLevel(100);
     const [me] = await start(81, [sk(81, 2)]);
     await turn(sk(81, 2));
-    expect(bseoMechDebug(me)?.oneUp).toBe(0.25);
+    expect(bseoMechDebug(me)?.oneUp).toBe(0.35);
     me.hp = 1;
     await turn(sk(81, 2), ATTACK);
     expect(me.isFainted()).toBe(false);
@@ -252,6 +252,16 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(power()).toBe(base);
   });
 
+  it("바바라 Q → 다음 W 1.5배 · E 1.3배, 루치아 E → 다음 Q 1.1배 + 맞히면 상대 속도 ↓", async () => {
+    const [me, enemy] = await start(26, [sk(26, 0), sk(26, 1), sk(26, 2)]);
+    const pw = (i: number) => allMoves[sk(26, i)].calculateBattlePower(me, enemy, true);
+    const [w0, e0] = [pw(1), pw(2)];
+    await turn(sk(26, 0));
+    expect(pw(1)).toBe(w0 * 1.5);
+    expect(pw(2)).toBeCloseTo(e0 * 1.3);
+    expect(SHEET_SKILLS[90][2].effect).toContain("1.1배");
+  });
+
   it("헤이즈 R → 로켓 4발: W · E 못 씀, Q 위력 140 · 명중 90, 다 쏘면 돌격 소총으로", async () => {
     game.override.startingLevel(10).enemyLevel(100);
     const [me, enemy] = await start(HAZE, [sk(HAZE, 0), sk(HAZE, 1), sk(HAZE, 2), sk(HAZE, 3)]);
@@ -270,7 +280,7 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(me.getMoveset()[1].isUsable(me, false, true)[0]).toBe(true);
   });
 
-  it("데비&마를렌 R → 마를렌(속도 2 · 공격 1 ↑, Q W E 선공 +1) ↔ 데비(방어 2 · 공격 1 ↑, Q W E 위력 1.2배)", async () => {
+  it("데비&마를렌 R → 마를렌(속도 2 · 공격 1 ↑, Q W E 위력 0.9배 · 선공 +1) ↔ 데비(방어 2 · 공격 1 ↑, Q W E 위력 1.1배)", async () => {
     const [me, enemy] = await start(TWINS, [sk(TWINS, 0), sk(TWINS, 3)]);
     const q = allMoves[sk(TWINS, 0)];
     const debiPower = q.calculateBattlePower(me, enemy, true);
@@ -278,7 +288,7 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(bseoWeaponForm(me, me.species.speciesId)).toBe("marlene");
     expect([me.getStatStage(Stat.SPD), me.getStatStage(Stat.ATK)]).toEqual([2, 1]);
     expect(q.getPriority(me)).toBe(SHEET_SKILLS[TWINS][0].priority + 1);
-    expect(q.calculateBattlePower(me, enemy, true)).toBeCloseTo(debiPower / 1.2);
+    expect(q.calculateBattlePower(me, enemy, true)).toBeCloseTo((debiPower / 1.1) * 0.9);
     await turn(sk(TWINS, 3));
     expect(bseoWeaponForm(me, me.species.speciesId)).toBeUndefined();
     expect([me.getStatStage(Stat.DEF), me.getStatStage(Stat.ATK)]).toEqual([2, 2]);
@@ -333,7 +343,7 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
   it("교체하면 스킬 효과 상태가 처음으로 돌아가요", async () => {
     const [me] = await start(81, [sk(81, 2)], bseoSpeciesId(30));
     await turn(sk(81, 2));
-    expect(bseoMechDebug(me)?.oneUp).toBe(0.25);
+    expect(bseoMechDebug(me)?.oneUp).toBe(0.35);
     game.doSwitchPokemon(1);
     await game.toNextTurn();
     expect(bseoMechDebug(me)).toBeNull();
