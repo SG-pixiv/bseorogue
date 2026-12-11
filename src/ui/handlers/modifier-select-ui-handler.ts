@@ -11,7 +11,12 @@ import type { ModifierTier } from "#enums/modifier-tier";
 import type { PokeballType } from "#enums/pokeball";
 import { ShopCursorTarget } from "#enums/shop-cursor-target";
 import { TextStyle } from "#enums/text-style";
-import { HealShopCostModifier, LockModifierTiersModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
+import {
+  ExpShareModifier,
+  HealShopCostModifier,
+  LockModifierTiersModifier,
+  PokemonHeldItemModifier,
+} from "#modifiers/modifier";
 import type { ModifierTypeOption } from "#modifiers/modifier-type";
 import { getPlayerShopModifierTypeOptionsForWave, TmModifierType } from "#modifiers/modifier-type";
 import type { ModifierSelectCallback } from "#phases/select-modifier-phase";
@@ -182,7 +187,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     const partyHasHeldItem =
       this.player
       && globalScene.findModifiers(m => m instanceof PokemonHeldItemModifier && m.isTransferable).length > 0;
-    const canLockRarities = !!globalScene.findModifier(m => m instanceof LockModifierTiersModifier);
+    // 블서로그 12-11 SG "합쳐줘": 이름이 같던 '휴대용 생성기' 두 개(경험치 나눔 · 희귀도 고정)를 하나로 →
+    // EXP_SHARE 를 가지면 희귀도 고정도 돼요 (LOCK_CAPSULE 은 보상에서 뺌, reward-trim.ts)
+    const canLockRarities = !!globalScene.findModifier(
+      m => m instanceof LockModifierTiersModifier || m instanceof ExpShareModifier,
+    );
 
     this.transferButtonContainer.setVisible(false);
     this.transferButtonContainer.setAlpha(0);

@@ -4,6 +4,7 @@
  */
 
 import { BSEO_ER_GRADE_NAME, bseoErGradeName } from "#data/bseorogue/er-grade";
+import { bseoRewardOff } from "#data/bseorogue/reward-filter";
 import { ModifierTier } from "#enums/modifier-tier";
 import { getModifierTierTextTint } from "#ui/text";
 // 12-11 SG "라운드 클리어 후 나오는 아이템도 이리템으로": 지닌 물건 12개 → ER 장비 이름 · 그림, 보상 등급 = ER 등급
@@ -55,6 +56,15 @@ describe("블서로그 보상 아이템 = 이터널 리턴 아이템 (12-11)", (
     for (const id of ["GOLDEN_PUNCH", "AMULET_COIN", "ContactHeldItemTransferChanceModifierType"]) {
       expect(modifierType[id].description, id).not.toMatch(/돈|도구/);
     }
+  });
+
+  it("'휴대용 생성기' 하나로 합침 (12-11 SG \"합쳐줘\"): 경험치 나눔이 희귀도 고정까지, 희귀도 고정 아이템은 보상에서 빠져요", () => {
+    expect(bseoRewardOff("LOCK_CAPSULE")).toBe(true);
+    expect(bseoRewardOff("EXP_SHARE")).toBe(false);
+    expect(modifierType.EXP_SHARE.name).toBe("휴대용 생성기");
+    expect(modifierType.EXP_SHARE.description).toContain("희귀도");
+    const ui = readFileSync(join(ROOT, "src/ui/handlers/modifier-select-ui-handler.ts"), "utf-8");
+    expect(ui).toMatch(/m instanceof LockModifierTiersModifier \|\| m instanceof ExpShareModifier/);
   });
 
   it("보상 등급 = ER 등급 이름 · 색 (일반 · 고급 · 희귀 · 영웅 · 전설 · 초월), 색은 모두 달라요", () => {
