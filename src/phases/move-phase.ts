@@ -4,6 +4,7 @@ import { getPokemonNameWithAffix } from "#app/messages";
 import { activeOverrides } from "#app/overrides";
 import { MOVE_COLOR } from "#constants/colors";
 import { CenterOfAttentionTag, type EncoreTag } from "#data/battler-tags";
+import { bseoRabbitBlocks } from "#data/bseorogue/skill-mech";
 import { playBseoSkillVoice } from "#data/bseorogue/voice";
 import { SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
 import { getStatusEffectActivationText } from "#data/status-effect";
@@ -278,6 +279,7 @@ export class MovePhase extends PokemonPhase {
       || this.checkTagCancel(BattlerTagType.TRUANT)
       || this.checkPreUseInterrupt()
       || this.checkTagCancel(BattlerTagType.FLINCHED)
+      || this.checkBseoRabbit()
       || this.checkTagCancel(BattlerTagType.DISABLED)
       || this.checkTagCancel(BattlerTagType.HEAL_BLOCK)
       || this.checkTagCancel(BattlerTagType.THROAT_CHOPPED)
@@ -467,6 +469,18 @@ export class MovePhase extends PokemonPhase {
    * @param tagType - The `BattlerTagType` to trigger; will be lapsed with `BattlerTagLapseType.PRE_MOVE`
    * @returns Whether the move was cancelled due to a `BattlerTag` effect
    */
+  /**
+   * 블서로그 12-11: 토끼가 된 실험체는 이번 행동을 못 해요 (엠마 E, skill-mech.ts)
+   * @returns Whether the move was cancelled
+   */
+  private checkBseoRabbit(): boolean {
+    if (!bseoRabbitBlocks(this.pokemon)) {
+      return false;
+    }
+    this.cancel();
+    return true;
+  }
+
   private checkTagCancel(tag: BattlerTagType): boolean {
     this.pokemon.lapseTag(tag, BattlerTagLapseType.PRE_MOVE);
     return this.cancelled;

@@ -15,6 +15,20 @@
   반동 25%                    준 피해만큼 자기가 다침
   다음 턴 쉼                  쓴 다음 턴 못 움직임
   선공(+1)                    선공 칸 값을 써요 (글자는 설명용)
+  --- 12-11 SG 스킬 변경안으로 더한 표현 ---
+  2타 · 3타                   여러 번 때림 (위력은 한 번 기준)
+  2턴 지속 피해               맞힌 뒤 N턴 동안 턴 끝마다 나눠서 더 줘요 (합쳐서 준 피해의 50%)
+  1턴 모아 피해               첫 턴에 힘을 모으고 다음 턴에 때려요 ("1턴 뒤 피해" 도 돼요)
+  체력 15% 이하 처형          맞힌 뒤 상대 체력이 그 아래면 쓰러뜨려요
+  이번 턴 공격 막기           변화: 이번 턴 받는 공격을 막아요 (선공 칸 +4) · 공격: 맞히면 이번 턴 자기가 공격을 막아요
+  방해 효과 면역 3턴          자기가 상대의 상태이상 · 혼란 · 능력 하락 · 스턴 · 토끼를 안 받아요
+  받는 피해 50% 감소 2턴      ("받는 물리 피해" 는 물리만, 뒤에 "(끝나면 방어 1단계 ↑)" 를 붙일 수 있어요)
+  3턴 동안 쓰러지지 않음      체력 1 로 버텨요 (옹골참)
+  쓰러질 피해를 한 번 버티고 체력 25% 회복   (1UP)
+  팀 무적 2턴                 자기 편 (대기 실험체가 나와도) 이 공격을 안 받아요
+  가장 다친 팀원(대기 포함) 체력 50% 회복   회복 대상을 자기 · 대기 실험체 중 체력 비율이 가장 낮은 실험체로
+  상대 토끼로 변신 1턴        상대가 다음 행동을 못 해요
+  {…}                         중괄호 안은 설명만 (실험체마다 따로 만든 효과: src/data/bseorogue/skill-mech.ts)
 """
 import re
 
@@ -47,6 +61,20 @@ RE_RECOIL = re.compile(r"(?:피해의?\s*(\d+)\s*%\s*(?:만큼\s*)?반동|반동
 RE_RECHARGE = re.compile(r"다음\s*턴\s*(?:쉼|쉬어요|못\s*움직임|행동\s*불가)")
 RE_CRIT = re.compile(r"급소에?\s*잘\s*맞음|급소\s*↑|급소")
 RE_DAMAGE = re.compile(r"(?:강한|약한|큰|작은)?\s*피해")
+# 12-11 SG 스킬 변경안 (위 설명)
+RE_MECH = re.compile(r"\{([^{}]*)\}")
+RE_HITS = re.compile(r"([2-5])\s*타")
+RE_DOT = re.compile(r"([1-5])\s*턴\s*(?:동안\s*)?(?:지속|나눠|남은|나눠서)\s*(?:들어가는\s*)?피해")
+RE_CHARGE = re.compile(r"1\s*턴\s*(?:뒤|모아|모은\s*뒤)\s*(?:큰\s*|강한\s*)?피해")
+RE_EXECUTE = re.compile(r"(?:상대\s*)?체력\s*(\d+)\s*%\s*이하(?:면|라면)?\s*처형")
+RE_PROTECT = re.compile(r"(?:적중\s*시\s*)?이번\s*턴\s*(?:받는\s*)?(?:공격|피해)\s*(?:을\s*|를\s*)?(?:막기|막음|무시|무효)")
+RE_IMMUNE = re.compile(r"방해\s*효과\s*면역\s*([1-9])\s*턴")
+RE_GUARD = re.compile(r"받는\s*(물리\s*|스증\s*)?피해\s*(\d+)\s*%\s*감소\s*([1-9])\s*턴(?:\s*\(\s*끝나면\s*방어\s*(\d)\s*단계\s*↑\s*\))?")
+RE_ENDURE = re.compile(r"([1-9])\s*턴\s*동안\s*쓰러지지\s*않음")
+RE_ONEUP = re.compile(r"쓰러질\s*피해를?\s*한\s*번\s*버티고\s*체력\s*(\d+)\s*%\s*회복")
+RE_SANCTUARY = re.compile(r"팀\s*무적\s*([1-9])\s*턴")
+RE_TEAMHEAL = re.compile(r"가장\s*다친\s*팀원\s*\(\s*대기\s*포함\s*\)\s*")
+RE_RABBIT = re.compile(r"상대\s*토끼로\s*변신\s*([1-9])\s*턴")
 
 
 class EffectError(ValueError):
@@ -74,12 +102,16 @@ def parse(text, category, priority=0):
         else:
             raise EffectError("변화 스킬인데 효과가 비어 있어요")
     s = src
+    fx = {"chance": -1}
+    # 12-11: 중괄호 안은 설명만 (skill-mech.ts) — 선공 글자보다 먼저 빼요 ("마를렌일 때 선공 +1")
+    for mm in RE_MECH.finditer(s):
+        fx["mech"] = (fx.get("mech", "") + " " + mm[1].strip()).strip()
+    s = RE_MECH.sub(" ", s)
     m = RE_PRIORITY.search(s)
     if m:
         if int(m[1]) != priority:
             warns.append(f"효과 칸은 선공 +{m[1]} 인데 선공 칸은 {priority} 예요 (선공 칸 값을 써요)")
         s = s[: m.start()] + " " + s[m.end():]
-    fx = {"chance": -1}
     stat_changes = []  # (self, keys, stages, chance)
     chances = set()
     damage = False
@@ -129,6 +161,32 @@ def parse(text, category, priority=0):
     def on_recoil(mm):
         fx["recoil"] = int(mm[1] or mm[2]) / 100
 
+    # 12-11: 새 표현은 상태이상 · 능력 변화 · 피해 글자보다 먼저
+    take(RE_ONEUP, lambda mm: fx.__setitem__("oneUp", int(mm[1]) / 100))
+    take(RE_TEAMHEAL, lambda mm: fx.__setitem__("teamHeal", True))
+    take(RE_GUARD, lambda mm: fx.__setitem__(
+        "guard", {"pct": int(mm[2]) / 100, "turns": int(mm[3]), **({"physical": True} if (mm[1] or "").strip() == "물리" else {}),
+                  **({"special": True} if (mm[1] or "").strip() == "스증" else {}), **({"afterDef": int(mm[4])} if mm[4] else {})}))
+    take(RE_IMMUNE, lambda mm: fx.__setitem__("immune", int(mm[1])))
+    take(RE_ENDURE, lambda mm: fx.__setitem__("endure", int(mm[1])))
+    take(RE_SANCTUARY, lambda mm: fx.__setitem__("sanctuary", int(mm[1])))
+    take(RE_RABBIT, lambda mm: fx.__setitem__("rabbit", int(mm[1])))
+    take(RE_EXECUTE, lambda mm: fx.__setitem__("execute", int(mm[1]) / 100))
+    take(RE_PROTECT, lambda mm: fx.__setitem__("protect", True))
+
+    def on_charge(mm):
+        nonlocal damage
+        fx["charge"] = True
+        damage = True
+
+    def on_dot(mm):
+        nonlocal damage
+        fx["dot"] = int(mm[1])
+        damage = True
+
+    take(RE_CHARGE, on_charge)
+    take(RE_DOT, on_dot)
+    take(RE_HITS, lambda mm: fx.__setitem__("hits", int(mm[1])))
     # 순서 중요: 흡수(피해의 N% 회복) · 반동을 회복 · 피해보다 먼저
     take(RE_DRAIN, on_drain)
     take(RE_RECOIL, on_recoil)
@@ -146,8 +204,15 @@ def parse(text, category, priority=0):
     left = re.sub(r"[\s+,·/()\-]|그리고|쓴\s*뒤|및", "", s)
     if left:
         raise EffectError(f"모르는 표현이 있어요: '{left}' (원래 글자: '{src}')")
-    if not attack and (damage or fx.get("drain") or fx.get("recoil") or fx.get("recharge") or fx.get("highCrit")):
-        raise EffectError(f"변화 스킬에 공격 효과(피해 · 흡수 · 반동 · 다음 턴 쉼 · 급소)가 있어요 → 분류를 물리/스증으로 바꾸거나 효과를 고쳐요 ('{src}')")
+    if not attack and (damage or fx.get("drain") or fx.get("recoil") or fx.get("recharge") or fx.get("highCrit")
+                       or fx.get("hits") or fx.get("execute") or fx.get("dot") or fx.get("charge")):
+        raise EffectError(f"변화 스킬에 공격 효과(피해 · 흡수 · 반동 · 다음 턴 쉼 · 급소 · N타 · 처형 · 지속 피해 · 1턴 모아)가 있어요 → 분류를 물리/스증으로 바꾸거나 효과를 고쳐요 ('{src}')")
+    if attack and (fx.get("sanctuary") or fx.get("teamHeal")):
+        raise EffectError(f"'팀 무적' · '가장 다친 팀원' 은 변화 스킬에만 써요 ('{src}')")
+    if fx.get("teamHeal") and not fx.get("heal"):
+        raise EffectError(f"'가장 다친 팀원(대기 포함)' 뒤에 '체력 N% 회복' 을 써요 ('{src}')")
+    if fx.get("charge") and fx.get("hits"):
+        raise EffectError(f"'1턴 모아 피해' 는 N타와 같이 못 써요 ('{src}')")
     if len(chances) > 1:
         raise EffectError(f"상태이상 · 혼란 · 스턴 확률은 하나로 맞춰요 ({sorted(chances)}, '{src}')")
     if chances:
@@ -166,6 +231,8 @@ def parse(text, category, priority=0):
         fx["stats"] = [{"self": a, "stats": ks, "stages": st, "chance": c} for (a, st, c), ks in merged.items()]
     if not attack and len(fx) == 1:
         raise EffectError(f"변화 스킬인데 효과가 없어요 ('{src}')")
+    if fx.get("protect") and not attack and priority < 4:
+        warns.append(f"'이번 턴 공격 막기' 변화 스킬은 선공 칸을 4 로 써야 먼저 막아요 (지금 {priority})")
     return fx, describe(fx, attack, priority), warns
 
 
@@ -173,7 +240,7 @@ def kind_of(fx, category):
     """빌려 쓸 기술 종류: attack(공격) · self(자기에게 쓰는 변화) · target(상대에게 쓰는 변화)"""
     if category != "STATUS":
         return "attack"
-    if fx.get("status") or fx.get("confuse") or fx.get("flinch") or any(not s["self"] for s in fx.get("stats", [])):
+    if fx.get("status") or fx.get("confuse") or fx.get("flinch") or fx.get("rabbit") or any(not s["self"] for s in fx.get("stats", [])):
         return "target"
     return "self"
 
@@ -183,9 +250,13 @@ def tags_of(fx, category):
     t = set()
     if fx.get("status"):
         t.add("status:" + fx["status"])
-    for k in ("confuse", "flinch", "highCrit", "recharge"):
+    for k in ("confuse", "flinch", "highCrit", "recharge", "charge", "protect"):
         if fx.get(k):
             t.add(k)
+    if fx.get("sanctuary"):
+        t.add("protect")
+    if category == "STATUS" and (fx.get("guard") or fx.get("immune") or fx.get("endure") or fx.get("oneUp")):
+        t.add("guard")
     if fx.get("drain"):
         t.add("drain")
     if fx.get("heal"):
@@ -206,15 +277,23 @@ def _pct(c):
     return "" if c < 0 or c >= 100 else f"{c}% 확률로 "
 
 
+def _josa(word, pair):
+    """받침이 있으면 앞 글자(을 · 이), 없으면 뒤 글자(를 · 가) — 12-11 '속도을' 고침"""
+    ch = word.strip()[-1:]
+    if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28:
+        return pair[0]
+    return pair[1]
+
+
 def _stats_sentence(s, attack):
     names = ", ".join(STAT_KO[k] for k in s["stats"])
     n = abs(s["stages"])
     who = "자신" if s["self"] else "상대"
     if s["stages"] > 0:
-        return f"{_pct(s['chance'])}{who}의 {names}을 {n}단계 올린다."
+        return f"{_pct(s['chance'])}{who}의 {names}{_josa(names, '을를')} {n}단계 올린다."
     if s["self"] and attack:
-        return f"쓴 뒤 {_pct(s['chance'])}자신의 {names}이 {n}단계 떨어진다."
-    return f"{_pct(s['chance'])}{who}의 {names}을 {n}단계 떨어뜨린다."
+        return f"쓴 뒤 {_pct(s['chance'])}자신의 {names}{_josa(names, '이가')} {n}단계 떨어진다."
+    return f"{_pct(s['chance'])}{who}의 {names}{_josa(names, '을를')} {n}단계 떨어뜨린다."
 
 
 def describe(fx, attack, priority=0):
@@ -240,7 +319,8 @@ def describe(fx, attack, priority=0):
     if fx.get("drain"):
         out.append(f"준 피해의 {round(fx['drain'] * 100)}%만큼 체력을 회복한다.")
     if fx.get("heal"):
-        out.append(f"최대 체력의 {round(fx['heal'] * 100)}%만큼 체력을 회복한다.")
+        who = "자기와 대기 중인 실험체 중 가장 다친 실험체의 " if fx.get("teamHeal") else ""
+        out.append(f"{who}최대 체력의 {round(fx['heal'] * 100)}%만큼 체력을 회복한다.")
     for s in stats:
         if s["self"]:
             out.append(_stats_sentence(s, attack))
@@ -248,6 +328,35 @@ def describe(fx, attack, priority=0):
         out.append(f"준 피해의 {round(fx['recoil'] * 100)}%만큼 반동을 받는다.")
     if fx.get("recharge"):
         out.append("쓴 다음 턴은 움직일 수 없다.")
+    # 12-11 SG 스킬 변경안
+    if fx.get("hits"):
+        out.append(f"{fx['hits']}번 연속으로 공격한다.")
+    if fx.get("charge"):
+        out.append("첫 턴에 힘을 모으고 다음 턴에 공격한다.")
+    if fx.get("dot"):
+        out.append(f"맞히면 {fx['dot']}턴 동안 턴이 끝날 때마다 피해를 나눠 더 준다 (합쳐서 준 피해의 절반).")
+    if fx.get("execute"):
+        out.append(f"맞힌 뒤 상대 체력이 {round(fx['execute'] * 100)}% 이하면 처형한다.")
+    if fx.get("protect"):
+        out.append("맞히면 이번 턴에 받는 공격을 막는다." if attack else "이번 턴에 받는 공격을 막는다.")
+    if fx.get("immune"):
+        out.append(f"{fx['immune']}턴 동안 방해 효과(상태이상 · 혼란 · 능력 하락 · 스턴)를 받지 않는다.")
+    if fx.get("guard"):
+        g = fx["guard"]
+        kind = "물리 " if g.get("physical") else ("스증 " if g.get("special") else "")
+        out.append(f"{g['turns']}턴 동안 받는 {kind}피해가 {round(g['pct'] * 100)}% 줄어든다.")
+        if g.get("afterDef"):
+            out.append(f"끝나면 방어력이 {g['afterDef']}단계 오른다.")
+    if fx.get("endure"):
+        out.append(f"{fx['endure']}턴 동안 쓰러질 피해를 받아도 체력 1로 버틴다.")
+    if fx.get("oneUp"):
+        out.append(f"쓰러질 피해를 한 번 버티고 최대 체력의 {round(fx['oneUp'] * 100)}%를 회복한다.")
+    if fx.get("sanctuary"):
+        out.append(f"{fx['sanctuary']}턴 동안 자기 편(대기 중인 실험체 포함)이 공격을 받지 않는다.")
+    if fx.get("rabbit"):
+        out.append("상대를 토끼로 만들어 다음 행동을 못 하게 한다.")
+    if fx.get("mech"):
+        out.append(fx["mech"].rstrip(".") + ".")
     return " ".join(out)
 
 

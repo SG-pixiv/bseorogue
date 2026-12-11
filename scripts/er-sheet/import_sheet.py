@@ -10,7 +10,7 @@ SG가 고친 엑셀을 docs/sheets/실험체-스킬.xlsx 에 덮어쓰고 이 �
   → 이상한 칸(없는 역할군, 0 이하 숫자, 없는 스킨 번호 등)은 줄 번호와 같이 알려 주고 멈춰요.
   → 효과 칸 글자를 읽어 게임 효과로 바꿔요 (쓸 수 있는 표현은 skill_effect.py 맨 위). 못 읽는 글자도 줄 번호와 같이 알려 줘요.
   → 스킬마다 연출(애니메이션) 틀로 빌려 쓸 포켓로그 기술도 다시 골라 skill-moves.ts 에 써요 (pick_skill_moves.py).
-     틀을 안 바꾸려면 --keep-moves
+     틀을 안 바꾸려면 --keep-moves, 종류(공격 · 변화 · 모으기)가 바뀐 스킬만 새 틀로 하려면 --stable (12-11 부터 이걸 써요)
   → 다 되면: pnpm exec biome format --write src/data/bseorogue/ 그리고 블서로그 테스트
 """
 import json
@@ -27,6 +27,8 @@ import skill_effect  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 KEEP_MOVES = "--keep-moves" in sys.argv
+# 지금 틀이 맞으면 그대로 (종류가 바뀐 스킬만 새 틀) — 12-11 부터 이걸 써요
+STABLE_MOVES = "--stable" in sys.argv
 SRC = Path(ARGS[0]) if ARGS else ROOT / "docs" / "sheets" / "실험체-스킬.xlsx"
 OUT = ROOT / "src" / "data" / "bseorogue" / "sheet-data.ts"
 ROLE = {"탱커": "TANK", "브루저": "BRUISER", "암살자": "ASSASSIN", "평원딜": "MARKSMAN", "원딜": "MARKSMAN",
@@ -272,6 +274,32 @@ def main():
         "  recoil?: number;",
         "  /** 쓴 다음 턴 못 움직임 */",
         "  recharge?: boolean;",
+        "  /** 12-11 SG 스킬 변경안: 여러 번 때림 (N타) */",
+        "  hits?: number;",
+        "  /** 맞힌 뒤 이 턴 수만큼 턴 끝마다 나눠서 더 줌 (합쳐서 준 피해의 절반, 지속 피해) */",
+        "  dot?: number;",
+        "  /** 첫 턴에 힘을 모으고 다음 턴에 때림 (빌려 쓰는 기술이 모으는 기술) */",
+        "  charge?: boolean;",
+        "  /** 맞힌 뒤 상대 체력이 이 비율 이하면 쓰러뜨림 */",
+        "  execute?: number;",
+        "  /** 변화: 이번 턴 공격 막기 · 공격: 맞히면 이번 턴 자기가 막기 */",
+        "  protect?: boolean;",
+        "  /** 이 턴 수만큼 자기가 방해 효과(상태이상 · 혼란 · 능력 하락 · 스턴 · 토끼) 면역 */",
+        "  immune?: number;",
+        "  /** 받는 피해 감소 (pct 비율 · turns 턴 · physical/special 그 분류만 · afterDef 끝나면 방어 단계 ↑) */",
+        "  guard?: { pct: number; turns: number; physical?: boolean; special?: boolean; afterDef?: number };",
+        "  /** 이 턴 수만큼 쓰러질 피해를 체력 1 로 버팀 */",
+        "  endure?: number;",
+        "  /** 쓰러질 피해를 한 번 버티고 최대 체력의 이 비율 회복 */",
+        "  oneUp?: number;",
+        "  /** 이 턴 수만큼 자기 편(대기 포함)이 공격을 안 받음 */",
+        "  sanctuary?: number;",
+        "  /** 회복 대상: 자기 · 대기 실험체 중 체력 비율이 가장 낮은 실험체 */",
+        "  teamHeal?: boolean;",
+        "  /** 상대를 토끼로: 이 횟수만큼 행동 못 함 */",
+        "  rabbit?: number;",
+        "  /** 중괄호 설명 (실험체마다 따로 만든 효과는 skill-mech.ts) */",
+        "  mech?: string;",
         "}",
         "",
         "/** ER 번호 → 실험체 (시트) */",
@@ -303,7 +331,7 @@ def main():
                 "category": s["category"], "power": s["power"], "priority": s["priority"]} for s in sk]
         for code, sk in skills.items()
     }
-    changed, moves = pick_skill_moves.pick(want)
+    changed, moves = pick_skill_moves.pick(want, stable=STABLE_MOVES)
     print(f"{pick_skill_moves.OUT.relative_to(ROOT)}: 연출 틀 {len(changed)}개 바뀜")
     for code, name, qwer, old, new in changed:
         print(f"  {name} {qwer}: {old} → {new} ({' · '.join(sorted(moves[new]['tags'])) or '-'})")

@@ -9,12 +9,15 @@
  * 모습 이름은 렌더한 무기 폴더 이름 소문자 (render-manifest.ts BSEO_RENDER_FORMS, 없으면 그림은 기본 모습 그대로).
  * undefined = 기본 모습. 효과는 Claude 추천대로(SG 가 비운 칸), 헤이즈 · 히스이 · 나딘은 SG 가 적은 대로.
  *
- * - 리오 31: Q 를 쓰면 장궁(기본) ↔ 단궁. 장궁 = 스킬 위력 +20%, 단궁으로 바뀌면 스피드 +1단계
+ * - 리오 31: Q 를 쓰면 화궁(기본, 예전 이름 장궁) ↔ 단궁. 12-11 SG 스킬 변경안: Q 는 변화 스킬,
+ *   화궁이 되면 공격 +1단계 · 단궁이 되면 스피드 +1단계 (예전 '장궁 스킬 위력 +20%' 는 뺐어요)
  * - 알렉스 27: E 를 쓸 때마다 권총(기본) → 표창 → 톤파 → 양손검 → 권총.
  *   표창 = 치명타 확률 상승(기합 상태), 톤파 = 방어 · 스킬 저항 +1단계, 양손검 = 공격 +1 · 스피드 -1단계
  * - 블레어 84: Q · W · E 를 쓸 때마다 쌍검(기본) ↔ 양날검. 쌍검으로 바뀌면 스피드 +1, 양날검으로 바뀌면 공격 +1단계
  * - 헤이즈 58 (SG): 기본 돌격 소총. Q · W · E 를 쓰면 기관단총 → 다음 공격 위력 +30% (쓰면 돌격 소총으로).
- *   R 을 쓰면 로켓 → 다음 Q 위력 +50% (Q 를 쓰면 돌격 소총으로)
+ *   R 을 쓰면 로켓 (12-11: 로켓 4발 동안 W · E 못 씀, Q 위력 140 · 명중 90 — skill-mech.ts, 다 쏘면 돌격 소총으로)
+ * - 데비&마를렌 65 (12-11 SG): R 을 쓰면 데비(기본) ↔ 마를렌. 데비가 되면 방어 +2 · 공격 +1단계,
+ *   마를렌이 되면 스피드 +2 · 공격 +1단계. 모습마다 Q · W · E 가 달라요 (skill-mech.ts). 그림은 하나라 그대로
  * - 히스이 78 (SG): 기본 1번 칼, 궁극기(R)를 쓰면 3번 칼 (그 전투 동안). 효과는 없어요 (모습만)
  * - 나딘 6 (SG 스킨 진화 메모): 두 번째 진화(스증딜러) 뒤로는 활 → Q 위력 +30%
  *
@@ -49,8 +52,8 @@ export interface BseoFormRule {
   next(form: string | undefined, slot: BseoFormSlot): string | undefined;
   /** 지금 모습 · 쓰는 자리 → 위력 배율 (없으면 1) */
   power?(form: string | undefined, slot: BseoFormSlot): number;
-  /** 그 모습으로 바뀔 때 능력 단계 (기본 모습은 "") */
-  enter?: Readonly<Record<string, BseoFormStatChange>>;
+  /** 그 모습으로 바뀔 때 능력 단계 (기본 모습은 "", 단계가 다른 능력이 섞이면 여러 개) */
+  enter?: Readonly<Record<string, BseoFormStatChange | readonly BseoFormStatChange[]>>;
   /** 그 모습으로 바뀔 때 치명타 확률이 오르는 모습 */
   critOn?: readonly string[];
 }
@@ -64,12 +67,11 @@ function cycle(forms: readonly string[], form: string | undefined): string | und
 const DAMAGE_SLOTS: readonly BseoFormSlot[] = ["attack", "q", "w", "e", "r"];
 
 export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
-  // 리오: 장궁(기본) ↔ 단궁
+  // 리오: 화궁(기본) ↔ 단궁 (12-11: 화궁 공격 +1 · 단궁 스피드 +1)
   31: {
     forms: ["short"],
     next: (form, slot) => (slot === "q" ? cycle(["short"], form) : form),
-    power: (form, slot) => (form === undefined && DAMAGE_SLOTS.includes(slot) ? 1.2 : 1),
-    enter: { short: { stats: ["SPD"], stages: 1 } },
+    enter: { "": { stats: ["ATK"], stages: 1 }, short: { stats: ["SPD"], stages: 1 } },
   },
   // 알렉스: 권총 → 표창 → 톤파 → 양손검
   27: {
@@ -87,7 +89,7 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
     next: (form, slot) => (slot === "q" || slot === "w" || slot === "e" ? cycle(["twinblade"], form) : form),
     enter: { "": { stats: ["SPD"], stages: 1 }, twinblade: { stats: ["ATK"], stages: 1 } },
   },
-  // 헤이즈 (SG): Q W E → 기관단총(다음 공격 +30%), R → 로켓(다음 Q +50%)
+  // 헤이즈 (SG): Q W E → 기관단총(다음 공격 +30%), R → 로켓 (12-11: 4발 다 쏠 때까지, skill-mech.ts 가 돌려놔요)
   58: {
     forms: ["smg", "rl"],
     next: (form, slot) => {
@@ -95,7 +97,7 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
         return "rl";
       }
       if (slot === "q") {
-        return form === "rl" ? undefined : "smg";
+        return form === "rl" ? "rl" : "smg";
       }
       if (slot === "w" || slot === "e") {
         return "smg";
@@ -103,11 +105,21 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
       // 기본 공격: 기관단총 효과를 쓰면 돌격 소총으로, 로켓은 Q 까지 그대로
       return slot === "attack" && form === "smg" ? undefined : form;
     },
-    power: (form, slot) => {
-      if (form === "smg" && DAMAGE_SLOTS.includes(slot)) {
-        return 1.3;
-      }
-      return form === "rl" && slot === "q" ? 1.5 : 1;
+    power: (form, slot) => (form === "smg" && DAMAGE_SLOTS.includes(slot) ? 1.3 : 1),
+  },
+  // 데비&마를렌 (12-11 SG): R → 데비(기본) ↔ 마를렌
+  65: {
+    forms: ["marlene"],
+    next: (form, slot) => (slot === "r" ? cycle(["marlene"], form) : form),
+    enter: {
+      "": [
+        { stats: ["DEF"], stages: 2 },
+        { stats: ["ATK"], stages: 1 },
+      ],
+      marlene: [
+        { stats: ["SPD"], stages: 2 },
+        { stats: ["ATK"], stages: 1 },
+      ],
     },
   },
   // 히스이 (SG): 기본 1번 칼, R 을 쓰면 3번 칼
@@ -116,6 +128,9 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
     next: (form, slot) => (slot === "r" ? "sword03" : form),
   },
 };
+
+/** 데비&마를렌 (안내 문구가 달라요) */
+const TWINS = 65;
 
 /** 나딘: 두 번째 스킨 진화(스증딜러) 뒤로는 활 (SG 12-04 엑셀 스킨 진화 메모) */
 const NADINE = 6;
@@ -186,7 +201,7 @@ export function bseoWeaponFormPower(actor: object, speciesId: SpeciesId, moveId:
 export interface BseoFormChange {
   from: string | undefined;
   to: string | undefined;
-  stat: BseoFormStatChange | undefined;
+  stat: BseoFormStatChange | readonly BseoFormStatChange[] | undefined;
   crit: boolean;
 }
 
@@ -217,13 +232,15 @@ const FORM_NAMES: Readonly<Record<string, string>> = {
   rl: "로켓",
   sword03: "3번 칼",
   bow: "활",
+  marlene: "마를렌",
 };
 const BASE_NAMES: Readonly<Record<number, string>> = {
-  31: "장궁",
+  31: "화궁",
   27: "권총",
   84: "쌍검",
   58: "돌격 소총",
   78: "1번 칼",
+  65: "데비",
   6: "석궁",
 };
 
@@ -250,16 +267,17 @@ export function bseoAfterMove(pokemon: Pokemon): void {
   }
   const { phaseManager } = globalScene;
   phaseManager.queueMessage(
-    i18next.t("battle:bseoWeaponForm", {
+    // 데비&마를렌은 무기가 아니라 사람이 바뀌어요
+    i18next.t(code === TWINS ? "battle:bseoTwinSwap" : "battle:bseoWeaponForm", {
       pokemonName: getPokemonNameWithAffix(pokemon),
       formName: bseoFormName(code, change.to),
     }),
   );
-  if (change.stat) {
-    const stages = change.stat.stages;
+  const stats = change.stat ? ([] as BseoFormStatChange[]).concat(change.stat) : [];
+  if (stats.length > 0) {
     phaseManager.unshiftNew("StatStageChangePhase", {
       battlerIndex: pokemon.getBattlerIndex(),
-      changes: change.stat.stats.map(s => ({ stat: Stat[s], stages })),
+      changes: stats.flatMap(c => c.stats.map(s => ({ stat: Stat[s], stages: c.stages }))),
       sourcePokemon: pokemon,
     });
   }

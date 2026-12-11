@@ -1,6 +1,7 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { bseoMechFieldTurnEnd, bseoMechTurnEnd } from "#data/bseorogue/skill-mech";
 import { TerrainType } from "#data/terrain";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import { WeatherType } from "#enums/weather-type";
@@ -55,6 +56,9 @@ export class TurnEndPhase extends FieldPhase {
         }
 
         applyAbAttrs("PostTurnAbAttr", { pokemon });
+
+        // 블서로그 12-11: 스킬 효과 턴 끝 (지속 피해 · 남은 턴, skill-mech.ts)
+        bseoMechTurnEnd(pokemon);
       }
 
       globalScene.applyModifiers(TurnStatusEffectModifier, pokemon.isPlayer(), pokemon);
@@ -66,6 +70,7 @@ export class TurnEndPhase extends FieldPhase {
 
     if (!this.upcomingInterlude) {
       this.executeForAll(handlePokemon);
+      bseoMechFieldTurnEnd();
 
       globalScene.arena.lapseTags();
     }

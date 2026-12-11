@@ -23,9 +23,12 @@ import {
   playBseoRenderIdle,
 } from "#data/bseorogue/render-art";
 import { bseoSpeciesId } from "#data/bseorogue/roster";
+import { bseoMechDebug } from "#data/bseorogue/skill-mech";
+import { SKILL_MOVES } from "#data/bseorogue/skill-moves";
 import { setBseoWeaponForm } from "#data/bseorogue/weapon-forms";
 import { SpeciesId } from "#enums/species-id";
 import type { Pokemon } from "#field/pokemon";
+import { PokemonMove } from "#moves/pokemon-move";
 
 function fieldPokemon(player: boolean): Pokemon | undefined {
   return (player ? globalScene.getPlayerField() : globalScene.getEnemyField())[0];
@@ -75,6 +78,38 @@ export const bseoDebug = {
     }
     pokemon.playAnim();
     return `${pokemon.species.name} (${id})`;
+  },
+  /**
+   * 내 자리를 그 실험체로 바꾸고 Q W E R 을 기술로 (12-11 스킬 변경안 브라우저 확인, skill_mech_check.py).
+   * 상대는 쓰러지지 않게 체력을 크게 (enemyHp 배)
+   */
+  async skills(code: number, enemyHp = 20): Promise<string> {
+    const name = await bseoDebug.setSpecies(true, code);
+    const me = fieldPokemon(true);
+    const enemy = fieldPokemon(false);
+    if (!me || !SKILL_MOVES[code]) {
+      return `없음: ${code}`;
+    }
+    me.moveset = SKILL_MOVES[code].map(id => new PokemonMove(id));
+    me.hp = me.getMaxHp();
+    if (enemy) {
+      const boost = enemy as unknown as { getMaxHp(): number };
+      const max = enemy.getMaxHp() * enemyHp;
+      boost.getMaxHp = () => max;
+      enemy.hp = max;
+      enemy.updateInfo();
+    }
+    me.updateInfo();
+    return name;
+  },
+  /** 지금 대사 창 글자 */
+  message(): string {
+    return globalScene.ui.getMessageHandler().message?.text ?? "";
+  },
+  /** 스킬 효과 상태 (skill-mech.ts) */
+  mech(player: boolean): unknown {
+    const pokemon = fieldPokemon(player);
+    return pokemon ? bseoMechDebug(pokemon) : null;
   },
   /** 그 자리 동작 한 번 (서 있기로 돌아와요) */
   play(player: boolean, slot: BseoRenderSlot): boolean {
