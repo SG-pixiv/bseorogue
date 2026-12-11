@@ -7,6 +7,7 @@ import { MoveAnim } from "#data/battle-anims";
 import { ProtectedTag, SemiInvulnerableTag, SubstituteTag, TypeBoostTag } from "#data/battler-tags";
 import { playBseoProjectile } from "#data/bseorogue/projectile";
 import { playBseoRenderMove } from "#data/bseorogue/render-art";
+import { bseoSanctuaryBlocks } from "#data/bseorogue/skill-mech";
 import { SpeciesFormChangePostMoveTrigger } from "#data/form-change-triggers";
 import type { TypeDamageMultiplier } from "#data/type";
 import { ArenaTagSide } from "#enums/arena-tag-side";
@@ -508,6 +509,10 @@ export class MoveEffectPhase extends PokemonPhase {
    * @returns Whether the target was protected
    */
   private protectedCheck(user: Pokemon, target: Pokemon): boolean {
+    // 블서로그 12-11: 팀 무적 (샬럿 R, skill-mech.ts) — 상대 편 기술을 다 막아요
+    if (bseoSanctuaryBlocks(user, target)) {
+      return true;
+    }
     /** The {@linkcode ArenaTagSide} to which the target belongs */
     const targetSide = target.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
     /** Has the invoked move been cancelled by conditional protection (e.g Quick Guard)? */

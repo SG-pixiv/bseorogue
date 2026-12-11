@@ -33,6 +33,21 @@ const KNOWN = new Set([
   "BseoAttackHealAttr",
   "RecoilAttr",
   "RechargeAttr",
+  // 12-11 SG 스킬 변경안 (skill-effect.ts · skill-mech.ts)
+  "MultiHitAttr",
+  "AddBattlerTagAttr",
+  "ProtectAttr",
+  "BseoHitProtectAttr",
+  "BseoDotAttr",
+  "BseoExecuteAttr",
+  "BseoSelfStateAttr",
+  "BseoRabbitAttr",
+  "BseoTeamHealAttr",
+  "BseoMechPowerAttr",
+  "BseoMechAccuracyAttr",
+  "BseoMechUseAttr",
+  "BseoMechHitAttr",
+  "IncrementMovePriorityAttr",
 ]);
 
 function attrNames(id: MoveId): string[] {
@@ -99,13 +114,26 @@ describe("블서로그 스킬 효과", () => {
           ).toEqual([fx.status]);
         }
         expect(has("ConfuseAttr"), where).toBe(!!fx.confuse);
-        expect(has("FlinchAttr"), where).toBe(!!fx.flinch);
+        // 여러 번 때리는 스킬의 스턴은 마지막 타에 한 번 (AddBattlerTagAttr)
+        expect(has("FlinchAttr") || (!!fx.hits && has("AddBattlerTagAttr")), where).toBe(!!fx.flinch);
+        expect(has("MultiHitAttr"), where).toBe((fx.hits ?? 1) > 1);
+        expect(has("BseoDotAttr"), where).toBe(!!fx.dot);
+        expect(has("BseoExecuteAttr"), where).toBe(!!fx.execute);
+        expect(has("BseoRabbitAttr"), where).toBe(!!fx.rabbit);
+        expect(has("ProtectAttr") || has("BseoHitProtectAttr"), where).toBe(!!fx.protect);
+        expect(has("BseoSelfStateAttr"), where).toBe(
+          !!(fx.immune || fx.guard || fx.endure || fx.oneUp || fx.sanctuary),
+        );
+        expect(allMoves[id].isChargingMove(), where).toBe(!!fx.charge);
         expect(has("HighCritAttr"), where).toBe(!!fx.highCrit);
         expect(has("HitHealAttr"), where).toBe(!!fx.drain);
-        expect(has("HealAttr") || has("BseoAttackHealAttr"), where).toBe(!!fx.heal);
+        expect(has("HealAttr") || has("BseoAttackHealAttr") || has("BseoTeamHealAttr"), where).toBe(!!fx.heal);
         if (fx.heal) {
-          // 공격 스킬의 회복은 체력이 가득이면 조용히 건너뛰는 것으로
-          expect(has("BseoAttackHealAttr"), where).toBe(allMoves[id].category !== MoveCategory.STATUS);
+          // 공격 스킬의 회복은 체력이 가득이면 조용히 건너뛰는 것으로 · 가장 다친 팀원은 따로
+          expect(has("BseoTeamHealAttr"), where).toBe(!!fx.teamHeal);
+          if (allMoves[id].category !== MoveCategory.STATUS) {
+            expect(has("BseoAttackHealAttr"), where).toBe(true);
+          }
         }
         expect(has("RecoilAttr"), where).toBe(!!fx.recoil);
         expect(has("RechargeAttr"), where).toBe(!!fx.recharge);

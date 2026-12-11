@@ -91,6 +91,10 @@ def read_moves():
                 tags.add("recoil")
             elif name == "RechargeAttr":
                 tags.add("recharge")
+            elif name == "ProtectAttr":
+                tags.add("protect")  # 12-11: 막기 스킬은 막는 연출로
+            elif name == "AddArenaTagAttr" and re.search(r"ArenaTagType\.(REFLECT|LIGHT_SCREEN|AURORA_VEIL|SAFEGUARD|MIST)\b", a):
+                tags.add("guard")  # 12-11: 피해 감소 · 면역 스킬은 벽 · 신비의부적 연출로
             elif name == "HealStatusEffectAttr" and "StatusEffect.FREEZE" in a:
                 pass  # 불 기술 얼음 녹이기 (모든 불 공격에 있음)
             else:
@@ -117,6 +121,8 @@ def read_moves():
             "tags": tags, "other": other,
             "cond": ".condition(" in body or ".restriction(" in body,
             "broken": ".unimplemented()" in body or ".partial()" in body,
+            # 모으는 턴에 사라지는 기술 (공중날기 · 구멍파기 …): 모으는 효과는 지워도 연출이 어색해서 안 써요
+            "vanish": "SemiInvulnerable" in body,
             "ignores": sum(f".{f}()" in body for f in ("ignoresProtect", "ignoresSubstitute", "ignoresAbilities", "triageMove")),
         }
     # move.ts 안에서 다른 기술 코드가 이름으로 찾는 기술 (예: 구르기 → 웅크리기)
@@ -156,8 +162,14 @@ def current():
     return cur
 
 
-def fits(kind, mv):
-    if mv["broken"] or mv["cls"].startswith("Charging"):
+def fits(skill, mv):
+    kind = skill["kind"]
+    if mv["broken"]:
+        return False
+    # 12-11: '1턴 모아 피해' 는 모으는 공격 기술 (모으는 턴 처리를 게임이 해요), 나머지는 모으는 기술을 안 써요
+    if "charge" in skill.get("tags", ()):
+        return mv["cls"] == "ChargingAttackMove" and not mv["vanish"] and mv["target"] in ("NEAR_OTHER", "NEAR_ENEMY")
+    if mv["cls"].startswith("Charging"):
         return False
     if kind == "attack":
         return mv["cls"] == "AttackMove" and mv["target"] in ("NEAR_OTHER", "ALL_NEAR_ENEMIES", "NEAR_ENEMY", "RANDOM_NEAR_ENEMY")
@@ -187,8 +199,12 @@ def score(skill, key, mv, cur_key, hand):
     return s
 
 
-def pick(skills, names_ko=None):
-    """skills: {code: [ {kind, tags, category, power, priority} ×4 ]} → skill-moves.ts 쓰고 바뀐 목록 돌려줘요"""
+def pick(skills, names_ko=None, stable=False):
+    """skills: {code: [ {kind, tags, category, power, priority} ×4 ]} → skill-moves.ts 쓰고 바뀐 목록 돌려줘요
+
+    stable: 지금 틀이 그 스킬 종류(공격 · 변화 · 모으기)에 맞으면 그대로 둬요 — 종류가 바뀐 스킬만 남는 기술에서 골라요
+    (12-11: 안 바꾼 스킬 연출이 줄줄이 바뀌지 않게)
+    """
     moves, move_refs = read_moves()
     # 튀어오르기 · 축하는 테스트가 '아무것도 안 하는 기술'로 써요
     banned = forbidden() | move_refs | code_refs() | {"NONE", "STRUGGLE", "SPLASH", "CELEBRATE"}
@@ -198,9 +214,11 @@ def pick(skills, names_ko=None):
         cur_keys = cur.get(code, ([None] * 4, ""))[0]
         for i, skill in enumerate(sk):
             for key, mv in moves.items():
-                if key in banned or not fits(skill["kind"], mv):
+                if key in banned or not fits(skill, mv):
                     continue
-                pairs.append((score(skill, key, mv, cur_keys[i] if i < len(cur_keys) else None, code in HAND_PICKED), code, i, key))
+                cur_key = cur_keys[i] if i < len(cur_keys) else None
+                bonus = -1000 if stable and key == cur_key else 0
+                pairs.append((bonus + score(skill, key, mv, cur_key, code in HAND_PICKED), code, i, key))
     pairs.sort()
     chosen, used = {}, set()
     for _, code, i, key in pairs:

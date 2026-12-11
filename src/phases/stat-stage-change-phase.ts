@@ -5,6 +5,7 @@ import { settings } from "#app/global-settings-manager";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { handleTutorial, Tutorial } from "#app/tutorial";
 import { OctolockTag } from "#data/battler-tags";
+import { isBseoImmune, sayBseoImmune } from "#data/bseorogue/skill-mech";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import { type BattleStat, getStatKey, getStatStageChangeDescriptionKey, Stat } from "#enums/stat";
@@ -132,6 +133,14 @@ export class StatStageChangePhase extends PokemonPhase {
 
     if (cancelledStats.size < this.options.changes.length) {
       this.checkAbilityProtection(pokemon, opponent, negative, cancelledStats);
+    }
+
+    // 블서로그 12-11: 방해 효과 면역이면 상대가 거는 능력 하락을 안 받아요 (skill-mech.ts)
+    if (opponent && opponent !== pokemon && isBseoImmune(pokemon)) {
+      for (const c of negative) {
+        cancelledStats.add(c.stat);
+      }
+      sayBseoImmune(pokemon);
     }
 
     this.options.changes = this.options.changes.filter(c => !cancelledStats.has(c.stat));

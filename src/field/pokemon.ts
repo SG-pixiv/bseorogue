@@ -52,6 +52,14 @@ import {
   syncBseoContactShadow,
 } from "#data/bseorogue/render-art";
 import { erCodeOfSpecies } from "#data/bseorogue/roster";
+import {
+  BSEO_DISRUPT_TAGS,
+  bseoGuardMultiplier,
+  bseoSurvive,
+  isBseoImmune,
+  resetBseoSkillMech,
+  sayBseoImmune,
+} from "#data/bseorogue/skill-mech";
 import { bseoSkillRecordMoves } from "#data/bseorogue/skill-record";
 import { playBseoVoice } from "#data/bseorogue/voice";
 import { resetBseoWeaponForm } from "#data/bseorogue/weapon-forms";
@@ -4045,6 +4053,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     // This attribute may modify damage arbitrarily, so be careful about changing its order of application.
     applyMoveAttrs("ModifiedDamageAttr", source, this, move, damage);
 
+    // 블서로그 12-11: 받는 피해 감소 스킬 (키아라 W · 에스텔 E · 펠릭스 E, skill-mech.ts)
+    const bseoGuard = bseoGuardMultiplier(this, moveCategory);
+    if (bseoGuard < 1 && damage.value > 0) {
+      damage.value = Math.max(1, Math.floor(damage.value * bseoGuard));
+    }
+
     if (this.isFullHp() && !ignoreAbility) {
       applyAbAttrs("PreDefendFullHpEndureAbAttr", abAttrParams);
     }
@@ -4139,6 +4153,9 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         this.lapseTag(BattlerTagType.STURDY);
       } else if (this.hp >= 1 && this.getTag(BattlerTagType.ENDURE_TOKEN)) {
         surviveDamage.value = this.lapseTag(BattlerTagType.ENDURE_TOKEN);
+      } else if (this.hp >= 1 && bseoSurvive(this)) {
+        // 블서로그 12-11: 쓰러지지 않음(클로에 R) · 1UP(니아 E), skill-mech.ts
+        surviveDamage.value = true;
       }
 
       if (!surviveDamage.value) {
@@ -4318,6 +4335,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     }
 
     const newTag = getBattlerTag(tagType, turnCount, sourceMove!, sourceId!); // TODO: are the bangs correct?
+
+    // 블서로그 12-11: 방해 효과 면역 (다니엘 E · 카밀로 R · 펠릭스 R, skill-mech.ts) — 상대가 거는 스턴 · 혼란 …
+    if (sourceId !== this.id && BSEO_DISRUPT_TAGS.has(tagType) && isBseoImmune(this)) {
+      sayBseoImmune(this);
+      return false;
+    }
 
     // TODO: Just call canAddTag() here? Can possibly overload it to accept an actual tag instead of just a type
     const cancelled = new BooleanHolder(false);
@@ -5036,6 +5059,13 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     sourcePokemon: Pokemon | null = null,
     ignoreField = false,
   ): boolean {
+    // 블서로그 12-11: 방해 효과 면역이면 상대가 거는 상태이상을 안 받아요 (skill-mech.ts)
+    if (effect !== StatusEffect.FAINT && sourcePokemon && sourcePokemon !== this && isBseoImmune(this)) {
+      if (!quiet) {
+        sayBseoImmune(this);
+      }
+      return false;
+    }
     if (effect !== StatusEffect.FAINT) {
       // Status-overriding moves (i.e. Rest) fail if their respective status already exists;
       // all other moves fail if the target already has _any_ status
@@ -5423,6 +5453,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     // 블서로그 12-04: 무기 모습도 능력 단계처럼 처음으로 (weapon-forms.ts) · 스킬로 부른 물체(코렐라인 거울)도 치워요
     resetBseoWeaponForm(this);
     removeBseoRenderProp(this);
+    // 12-11: 스킬 효과 상태 (면역 · 피해 감소 · 토끼 · 다음 스킬 강화 …, skill-mech.ts) 도 처음으로
+    resetBseoSkillMech(this);
     this.updateInfo();
   }
 
