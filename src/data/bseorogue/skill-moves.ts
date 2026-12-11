@@ -52,7 +52,7 @@ export const SKILL_MOVES: Readonly<Record<number, readonly [MoveId, MoveId, Move
   37: [MoveId.MAGNET_BOMB, MoveId.LICK, MoveId.FEINT, MoveId.SPIRIT_BREAK], // 다니엘
   38: [MoveId.TRUMP_CARD, MoveId.SNARL, MoveId.DRAGON_CLAW, MoveId.SIGNAL_BEAM], // 제니
   39: [MoveId.STOMP, MoveId.SACRED_SWORD, MoveId.SECRET_POWER, MoveId.LIFE_DEW], // 카밀로
-  40: [MoveId.EGG_BOMB, MoveId.DUAL_WINGBEAT, MoveId.AQUA_JET, MoveId.ROAR_OF_TIME], // 클로에
+  40: [MoveId.EGG_BOMB, MoveId.DUAL_WINGBEAT, MoveId.AQUA_JET, MoveId.PROTECT], // 클로에
   41: [MoveId.POWDER_SNOW, MoveId.SWORDS_DANCE, MoveId.MYSTICAL_FIRE, MoveId.DREAM_EATER], // 요한
   42: [MoveId.DRAIN_PUNCH, MoveId.AMNESIA, MoveId.EMBER, MoveId.METEOR_BEAM], // 비앙카
   43: [MoveId.FREEZE_DRY, MoveId.TAIL_GLOW, MoveId.MATCHA_GOTCHA, MoveId.FRENZY_PLANT], // 셀린

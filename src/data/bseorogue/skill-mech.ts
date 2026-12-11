@@ -369,7 +369,7 @@ interface MechRule {
   locked?(p: Pokemon, slot: BseoSkillSlot): boolean;
 }
 
-/** 다음 한 번 위력 배율 (쇼이치 · 바바라 · 루치아 · 히스이) */
+/** 다음 한 번 위력 배율 (쇼이치 · 바바라 · 루치아 · 히스이). 배율은 setNext 로 정해요 */
 function nextPower(...slots: BseoSkillSlot[]): Pick<MechRule, "power" | "afterMove"> {
   return {
     power: (p, slot) => (slots.includes(slot) ? (peek(p)?.next.get(slot) ?? 1) : 1),
@@ -404,10 +404,26 @@ const ROCKETS = 4;
 export const BSEO_MECH_RULES: Readonly<Record<number, MechRule>> = {
   // 쇼이치: Q 표리 → 다음 W 비약 위력 1.5배
   18: { ...nextPower("w"), onUse: (p, slot) => slot === "q" && setNext(p, ["w"], 1.5) },
-  // 바바라: Q 센트리건 → 다음 W · E 위력 1.5배 (각각 한 번)
-  26: { ...nextPower("w", "e"), onUse: (p, slot) => slot === "q" && setNext(p, ["w", "e"], 1.5) },
-  // 루치아: E → 다음 Q 위력 1.5배
-  90: { ...nextPower("q"), onUse: (p, slot) => slot === "e" && setNext(p, ["q"], 1.5) },
+  // 바바라: Q 센트리건 → 다음 W 1.5배 · E 1.3배 (각각 한 번). ER: 센트리건과 같이 맞힌 레이저가 크게 세요 (12-11 ER 수치로 조정)
+  26: {
+    ...nextPower("w", "e"),
+    onUse: (p, slot) => {
+      if (slot === "q") {
+        setNext(p, ["w"], 1.5);
+        st(p).next.set("e", 1.3);
+      }
+    },
+  },
+  // 루치아: E → 다음 Q 위력 1.1배 + 맞히면 상대 속도 1단계 ↓ (ER '찬란한 낭만': 피해 조금 ↑ + 이동 속도 40% 감소)
+  90: {
+    ...nextPower("q"),
+    onUse: (p, slot) => slot === "e" && setNext(p, ["q"], 1.1),
+    onHit: (user, target, slot, hit) => {
+      if (slot === "q" && peek(user)?.next.has("q") && hit.index === hit.count - 1 && !target.isFainted()) {
+        statDown(target, user, [Stat.SPD], 1);
+      }
+    },
+  },
   // 히스이: Q 가 맞으면 다음 W 위력 1.5배 · W 3타 타마다 효과
   78: {
     ...nextPower("w"),
@@ -518,9 +534,15 @@ export const BSEO_MECH_RULES: Readonly<Record<number, MechRule>> = {
     },
     locked: (p, slot) => (slot === "w" || slot === "e") && (peek(p)?.rockets ?? 0) > 0,
   },
-  // 데비&마를렌: 데비(기본)일 때 Q · W · E 위력 1.2배, 마를렌일 때 선공 +1 (모습 바꾸기는 R, weapon-forms.ts)
+  // 데비&마를렌: 데비(기본, 근접 검)일 때 Q · W · E 위력 1.1배, 마를렌(원거리)일 때 위력 0.9배 대신 선공 +1
+  // (ER: 데비 Q 추가 공격력 85% · 마를렌 Q 70% 투사체. 모습 바꾸기는 R, weapon-forms.ts)
   65: {
-    power: (p, slot) => (QWE.includes(slot) && bseoWeaponForm(p, p.species.speciesId) === undefined ? 1.2 : 1),
+    power: (p, slot) => {
+      if (!QWE.includes(slot)) {
+        return 1;
+      }
+      return bseoWeaponForm(p, p.species.speciesId) === "marlene" ? 0.9 : 1.1;
+    },
     priority: (p, slot) => (QWE.includes(slot) && bseoWeaponForm(p, p.species.speciesId) === "marlene" ? 1 : 0),
   },
 };

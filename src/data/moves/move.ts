@@ -1183,7 +1183,7 @@ export abstract class Move implements Localizable {
       power.value *= 1.5;
     }
 
-    // 블서로그 12-04: 무기 모습 효과 (리오 장궁 · 헤이즈 기관단총 · 로켓 · 나딘 활, weapon-forms.ts)
+    // 블서로그 12-04: 무기 모습 효과 (헤이즈 기관단총 · 나딘 활, weapon-forms.ts)
     power.value *= bseoWeaponFormPower(source, source.species.speciesId, this.id);
 
     power.value *= (source.getTag(BattlerTagType.SUPREME_OVERLORD) as SupremeOverlordTag | undefined)?.getBoost() ?? 1;
