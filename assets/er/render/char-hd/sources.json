@@ -2954,7 +2954,7 @@
  "65_front": {
   "name": "debimarlene",
   "frames": 64,
-  "k": 4.75,
+  "k": 5.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "65_front_marlene": {
@@ -3326,7 +3326,7 @@
  "901_back": {
   "name": "boss_alpha",
   "frames": 70,
-  "k": 4.0,
+  "k": 4.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "901_front": {
@@ -3338,7 +3338,7 @@
  "902_back": {
   "name": "boss_omega",
   "frames": 70,
-  "k": 4.0,
+  "k": 4.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "902_front": {
@@ -3422,7 +3422,7 @@
  "913_back": {
   "name": "wild_boar",
   "frames": 56,
-  "k": 5.75,
+  "k": 5.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "913_front": {
@@ -3434,7 +3434,7 @@
  "914_back": {
   "name": "wild_dog",
   "frames": 60,
-  "k": 5.25,
+  "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "914_front": {
@@ -3446,7 +3446,7 @@
  "915_back": {
   "name": "wild_wolf",
   "frames": 60,
-  "k": 4.75,
+  "k": 5.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "915_front": {

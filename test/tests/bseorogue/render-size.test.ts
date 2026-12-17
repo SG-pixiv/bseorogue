@@ -36,11 +36,29 @@ describe("블서로그 실험체 크기 배율 (12-11)", () => {
     expect(bseoRenderSize(markus)).toBeGreaterThan(1.1);
   });
 
-  it("스킨 그림은 기본 실험체 배율, 보스 · 야생동물 · 없는 번호는 1", () => {
-    const c = codes[0];
-    expect(bseoRenderSize(BSEO_SKIN_RENDER_STEP + c)).toBe(BSEO_RENDER_SIZE[c]);
-    expect(bseoRenderSize(2 * BSEO_SKIN_RENDER_STEP + c)).toBe(BSEO_RENDER_SIZE[c]);
+  it("스킨 그림은 기본 실험체 배율 × 그 스킨 몸 크기 맞춤(12-17), 보스 · 야생동물 · 없는 번호는 1", () => {
+    for (const c of codes) {
+      for (const step of [1, 2]) {
+        const code = step * BSEO_SKIN_RENDER_STEP + c;
+        expect(bseoRenderSize(code), `${code}`).toBeCloseTo(
+          BSEO_RENDER_SIZE[c] * (BSEO_RENDER_FORM_SIZE[`${code}`] ?? 1),
+        );
+      }
+    }
     expect(bseoRenderSize(999)).toBe(1);
+  });
+
+  it("12-17 SG '크기맞추고 … 실험체 키에따라 비율 조정': 그림이 있는 스킨 · 무기 모습은 전부 몸 크기 배율이 있어요", () => {
+    for (const [code, views] of Object.entries(BSEO_RENDER)) {
+      const n = Number(code);
+      if (n >= BSEO_SKIN_RENDER_STEP && n < 3 * BSEO_SKIN_RENDER_STEP && views) {
+        expect(BSEO_RENDER_FORM_SIZE[code], `${code}`).toBeDefined();
+      }
+    }
+    for (const v of Object.values(BSEO_RENDER_FORM_SIZE)) {
+      expect(v).toBeGreaterThanOrEqual(0.6);
+      expect(v).toBeLessThanOrEqual(1.6);
+    }
   });
 
   it("12-17 변신 모습 · 스킨: 1 m 가 기본 그림과 같은 크기가 되게 기본 배율에 더 곱해요 (render_size.py, heights-forms-1217.tsv)", () => {
@@ -55,6 +73,5 @@ describe("블서로그 실험체 크기 배율 (12-11)", () => {
     expect(bseoRenderSize(65, "marlene")).toBeCloseTo(BSEO_RENDER_SIZE[65] * BSEO_RENDER_FORM_SIZE["65_marlene"]);
     // 안 잰 그림 · 기본 그림은 그대로
     expect(bseoRenderSize(65)).toBe(BSEO_RENDER_SIZE[65]);
-    expect(bseoRenderSize(1001)).toBe(BSEO_RENDER_SIZE[1]);
   });
 });

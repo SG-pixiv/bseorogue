@@ -1,13 +1,281 @@
-name	idle_h	core_h	head_z	idle_action	shown
-65	1.466	1.258	1.168	Debi_TwoHandSword_Wait	2
-65_marlene	1.509	1.509	1.381	Marlene_Dualsword_wait	1
-63	1.793	1.793	1.608	Lyanh_Human_OneHandSword_wait	4
-63_ghost	1.659	1.366	1.465	Lyanh_Ghost_OneHandSword_wait	2
-1065	2.016	1.289	1.546	Debi_TwoHandSword_Wait	3
-1065_marlene	1.563	1.563	1.548	Marlene_Dualsword_wait	1
-2065	1.283	1.283	1.185	Debi_TwoHandSword_Wait	1
-2065_marlene	1.576	1.577	1.398	Marlene_Dualsword_wait	2
-1063	1.773	1.578	1.605	Lyanh_Human_OneHandSword_wait	4
-1063_ghost	1.632	1.366	1.466	Lyanh_Ghost_OneHandSword_wait	2
-2063	1.862	1.862	1.709	Lyanh_Human_OneHandSword_wait	5
-2063_ghost	1.678	1.439	1.484	Lyanh_Ghost_OneHandSword_wait	2
+name	idle_h	core_h	head_z	idle_action	shown	face_front_deg
+1	1.582	1.584	2.328	Jackie_Axe_wait	4	38
+1001	1.605	1.605	1.535	Jackie_Axe_wait	4	37
+2001	1.596	1.597	1.396	Jackie_Axe_wait	4	38
+2	1.571	1.575	1.433	Aya_Snipe_wait	5	34
+1002	1.703	1.705	1.542	Aya_Snipe_wait	3	36
+2002	1.567	1.567	1.428	Aya_Snipe_wait	4	36
+3	1.795	1.792	1.565	Fiora_Rapier_wait	4	32
+1003	1.771	1.765	1.563	Fiora_Rapier_wait	5	32
+2003	1.724	1.721	1.548	Fiora_Rapier_wait	4	32
+4	1.783	1.780	1.669	Magnus_Hammer_wait	4	41
+1004	2.087	2.087	3.281	Magnus_Hammer_wait	5	41
+5	1.961	1.962	1.759	Zahir_Throw_wait	4	36
+1005	2.044	2.044	1.834	Zahir_Throw_wait	4	36
+2005	1.957	1.957	1.745	Zahir_Throw_wait	4	36
+6	1.637	1.642	1.447	Nadine_CrossBow_Wait	4	39
+6_bow	1.714	1.718	1.412	Nadine_Bow_Wait	4	54
+1006	1.642	1.644	1.450	Nadine_CrossBow_Wait	5	37
+1006_bow	1.607	1.610	1.417	Nadine_Bow_Wait	5	52
+2006	1.721	1.636	1.615	Nadine_CrossBow_Wait	4	37
+2006_bow	1.598	1.587	1.549	Nadine_Bow_Wait	4	53
+7	1.744	1.745	1.737	Hyunwoo_Glove_Wait	4	40
+1007	1.745	1.745	1.498	Hyunwoo_Glove_Wait	4	39
+2007	1.933	1.934	1.589	Hyunwoo_Glove_Wait	4	40
+8	1.861	1.864	1.727	Hart_Guitar_wait	4	31
+1008	2.054	2.062	1.702	Hart_Guitar_wait	4	35
+9	1.763	1.768	1.589	Isol_Gun_wait	4	37
+1009	1.762	1.765	1.627	Isol_Gun_wait	4	37
+2009	1.664	1.667	1.500	Isol_Gun_wait	4	37
+10	1.754	1.757	1.626	LIDailin_Glove_Wait	3	58
+1010	2.050	1.812	1.666	LIDailin_Glove_Wait	2	
+11	1.893	1.893	1.704	Yuki_2Hand_wait	4	34
+1011	1.888	1.888	1.702	Yuki_2Hand_wait	4	34
+2011	1.787	1.788	-0.025	Yuki_2Hand_wait	5	34
+12	1.492	1.495	1.472	Hyejin_Bow_Wait	4	37
+1012	1.657	1.662	1.643	Hyejin_Bow_Wait	5	34
+2012	1.708	1.714	1.510	Hyejin_Bow_Wait	14	34
+13	2.242	2.101	1.716	Xiukai_Spear_wait	4	46
+1013	1.546	1.515	1.268	Xiukai_Spear_wait	7	46
+2013	1.568	1.555	1.301	Xiukai_Spear_wait	5	46
+14	1.654	1.656	1.517	Chiara_Rapier_Wait	4	36
+1014	1.727	1.732	1.526	Chiara_Rapier_Wait	5	36
+2014	1.741	1.741	1.502	Chiara_Rapier_Wait	4	36
+15	1.688	1.690	1.630	Sissela_Shriken_wait	3	33
+1015	1.684	1.684	2.822	Sissela_Shriken_wait	4	33
+2015	1.710	1.710	1.500	Sissela_Shriken_wait	4	34
+16	1.777	1.780	1.720	Silvia_Pistol_Wait	4	34
+1016	1.776	1.777	1.621	Silvia_Pistol_Wait	4	31
+2016	1.731	1.733	1.563	Silvia_Pistol_Wait	6	29
+17	1.722	1.723	1.479	Adriana_Throw_wait	4	36
+1017	1.742	1.742	1.519	Adriana_Throw_wait	5	32
+2017	1.804	1.804	1.598	Adriana_Throw_wait	5	41
+18	1.929	1.937	1.765	Shoichi_OneHandSword_Wait	6	44
+1018	1.738	1.732	1.574	Shoichi_OneHandSword_Wait	5	44
+2018	1.763	1.764	1.689	Shoichi_OneHandSword_Wait	6	44
+19	1.811	1.812	1.581	Emma_Arcana_wait	4	32
+1019	1.756	1.766	1.559	Emma_Arcana_wait	4	31
+2019	1.677	1.679	1.435	Emma_Arcana_wait	4	32
+20	1.624	1.627	1.504	Lenox_Whip_wait	4	24
+1020	1.775	1.775	1.519	Lenox_Whip_wait	3	31
+2020	1.919	1.924	1.674	Lenox_Whip_wait	4	33
+21	1.665	1.639	1.498	Rozzi_Pistol_Wait	5	35
+2021	1.664	1.664	1.503	Rozzi_Pistol_Wait	4	35
+22	1.808	1.808	1.740	Luke_Bat_wait	4	12
+1022	1.711	1.711	1.485	Luke_Bat_wait	4	14
+2022	1.814	1.815	1.572	Luke_Bat_wait	11	16
+23	1.693	1.693	1.519	Cathy_OneHandSword_wait	4	36
+1023	1.652	1.652	1.512	Cathy_OneHandSword_wait	5	36
+2023	1.713	1.714	1.515	Cathy_OneHandSword_wait	6	36
+24	1.796	1.798	1.584	Adela_Bat_wait	4	33
+1024	1.777	1.777	1.592	Adela_Bat_wait	4	34
+2024	1.780	1.777	1.546	Adela_Bat_wait	4	33
+25	2.204	1.945	1.810	Bernice_Snipe_wait	6	35
+1025	1.920	1.880	1.806	Bernice_Snipe_wait	5	35
+2025	1.674	1.681	1.581	Bernice_Snipe_wait	9	36
+26	1.785	1.787	1.640	Barbara_Pistol_wait	5	35
+1026	1.786	1.790	1.654	Barbara_Pistol_wait	5	35
+2026	1.665	1.663	1.496	Barbara_Pistol_wait	4	35
+27	1.966	1.969	1.818	Alex_Pistol_Wait	5	45
+27_shriken	1.722	1.723	1.650	Alex_Shriken_Wait	5	63
+27_tonfa	1.753	1.755	1.650	Alex_Tonfa_Wait	6	50
+27_twohandsword	1.967	1.967	1.816	Alex_TwoHandSword_Wait	5	44
+1027	1.724	1.726	1.593	Alex_Pistol_Wait	6	45
+1027_shriken	1.510	1.511	1.446	Alex_Shriken_Wait	6	64
+1027_tonfa	1.539	1.541	1.446	Alex_Tonfa_Wait	7	50
+1027_twohandsword	1.723	1.724	1.591	Alex_TwoHandSword_Wait	6	45
+28	1.794	1.794	1.599	Sua_Hammer_wait	4	35
+1028	1.819	1.820	1.641	Sua_Hammer_wait	4	35
+2028	2.005	2.005	1.619	Sua_Hammer_wait	4	34
+29	1.946	1.946	1.714	Leon_Glove_wait	4	50
+1029	1.936	1.936	1.710	Leon_Glove_wait	5	49
+2029	1.906	1.831	1.697	Leon_Glove_wait	5	49
+30	1.714	1.612	1.434	Eleven_Hammer_Wait	5	37
+1030	1.709	1.680	1.408	Eleven_Hammer_Wait	5	38
+2030	1.690	1.631	1.426	Eleven_Hammer_Wait	7	38
+31	1.803	1.804	1.630	Rio_Common_wait	2	37
+31_short	1.803	1.804	1.630	Rio_Common_wait	2	37
+1031	1.875	1.875	1.633	Rio_Common_wait	3	36
+1031_short	1.875	1.875	1.633	Rio_Common_wait	3	36
+2031	1.878	1.878	1.540	Rio_Common_wait	3	35
+2031_short	1.878	1.878	1.540	Rio_Common_wait	3	35
+32	2.037	2.037	1.846	William_Throw_wait	4	33
+1032	2.021	2.021	0.800	William_Throw_wait	4	33
+2032	1.977	1.932	1.805	William_Throw_wait	5	33
+33	1.442	1.443	1.325	Nicky_Glove_wait	5	42
+1033	1.773	1.789	1.477	Nicky_Glove_wait	2	
+2033	1.690	1.698		Nicky_Glove_wait	8	126
+34	1.702	1.715	1.554	Nathapon_Camera_Wait	4	36
+1034	1.732	1.631	1.552	Nathapon_Camera_Wait	5	36
+2034	1.877	1.877	1.686	Nathapon_Camera_Wait	4	36
+35	2.194	2.194	1.969	Jan_Tonfa_wait	5	39
+1035	1.771	1.772	1.611	Jan_Tonfa_wait	6	40
+2035	1.768	1.769	1.598	Jan_Tonfa_wait	5	39
+36	1.604	1.604	1.422	Eva_Throw_wait	4	35
+1036	1.892	1.859	1.740	Eva_Throw_wait	6	35
+2036	1.892	1.892	1.688	Eva_Throw_wait	2	
+37	1.993	1.993	1.820	Daniel_OneHandSword_wait	4	36
+1037	2.124	2.125	1.832	Daniel_OneHandSword_wait	4	36
+2037	2.013	2.013	1.819	Daniel_OneHandSword_wait	4	36
+38	1.776	1.777	1.613	Jenny_Pistol_passive_wait	4	40
+39	1.926	1.926	1.801	Camilo_Rapier_Wait	4	41
+1039	1.993	1.995	1.799	Camilo_Rapier_Wait	5	42
+2039	1.748	1.749	1.614	Camilo_Rapier_Wait	5	43
+40	1.590	1.616	1.444	Chloe_Common_wait	5	105
+1040	1.811	1.811	1.634	Chloe_Common_wait	2	159
+2040	1.819	1.749	-0.168	Chloe_Common_wait	6	37
+41	1.966	1.966	1.803	Johann_Arcana_wait	4	34
+1041	1.999	1.890	1.802	Johann_Arcana_wait	4	33
+42	1.633	1.633	1.441	Bianca_Arcana_Wait	3	33
+1042	1.723	1.723	1.484	Bianca_Arcana_Wait	3	33
+43	1.735	1.735	1.536	Celine_Throw_wait	4	35
+1043	1.822	1.822	1.545	Celine_Throw_wait	4	35
+2043	1.777	1.777	1.566	Celine_Throw_wait	4	35
+44	1.709	1.709	1.537	Echion_Common_wait	3	41
+1044	1.916	1.916	1.723	Echion_Common_wait	4	41
+2044	1.712	1.712	1.544	Echion_Common_wait	3	41
+45	1.807	1.807	1.641	Mai_Whip_Wait	4	37
+1045	1.821	1.827	1.639	Mai_Whip_Wait	3	
+2045	1.697	1.697	1.453	Mai_Whip_Wait	4	37
+46	1.710	1.710	1.544	Aiden_Twohandsword_wait	4	72
+1046	1.968	1.976	1.767	Aiden_Twohandsword_wait	5	72
+2046	1.976	1.976	1.783	Aiden_Twohandsword_wait	4	72
+47	1.763	1.763	1.700	Laura_Whip_wait	4	31
+1047	1.764	1.767	1.671	Laura_Whip_wait	5	30
+2047	1.800	1.469	1.595	Laura_Whip_wait	6	30
+48	1.553	1.554	1.356	Tia_Bat_wait	4	31
+1048	1.477	1.474	1.287	Tia_Bat_wait	4	32
+2048	1.494	1.493	1.274	Tia_Bat_wait	4	31
+49	1.813	1.813	1.614	Felix_Spear_Wait	4	43
+1049	1.827	1.717	1.738	Felix_Spear_Wait	5	42
+2049	1.621	1.621	1.444	Felix_Spear_Wait	4	42
+50	1.760	1.760	1.608	Elena_Rapier_wait	4	37
+1050	1.688	1.688	1.540	Elena_Rapier_wait	4	36
+2050	1.658	1.662	1.497	Elena_Rapier_wait	5	36
+51	1.792	1.792	1.600	Priya_Guitar_wait	4	29
+1051	1.931	1.826	1.628	Priya_Guitar_wait	11	29
+2051	1.682	1.683	1.504	Priya_Guitar_wait	4	30
+52	1.866	1.863	1.691	Adina_Arcana_Wait	4	33
+1052	1.845	1.845	1.676	Adina_Arcana_Wait	3	36
+2052	1.710	1.719	1.494	Adina_Arcana_Wait	4	36
+53	1.451	1.427	1.336	Markus_Axe_wait	5	3
+1053	1.447	1.432	1.339	Markus_Axe_wait	5	5
+2053	1.423	1.407	1.312	Markus_Axe_wait	6	4
+54	1.867	1.868	1.659	Karla_Common_wait	4	33
+1054	1.669	1.673	1.487	Karla_Common_wait	6	33
+2054	1.817	1.817	1.659	Karla_Common_wait	6	41
+55	1.549	1.491	1.356	Estelle_Axe_wait	5	38
+1055	1.490	1.490	1.322	Estelle_Axe_wait	3	37
+2055	1.491	1.510	1.389	Estelle_Axe_wait	4	38
+56	1.795	1.796	1.635	Piolo_Nunchaku_Wait	4	47
+1056	1.878	1.794	1.847	Piolo_Nunchaku_Wait	4	45
+2056	1.589	1.589	2.690	Piolo_Nunchaku_Wait	4	45
+57	1.816	1.787	1.632	Martina_Camera_wait	4	37
+1057	1.886	1.783	1.662	Martina_Camera_wait	4	37
+2057	1.744	1.745	1.576	Martina_Camera_wait	5	37
+58	1.764	1.765	1.576	Haze_Gun_wait	5	29
+58_rl	1.764	1.765	1.576	Haze_Common_wait	5	29
+58_smg	1.764	1.765	1.576	Haze_Common_wait	5	29
+2058	2.144	2.146	1.733	Haze_Gun_wait	4	30
+2058_rl	2.145	2.147	1.733	Haze_Common_wait	4	30
+2058_smg	2.145	2.147	1.733	Haze_Common_wait	4	30
+59	2.074	2.076	1.897	Isaac_Common_wait	3	
+1059	1.721	1.721	1.577	Isaac_Common_wait	5	35
+2059	2.036	2.041	-0.105	Isaac_Common_wait	6	35
+60	1.633	1.633	1.507	Tazia_Shriken_Wait	4	35
+1060	1.709	1.709	1.589	Tazia_Shriken_Wait	4	35
+2060	1.740	1.742	1.591	Tazia_Shriken_Wait	5	34
+61	1.399	1.399	1.259	Irem_Human_Throw_wait	3	78
+1061	1.745	1.746	1.570	Irem_Human_Throw_wait	4	77
+2061	1.732	1.723	1.543	Irem_Human_Throw_wait	6	78
+62	1.711	1.609	1.561	Theodore_Sniperrifle_wait	4	35
+1062	1.657	1.654	1.517	Theodore_Sniperrifle_wait	9	34
+2062	1.657	1.654	1.517	Theodore_Sniperrifle_wait	9	34
+63	1.793	1.793	1.608	Lyanh_Human_OneHandSword_wait	4	39
+63_ghost	1.659	1.366	1.465	Lyanh_Ghost_OneHandSword_wait	2	
+1063	1.773	1.578	1.605	Lyanh_Human_OneHandSword_wait	4	39
+1063_ghost	1.632	1.366	1.466	Lyanh_Ghost_OneHandSword_wait	2	
+2063	1.862	1.862	1.709	Lyanh_Human_OneHandSword_wait	5	38
+2063_ghost	1.678	1.439	1.484	Lyanh_Ghost_OneHandSword_wait	2	
+64	1.543	1.545	1.351	Vanya_Arcana_Wait	4	37
+1064	1.726	1.726	1.502	Vanya_Arcana_Wait	3	37
+2064	1.719	1.719	1.485	Vanya_Arcana_Wait	3	37
+65	1.466	1.258	1.168	Debi_TwoHandSword_Wait	2	
+65_marlene	1.509	1.509	1.381	Marlene_Dualsword_wait	1	
+1065	2.016	1.289	1.546	Debi_TwoHandSword_Wait	3	
+1065_marlene	1.563	1.563	1.548	Marlene_Dualsword_wait	1	
+2065	1.283	1.283	1.185	Debi_TwoHandSword_Wait	1	
+2065_marlene	1.576	1.577	1.398	Marlene_Dualsword_wait	2	
+66	1.800	1.800	1.631	Arda_Arcana_wait	5	37
+1066	1.820	1.799	1.651	Arda_Arcana_wait	5	37
+2066	1.807	1.808	1.631	Arda_Arcana_wait	4	36
+67	2.479	2.474	2.325	Abigail_Axe_wait	6	34
+1067	1.970	1.913	1.621	Abigail_Axe_wait	5	36
+2067	1.728	1.523	1.369	Abigail_Axe_wait	8	144
+68	1.939	1.939	1.760	Alonso_Glove_wait	4	45
+1068	1.422	1.418	0.066	Alonso_Glove_wait	6	45
+2068	1.494	1.495	1.343	Alonso_Glove_wait	4	42
+69	1.694	1.581	1.420	Leni_Pistol_Wait	6	39
+1069	1.611	0.813	1.443	Leni_Pistol_Wait	6	38
+2069	1.639	1.639	1.395	Leni_Pistol_Wait	4	42
+70	1.528	1.523	1.499	Tsubame_Shriken_Wait	6	44
+1070	1.556	1.503	1.340	Tsubame_Shriken_Wait	7	43
+2070	1.737	1.650	0.144	Tsubame_Shriken_Wait	5	45
+71	1.274	1.274	1.153	Kenneth_Axe_wait	5	46
+1071	1.638	1.639	1.493	Kenneth_Axe_wait	4	45
+2071	1.637	1.637	1.490	Kenneth_Axe_wait	4	45
+72	1.695	1.626	1.502	Katja_Snipe_Wait	5	46
+1072	1.784	1.755	1.580	Katja_Snipe_Wait	6	45
+2072	1.820	1.821	1.589	Katja_Snipe_Wait	4	46
+73	1.793	1.793	1.574	Charlotte_Arcana_Wait	3	35
+1073	1.757	1.760	1.576	Charlotte_Arcana_Wait	4	35
+2073	1.520	1.520	1.347	Charlotte_Arcana_Wait	3	35
+74	1.757	1.757	1.614	Darko_Bat_wait	4	29
+1074	1.747	1.747	1.604	Darko_Bat_wait	4	29
+2074	2.066	2.066	1.931	Darko_Bat_wait	4	29
+75	1.540	1.549	1.445	Lenore_Guitar_wait	4	39
+1075	1.866	1.866	1.724	Lenore_Guitar_wait	3	39
+2075	1.595	1.595	1.464	Lenore_Guitar_wait	3	39
+76	1.474	1.474	1.281	Garnet_Bat_Wait	4	60
+1076	1.960	1.961	1.505	Garnet_Bat_Wait	9	58
+2076	1.431	1.431	1.254	Garnet_Bat_Wait	4	60
+77	2.041	2.041	1.852	YuMin_Arcana_wait	4	39
+1077	1.736	1.740	1.579	YuMin_Arcana_wait	5	39
+2077	1.740	1.742	1.582	YuMin_Arcana_wait	5	39
+78	1.735	1.733	1.514	Hisui_2Hand_Sword01_wait	4	22
+78_sword03	1.723	1.722	1.502	Hisui_2Hand_Sword03_wait	4	19
+1078	1.468	1.467	1.288	Hisui_2Hand_Sword03_wait	4	19
+2078	1.664	1.663	1.495	Hisui_2Hand_Sword03_wait	5	19
+79	1.738	1.738	1.558	Justyna_CrossBow_wait	6	41
+1079	1.806	1.745	1.618	Justyna_CrossBow_wait	6	41
+2079	1.839	1.847	1.540	Justyna_CrossBow_wait	5	41
+80	2.145	2.145	1.991	Istvan_Spear_wait	6	71
+1080	2.117	2.117	1.878	Istvan_Spear_wait	7	70
+2080	2.125	2.125	1.966	Istvan_Spear_wait	4	71
+81	1.564	1.565	1.363	Niah_Common_Wait	5	36
+1081	1.654	1.654	1.418	Niah_Common_Wait	3	35
+2081	1.642	1.642	1.433	Niah_Common_Wait	1	
+82	1.774	1.768	1.575	Xuelin_Rapier_wait	2	
+1082	1.771	1.772	1.570	Xuelin_Rapier_wait	2	
+2082	1.754	1.755	1.560	Xuelin_Rapier_wait	3	
+83	1.955	1.955	1.743	Henry_Shriken_wait	4	30
+1083	1.947	1.947	1.739	Henry_Shriken_wait	4	30
+84	1.854	1.855	1.654	Blair_Dual_wait	3	
+84_twinblade	1.840	1.840	1.657	Blair_TwinBlade_wait	1	
+1084	1.846	1.848	1.634	Blair_Dual_wait	8	34
+1084_twinblade	1.827	1.835	1.627	Blair_TwinBlade_wait	6	38
+2084	1.673	1.576	1.481	Blair_Dual_wait	9	34
+2084_twinblade	1.650	1.564	1.478	Blair_TwinBlade_wait	7	38
+85	1.455	1.459	1.256	Mirka_Hammer_wait	3	
+1085	1.488	1.492	1.250	Mirka_Hammer_wait	3	
+86	1.301	1.301	1.231	Fenrir_Glove_wait	5	33
+1086	1.619	1.619	1.537	Fenrir_Glove_wait	4	33
+87	1.741	1.750	1.564	Coraline_Common_wait	5	36
+1087	1.613	1.613	1.466	Coraline_Common_wait	3	36
+2087	1.827	1.828	1.592	Coraline_Common_wait	2	
+88	1.768	1.762	1.594	Bihyung_Bat_wait	4	26
+1088	1.820	1.815	1.633	Bihyung_Bat_wait	4	26
+89	1.910	1.911	1.653	Craver_Pistol_Wait	6	42
+1089	1.981	1.982	1.671	Craver_Pistol_Wait	5	42
+90	1.533	1.536	1.393	Lucia_Snipe_wait	5	
+91	1.661	1.661	1.333	Seres_2Hand_wait	4	1

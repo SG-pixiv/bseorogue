@@ -104,27 +104,61 @@ def solid_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
-def anchor_of(img: Image.Image) -> tuple[float, float, float]:
+# 12-17 SG "렌더 제대로 땅에붙어있는지 확인": 땅에 닿은 무기 · 소품(매그너스 망치 · 츠바메 수박 · 니키 인형 …)이
+# 발과 같이 '땅에 닿은 칸'으로 잡혀서 발 기준점 · 그림자가 발과 무기 사이로 갔어요 (게임에서 매그너스가 발판 옆에 섬).
+# (폴더 이름, 방향) → 그 쪽 맨 끝 '땅에 닿은 덩어리'를 빼요 (덩어리가 둘 이상일 때만). 서 있기 첫 장을 눈으로 보고 정했어요
+ANCHOR_DROP = {
+    ("magnus", "front"): "left",
+    ("magnus", "back"): "right",
+    ("magnus_s1", "front"): "left",
+    ("magnus_s1", "back"): "right",
+    ("tsubame_s2", "back"): "left",
+    ("nicky_s2", "front"): "right",
+    ("alonso_s1", "front"): "right",
+    ("eleven_s2", "back"): "right",
+    ("adela_s2", "front"): "left",
+    ("darko", "front"): "right",
+    ("darko_s1", "front"): "right",
+    ("darko_s2", "front"): "right",
+}
+
+
+def anchor_of(img: Image.Image, drop: str = "") -> tuple[float, float, float]:
     """서 있기 첫 장의 발 기준점 (렌더 픽셀): 발 가운데 x, 발이 땅에 닿는 가운데 y, 발 폭.
     12-10 SG "렌더링된 모델이 좀 붕 떠있는거처럼 보이는 문제": 예전에는 가장 아래 픽셀(앞발 끝)을 기준으로
     그림자를 그 아래까지 깔아서, 비스듬히 내려다보는 그림에서 뒷발 · 몸이 그림자 위에 떠 보였어요.
     맨 아래 15% 띠에서 칸(세로줄)마다 가장 아래 픽셀을 보고, 띠 아래쪽 절반까지 내려온 칸(= 땅에 닿은 발)들의
-    가장 앞 · 가장 뒤 가운데를 땅 높이로 써요 (두 발 · 네 발이 앞뒤로 벌어져 있어도 그 가운데)"""
-    a = np.asarray(img.getchannel("A"))
-    box = solid_bbox(a)
-    if box is None:
-        return img.width / 2, img.height * 0.88, img.width * 0.1
-    _, y0, _, y1 = box
-    band = max(2, round((y1 - y0) * 0.15))
-    top = y1 - band
-    region = a[top:y1] > SOLID
-    cols = np.nonzero(region.any(axis=0))[0]
-    # 칸마다 가장 아래 픽셀 (띠 안 줄 번호)
-    bottoms = band - 1 - np.argmax(region[::-1, cols], axis=0)
-    feet = cols[bottoms >= band // 2]
-    feet_bottoms = bottoms[bottoms >= band // 2]
-    if len(feet) == 0:
-        feet, feet_bottoms = cols, bottoms
+    가장 앞 · 가장 뒤 가운데를 땅 높이로 써요 (두 발 · 네 발이 앞뒤로 벌어져 있어도 그 가운데).
+    drop = "left" · "right" (ANCHOR_DROP): 땅에 닿은 칸을 덩어리(키의 6% 넘게 떨어지면 다른 덩어리)로 나눠 그 쪽 맨 끝
+    덩어리(무기 · 소품)를 빼요. 덩어리가 하나뿐이면(방망이 끝처럼 발보다 낮은 것만 띠에 들어옴) 그 칸들을 지우고 다시 봐요 (3번까지)"""
+    a = np.asarray(img.getchannel("A")).copy()
+    for _ in range(4):
+        box = solid_bbox(a)
+        if box is None:
+            return img.width / 2, img.height * 0.88, img.width * 0.1
+        _, y0, _, y1 = box
+        band = max(2, round((y1 - y0) * 0.15))
+        top = y1 - band
+        region = a[top:y1] > SOLID
+        cols = np.nonzero(region.any(axis=0))[0]
+        # 칸마다 가장 아래 픽셀 (띠 안 줄 번호)
+        bottoms = band - 1 - np.argmax(region[::-1, cols], axis=0)
+        feet = cols[bottoms >= band // 2]
+        feet_bottoms = bottoms[bottoms >= band // 2]
+        if len(feet) == 0:
+            feet, feet_bottoms = cols, bottoms
+        if not drop:
+            break
+        cuts = np.nonzero(np.diff(feet) > max(3, (y1 - y0) * 0.06))[0]
+        if len(cuts) > 0:
+            keep = slice(cuts[0] + 1, None) if drop == "left" else slice(None, cuts[-1] + 1)
+            feet, feet_bottoms = feet[keep], feet_bottoms[keep]
+            break
+        # 덩어리 하나 = 띠에 무기 끝만: 그 칸들(과 바깥쪽)을 지우고 다시
+        if drop == "left":
+            a[:, : int(feet.max()) + 2] = 0
+        else:
+            a[:, int(feet.min()) - 1 :] = 0
     left, right = int(feet.min()), int(feet.max()) + 1
     ground = top + (int(feet_bottoms.max()) + int(feet_bottoms.min())) / 2 + 1
     return (left + right) / 2, float(ground), float(right - left)
@@ -171,12 +205,36 @@ def pack(pieces: list[Image.Image | None], width: int = ATLAS_W) -> tuple[list[t
     return spots, y + row_h + PAD
 
 
+# 12-17 SG "닭이랑 기타 야생동물들 렌더링 확인": 날아 있는 동물은 서 있기 첫 장 맨 아래가 땅이 아니에요.
+# 박쥐는 땅에서 0.56 m 떠 있어서(glb 서 있기 자세) 발 기준점 · 그림자를 몸 밑에 두면 쓰러질 때 · 덮칠 때 땅 밑으로
+# 키의 1.3 배까지 들어갔어요 → 이 자리 마지막 장(땅에 누운 모습)의 땅 높이를 기준점으로 (가로 가운데는 서 있기 그대로)
+GROUND_SLOT = {"wild_bat": "death"}
+
+
+def ground_y_of(render: Path, view: str, slot: str) -> float | None:
+    """그 자리 마지막 장에서 땅에 닿은 높이 (렌더 픽셀, anchor_of 와 같은 방법)"""
+    files = sorted((render / view / slot).glob("[0-9][0-9].png"))
+    if not files:
+        return None
+    return anchor_of(Image.open(files[-1]).convert("RGBA"))[1]
+
+
 def pack_view(
-    render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float = 1.0
+    render: Path,
+    view: str,
+    slots: list[tuple[str, int]],
+    k: float,
+    height: float = 1.0,
+    ground_slot: str = "",
+    drop: str = "",
 ) -> tuple[Image.Image, dict]:
     scale = k * VIEW_H[view] * height / RENDER_UNIT
     idle0 = Image.open(render / view / "idle" / "00.png").convert("RGBA")
-    ax, ay, foot_w = anchor_of(idle0)
+    ax, ay, foot_w = anchor_of(idle0, drop)
+    if ground_slot:
+        gy = ground_y_of(render, view, ground_slot)
+        if gy is not None and gy > ay:
+            ay = gy
     ax, ay = ax * scale, ay * scale
     shadow_w = min(64, max(20, foot_w * scale / k + 10)) * k
     pieces: list[Image.Image | None] = []
@@ -220,9 +278,18 @@ def pack_view(
 MIN_FIT_K = 3.0
 
 
-def pack_fit(render: Path, view: str, slots: list[tuple[str, int]], k: float, height: float, fit: bool):
+def pack_fit(
+    render: Path,
+    view: str,
+    slots: list[tuple[str, int]],
+    k: float,
+    height: float,
+    fit: bool,
+    ground_slot: str = "",
+    drop: str = "",
+):
     """--fit: 4096 을 넘으면 넘친 만큼 k 를 낮춰(0.25 칸) 다시 묶어요. 3 아래로는 안 내려가요"""
-    sheet, data = pack_view(render, view, slots, k, height)
+    sheet, data = pack_view(render, view, slots, k, height, ground_slot, drop)
     tries = 0
     while fit and (sheet.height > MAX_SIDE or sheet.width > MAX_SIDE) and k > MIN_FIT_K and tries < 8:
         ratio = math.sqrt(0.94 * MAX_SIDE * MAX_SIDE / (sheet.width * sheet.height))
@@ -230,7 +297,7 @@ def pack_fit(render: Path, view: str, slots: list[tuple[str, int]], k: float, he
         if nk >= k:
             nk = max(MIN_FIT_K, k - 0.25)
         k = nk
-        sheet, data = pack_view(render, view, slots, k, height)
+        sheet, data = pack_view(render, view, slots, k, height, ground_slot, drop)
         tries += 1
     return sheet, data
 
@@ -240,7 +307,12 @@ def pack_job(job: dict) -> dict:
     render, view, label = Path(job["render"]), job["view"], job["label"]
     out = Path(job["out"])
     t = time.time()
-    sheet, data = pack_fit(render, view, job["slots"], job["k"], job["height"], job["fit"])
+    name = job["name"].lower()
+    # 무기 모습(forms) 그림은 기본과 무기가 달라서 고르지 않아요 (label 이 방향 그대로일 때만)
+    drop = ANCHOR_DROP.get((name, view), "") if label == view else ""
+    sheet, data = pack_fit(
+        render, view, job["slots"], job["k"], job["height"], job["fit"], GROUND_SLOT.get(name, ""), drop
+    )
     res = {"code": job["code"], "name": job["name"], "label": label, "i": job["i"], "n": job["n"]}
     if sheet.height > MAX_SIDE or sheet.width > MAX_SIDE:
         # 폭을 다 넓혀도 4096 을 넘으면 그림이 잘못된 것 (12-10 헤이즈 진화 1 뒤 3089x15842: 큰 물건이 같이 그려짐)
