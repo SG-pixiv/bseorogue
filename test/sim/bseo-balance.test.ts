@@ -27,6 +27,7 @@ import { BSEO_CHARACTERS, bseoCharacter } from "#data/bseorogue/roster";
 import { setRunTier } from "#data/bseorogue/tiers";
 import { allMoves } from "#data/data-lists";
 import { PokemonMove } from "#data/moves/pokemon-move";
+import { BattleStyle } from "#enums/battle-style";
 import { BattleType } from "#enums/battle-type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
@@ -35,10 +36,36 @@ import { MoveUseMode } from "#enums/move-use-mode";
 import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon, PlayerPokemon } from "#field/pokemon";
+import type { Modifier } from "#modifiers/modifier";
+import {
+  AddPokeballModifierType,
+  AllPokemonLevelIncrementModifierType,
+  AttackTypeBoosterModifierType,
+  BaseStatBoosterModifierType,
+  BerryModifierType,
+  EvolutionItemModifierType,
+  ExpBoosterModifierType,
+  FormChangeItemModifierType,
+  FusePokemonModifierType,
+  getPlayerShopModifierTypeOptionsForWave,
+  type ModifierType,
+  type ModifierTypeOption,
+  PokemonExpBoosterModifierType,
+  PokemonHeldItemModifierType,
+  PokemonHpRestoreModifierType,
+  PokemonLevelIncrementModifierType,
+  PokemonModifierType,
+  PokemonMoveModifierType,
+  PokemonReviveModifierType,
+  RememberMoveModifierType,
+  TempStatStageBoosterModifierType,
+  TmModifierType,
+} from "#modifiers/modifier-type";
 import type { CommandPhase } from "#phases/command-phase";
 import { GameManager } from "#test/framework/game-manager";
 import { PromptHandler } from "#test/helpers/prompt-handler";
 import type { PartyUiHandler } from "#ui/party-ui-handler";
+import { getBiomeName } from "#utils/common";
 import fs from "node:fs";
 import Phaser from "phaser";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -52,7 +79,31 @@ const WAVES = (process.env.BSEO_SIM_WAVES ?? "5,8,10,13,15,18,20,25,28,30,35,38,
 const RUNS = Number(process.env.BSEO_SIM_RUNS ?? 2);
 const OUT = process.env.BSEO_SIM_OUT ?? "/tmp/bseo-sim.jsonl";
 const MAX_TURNS = 80;
-const MODE = (process.env.BSEO_SIM_MODE ?? "wave") as "wave" | "block";
+const MODE = (process.env.BSEO_SIM_MODE ?? "wave") as "wave" | "block" | "run";
+/**
+ * 12-17 SG "체력이 중요해 … 한번이기고 끝이아니라": run = 1웨이브부터 50웨이브까지 한 판을 이어서 (체력 · 쓰러짐 · 경험치 ·
+ * 진화 · 10웨이브마다 전체 회복은 게임 그대로). 보상도 실제로 골라요 (pickReward). 구간 모드는 보상을 안 받아요
+ */
+const REWARDS = MODE === "run";
+/**
+ * 한 판 모드에서 앞에 세울 실험체를 바꾸기 (BSEO_SIM_ROTATE=1): 경험치는 싸운 실험체만 받아서 맨 앞만 크고 뒤 2명이 처져요.
+ * 야생 웨이브 시작에 게임이 묻는 '실험체를 바꿀까요?'(CheckSwitchPhase)에 '예'로 답해서 바꿔요 (리더 팀 웨이브는 묻지 않아요).
+ * 리더(X8) · 보스(X0) 가 가까운 X7 ~ X0 에는 레벨이 가장 높은 실험체, 그 밖에는 레벨이 가장 낮고 체력 60% 넘는 실험체
+ */
+const ROTATE = process.env.BSEO_SIM_ROTATE === "1";
+
+/** 이번 웨이브 맨 앞에 세울 실험체의 파티 자리 (ROTATE) */
+function wantedLead(wave: number): number {
+  const party = globalScene.getPlayerParty();
+  const alive = party.filter(p => !p.isFainted());
+  const big = wave % 10 >= 7 || wave % 10 === 0;
+  const healthy = alive.filter(p => p.getHpRatio() >= 0.6);
+  const pool = healthy.length > 0 ? healthy : alive;
+  const lead = big
+    ? [...pool].sort((a, b) => b.level - a.level || b.getHpRatio() - a.getHpRatio())[0]
+    : [...pool].sort((a, b) => a.level - b.level || b.getHpRatio() - a.getHpRatio())[0];
+  return lead ? party.indexOf(lead) : 0;
+}
 /** 구간 모드: 웨이브가 바뀔 때마다 살아 있는 내 실험체 체력을 최대 체력의 이만큼 채워요 (보상 상처약 · 나무열매 대신, 0 = 없음) */
 const HEAL = Number(process.env.BSEO_SIM_HEAL ?? 0);
 /** 구간 모드에서 돌릴 구간 (1 = 1~10웨이브 … 5 = 41~50웨이브), 빈칸이면 전부 */
@@ -117,6 +168,14 @@ interface Result {
   /** 멈춘 단계 이름 · 그때 UI 모드 · 내 파티 체력 */
   endPhase?: string;
   waveLog?: [number, number, number, number][];
+  /** 한 판 모드: [웨이브, 아이템, 누구에게] (상점에서 산 것은 아이템 이름 앞에 '상점') */
+  items?: [number, string, string][];
+  /** 한 판 모드: 지역이 바뀐 웨이브와 지역 이름 */
+  route?: [number, string][];
+  /** 한 판 모드: 웨이브를 시작할 때 실험체마다 체력 % (쓰러짐 = 0) */
+  hpLog?: [number, number[]][];
+  /** 한 판 모드: 웨이브마다 싸운 실험체 이름 · 레벨 (전투가 끝날 때 맨 앞) */
+  leads?: [number, string][];
   /** 첫 턴 예상 피해 (스킬마다, 상대 최대 체력 대비 %) · 상대 능력 */
   preview?: string;
   /** 내가 고른 스킬 순서 (처음 12개) */
@@ -173,6 +232,135 @@ function pickMove(me: PlayerPokemon, foe: EnemyPokemon, buffed: Set<number>): { 
     buffed.add(moves[best].moveId);
   }
   return { pos: best, ppOut };
+}
+
+/** 보상 화면 단계 (안 보이는 칸을 그대로 써요: 보상 목록 · 고른 것 적용) */
+interface RewardPhase {
+  typeOptions: ModifierTypeOption[];
+  applyModifier(modifier: Modifier, cost?: number, playSound?: boolean): void;
+}
+
+/** 실험체 칸을 고르는 아이템 중 자동 전투가 대신 못 고르는 것 (기술 · 기술 머신 · 진화 · 합체 — 화면에서 기술을 골라야 해요) */
+function needsMoveChoice(t: ModifierType): boolean {
+  return (
+    t instanceof PokemonMoveModifierType
+    || t instanceof TmModifierType
+    || t instanceof RememberMoveModifierType
+    || t instanceof EvolutionItemModifierType
+    || t instanceof FormChangeItemModifierType
+    || t instanceof FusePokemonModifierType
+  );
+}
+
+/** 그 아이템을 받을 수 있는 실험체 (selectFilter 가 막지 않는) */
+function canTake(t: PokemonModifierType, p: PlayerPokemon): boolean {
+  return !t.selectFilter?.(p);
+}
+
+/**
+ * 보상 고르기 (12-17 한 판 모드). 사람이 할 법한 단순한 규칙:
+ * 1. 누가 체력 절반 아래면 상점에서 회복약을 사요 (돈이 되는 만큼, 두 번까지). 쓰러진 실험체가 있으면 부활도
+ * 2. 무료 보상 하나: 쓰러진 실험체가 있으면 부활 100 > 체력 절반 아래가 있으면 회복약 90 > 경험치 나눔 85 · 경험치 부적 80 >
+ *    전체 레벨업 78 · 이상한 사탕(레벨 낮은 실험체) 75 > 공격 · 능력치 물건(맨 앞) 60 > 지닌 물건 55 > 열매 35 > 강화제 30 >
+ *    그 밖 25 > 필요 없는 회복약 15 > 볼 10. 기술 · 진화 · 합체처럼 화면에서 더 골라야 하는 건 안 골라요
+ * 돌려줌: 고른 게 있으면 true (없으면 화면에서 '안 받기')
+ */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 자동 전투 도구 — 보상 규칙이 한곳에 모여 있는 편이 읽기 쉬워요
+function pickReward(phase: RewardPhase, items: [number, string, string][]): boolean {
+  const wave = globalScene.currentBattle.waveIndex;
+  const party = globalScene.getPlayerParty();
+  const alive = () => party.filter(p => !p.isFainted());
+  const lowest = () => [...alive()].sort((a, b) => a.getHpRatio() - b.getHpRatio())[0];
+  const fainted = () => party.find(p => p.isFainted());
+  // 1. 상점
+  const shop = getPlayerShopModifierTypeOptionsForWave(wave, globalScene.getWaveMoneyAmount(1));
+  for (let k = 0; k < 2; k++) {
+    const down = fainted();
+    const lo = lowest();
+    let want: ModifierTypeOption | undefined;
+    if (down) {
+      want = shop.find(o => o.type instanceof PokemonReviveModifierType && globalScene.money >= o.cost);
+    } else if (lo && lo.getHpRatio() < 0.5) {
+      want = shop.find(
+        o =>
+          o.type instanceof PokemonHpRestoreModifierType
+          && !(o.type instanceof PokemonReviveModifierType)
+          && globalScene.money >= o.cost,
+      );
+    }
+    const target = down ?? lo;
+    if (!want || !target || !canTake(want.type as PokemonModifierType, target)) {
+      break;
+    }
+    const m = (want.type as PokemonModifierType).newModifier(target);
+    if (!m) {
+      break;
+    }
+    phase.applyModifier(m, want.cost, false);
+    items.push([wave, `상점 ${want.type.id}|${want.type.name} (${want.cost})`, target.name]);
+  }
+  // 2. 무료 보상
+  const lead = alive()[0];
+  const lowestLevel = () => [...alive()].sort((a, b) => a.level - b.level)[0];
+  let best: { score: number; opt: ModifierTypeOption; target: PlayerPokemon | undefined } | null = null;
+  for (const opt of phase.typeOptions ?? []) {
+    const t = opt.type;
+    if (!t || needsMoveChoice(t)) {
+      continue;
+    }
+    let score = 25;
+    let target: PlayerPokemon | undefined;
+    const give = (p: PlayerPokemon | undefined, s: number) => {
+      target = p && t instanceof PokemonModifierType && canTake(t, p) ? p : undefined;
+      score = target ? s : -1;
+    };
+    if (t instanceof PokemonReviveModifierType) {
+      give(fainted(), 100);
+    } else if (t instanceof PokemonHpRestoreModifierType) {
+      const lo = lowest();
+      give(lo, lo && lo.getHpRatio() < 0.5 ? 90 : 15);
+    } else if (t instanceof ExpBoosterModifierType || t.id === "EXP_SHARE") {
+      score = party.length > 1 && t.id === "EXP_SHARE" ? 85 : 80;
+    } else if (t instanceof PokemonLevelIncrementModifierType) {
+      give(lowestLevel(), 75);
+    } else if (t instanceof AllPokemonLevelIncrementModifierType) {
+      score = 78;
+    } else if (t instanceof AttackTypeBoosterModifierType || t instanceof BaseStatBoosterModifierType) {
+      give(lead, 60);
+    } else if (t instanceof BerryModifierType) {
+      give(lowest(), 35);
+    } else if (t instanceof PokemonHeldItemModifierType || t instanceof PokemonExpBoosterModifierType) {
+      give(t instanceof PokemonExpBoosterModifierType ? lowestLevel() : lead, 55);
+    } else if (t instanceof TempStatStageBoosterModifierType) {
+      score = 30;
+    } else if (t instanceof AddPokeballModifierType) {
+      score = 10;
+    } else if (t instanceof PokemonModifierType) {
+      give(
+        alive().find(p => canTake(t, p)),
+        30,
+      );
+    }
+    if (score >= 0 && (!best || score > best.score)) {
+      best = { score, opt, target };
+    }
+  }
+  if (!best) {
+    return false;
+  }
+  const t = best.opt.type;
+  let m: Modifier | null = null;
+  if (!(t instanceof PokemonModifierType)) {
+    m = t.newModifier();
+  } else if (best.target) {
+    m = t.newModifier(best.target);
+  }
+  if (!m) {
+    return false;
+  }
+  items.push([wave, `${t.id}|${t.name}`, best.target?.name ?? "파티"]);
+  phase.applyModifier(m, -1, false);
+  return true;
 }
 
 /**
@@ -233,6 +421,10 @@ async function fight(
     return id;
   });
   await game.classicMode.startBattle(...(species as [SpeciesId]));
+  if (ROTATE) {
+    // 테스트 기본 설정은 '고정'(SET)이라 웨이브 시작에 '바꿀까요?'를 안 물어요 → 게임 기본처럼 '교체'(SWITCH)
+    game.settings.battleStyle(BattleStyle.SWITCH);
+  }
   globalScene.getPlayerParty().forEach((p, i) => {
     p.moveset = chars[i].skills.filter(k => k.level <= level).map(k => new PokemonMove(k.move));
   });
@@ -273,6 +465,13 @@ async function fight(
   const waveLog: [number, number, number, number][] = [];
   const used = new Set<number>([0]);
   // UI 를 기다리는 단계에 대신 답하기
+  const rewarded = new WeakSet<object>();
+  let pendingLead = 0;
+  const items: [number, string, string][] = [];
+  const route: [number, string][] = [];
+  const hpLog: [number, number[]][] = [];
+  const leads: [number, string][] = [];
+  let lastBiome = -2;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: 자동 전투 도구 — 단계 · UI 마다 대답 (한곳에 모아 둬요)
   const timer = setInterval(() => {
     const phase = pm.getCurrentPhase();
@@ -292,9 +491,22 @@ async function fight(
       res.ppOut ||= ppOut;
       picks.push(me.getMoveset()[pos] ? allMoves[me.getMoveset()[pos].moveId].name : "?");
       (phase as CommandPhase).handleCommand(Command.FIGHT, pos, MoveUseMode.NORMAL);
+    } else if (name === "CheckSwitchPhase" && ui.mode === UiMode.CONFIRM) {
+      // 야생 웨이브 시작: '바꿀까요?' — ROTATE 면 원하는 실험체가 맨 앞이 아닐 때만 '예'
+      const want = ROTATE ? wantedLead(globalScene.currentBattle.waveIndex) : 0;
+      if (want > 0) {
+        pendingLead = want;
+        handler.processInput(Button.ACTION);
+      } else {
+        handler.processInput(Button.CANCEL);
+      }
     } else if (name === "SwitchPhase" && ui.mode === UiMode.PARTY) {
       const party = globalScene.getPlayerParty();
-      const slot = party.findIndex((p, i) => i > 0 && !p.isFainted());
+      const slot =
+        pendingLead > 0 && !party[pendingLead]?.isFainted()
+          ? pendingLead
+          : party.findIndex((p, i) => i > 0 && !p.isFainted());
+      pendingLead = 0;
       if (slot > 0) {
         used.add(globalScene.getPlayerParty()[slot].id);
         const h = handler as PartyUiHandler;
@@ -303,13 +515,21 @@ async function fight(
         h.processInput(Button.ACTION);
       }
     } else if (name === "SelectModifierPhase" && ui.mode === UiMode.MODIFIER_SELECT) {
+      if (REWARDS && !rewarded.has(phase)) {
+        rewarded.add(phase);
+        const f = globalScene.getPlayerField()[0];
+        leads.push([globalScene.currentBattle.waveIndex, f ? `${f.name} Lv${f.level}` : "?"]);
+        if (pickReward(phase as unknown as RewardPhase, items)) {
+          return;
+        }
+      }
       handler.processInput(Button.CANCEL); // 보상 안 받기
     } else if (name === "SelectModifierPhase" && ui.mode === UiMode.CONFIRM) {
       handler.processInput(Button.ACTION); // '정말 안 받을까요?' → 예
     } else if (ui.mode === UiMode.CONFIRM) {
       handler.processInput(Button.CANCEL);
-    } else if (ui.mode === UiMode.TARGET_SELECT) {
-      handler.processInput(Button.ACTION);
+    } else if (ui.mode === UiMode.TARGET_SELECT || ui.mode === UiMode.OPTION_SELECT) {
+      handler.processInput(Button.ACTION); // 대상 · 다음 지역은 첫 번째
     }
   }, 2);
   // 같은 단계에서 15초 넘게 못 나가면 멈춘 것: 단계 · UI 를 적고 끝내요 (멈춘 채 돌면 메모리가 5GB 넘게 불어나요)
@@ -343,6 +563,12 @@ async function fight(
           const pp = globalScene.getPlayerParty();
           const hp = pp.reduce((a, p) => a + p.hp, 0) / pp.reduce((a, p) => a + p.getMaxHp(), 0);
           waveLog.push([wv, Math.round(hp * 100), 0, Math.max(...pp.map(p => p.level))]);
+          hpLog.push([wv, pp.map(p => Math.round(p.getHpRatio() * 100))]);
+          const biome = globalScene.arena?.biomeId ?? -1;
+          if (biome !== lastBiome) {
+            lastBiome = biome;
+            route.push([wv, getBiomeName(biome)]);
+          }
         }
         if (name === "GameOverPhase") {
           return true;
@@ -368,7 +594,7 @@ async function fight(
         await pi.run(phase);
         return false;
       },
-      { interval: 0, timeout: 240_000 },
+      { interval: 0, timeout: blockEnd && blockEnd - wave > 10 ? 3_600_000 : 240_000 },
     );
   } catch (e) {
     res.error = String(e).slice(0, 200);
@@ -386,6 +612,22 @@ async function fight(
     res.win = res.win && res.reached >= blockEnd;
     res.waveLog = waveLog;
     res.level = Math.max(...globalScene.getPlayerParty().map(p => p.level));
+    if (REWARDS) {
+      res.items = items;
+      res.route = route;
+      res.hpLog = hpLog;
+      res.leads = leads;
+      res.moves = globalScene
+        .getPlayerParty()
+        .map(
+          p =>
+            `${p.name} Lv${p.level}: ${p
+              .getMoveset()
+              .map(m => allMoves[m.moveId].name)
+              .join("/")}`,
+        )
+        .join(" | ");
+    }
   }
   res.fainted = party.filter(p => p.isFainted()).length;
   res.used = Math.max(1, party.filter(p => p.isFainted() || p.hp < p.getMaxHp() || p.isActive(true)).length);
@@ -407,6 +649,53 @@ describe.skipIf(!ON)("블서로그 자동 전투 (BSEO_SIM)", () => {
   beforeAll(() => {
     phaserGame = new Phaser.Game({ type: Phaser.HEADLESS });
   });
+
+  it.runIf(MODE === "run")(
+    "한 판 (1 ~ 50웨이브를 이어서, 체력 · 경험치 · 보상 그대로)",
+    async () => {
+      // BSEO_SIM_PARTIES="5,37,50;1,12,41" 처럼 파티를 직접, 없으면 BSEO_SIM_CODES 마다 역할군이 다른 동료 2명
+      const parties = (process.env.BSEO_SIM_PARTIES ?? "")
+        .split(";")
+        .filter(Boolean)
+        .map(g => g.split(",").map(Number));
+      const list =
+        parties.length > 0
+          ? parties
+          : (CODES.length > 0 ? CODES : BSEO_CHARACTERS.filter(c => c.playable).map(c => c.erCode)).map(c => [
+              c,
+              ...partners(c, PARTY_SIZE[PARTY]),
+            ]);
+      for (const party of list) {
+        for (let run = 0; run < RUNS; run++) {
+          let r: Result;
+          try {
+            r = await fight(phaserGame, party, 1, run, BSEO.classicFinalWave, 5);
+          } catch (e) {
+            r = {
+              code: party[0],
+              party,
+              wave: 1,
+              run,
+              level: 5,
+              win: false,
+              turns: 0,
+              timeout: false,
+              hpLeft: 0,
+              used: 0,
+              fainted: 0,
+              enemy: "",
+              battleType: "",
+              ppOut: false,
+              error: String(e).slice(0, 200),
+            };
+          }
+          fs.appendFileSync(OUT, `${JSON.stringify({ mode: "run", ...r })}\n`);
+        }
+      }
+      expect(true).toBe(true);
+    },
+    86_400_000,
+  );
 
   it.runIf(MODE === "block")(
     "구간마다 (10웨이브씩 이어서) 끝까지 가는지",
