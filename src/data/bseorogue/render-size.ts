@@ -198,3 +198,20 @@ export const BSEO_RENDER_SIZE: Readonly<Record<number, number>> = {
   90: 0.862,
   91: 1.123,
 };
+
+/**
+ * 변신 모습 · 스킨 그림에 더 곱할 배율 (12-17): 그 그림도 서 있기 키(큰 칼 · 악령 손 포함)를 같은 높이로 렌더해서
+ * 1 m 가 기본 그림과 같은 크기가 되게 (서 있기 키 ÷ 기본 그림 서 있기 키). 열쇠 "<렌더 번호>" (스킨) · "<렌더 번호>_<모습>", 없으면 1
+ */
+export const BSEO_RENDER_FORM_SIZE: Readonly<Record<string, number>> = {
+  "1063": 0.989,
+  "1063_ghost": 0.91,
+  "2063": 1.038,
+  "2063_ghost": 0.936,
+  "63_ghost": 0.925,
+  "1065": 1.375,
+  "1065_marlene": 1.066,
+  "2065": 0.875,
+  "2065_marlene": 1.075,
+  "65_marlene": 1.029,
+};

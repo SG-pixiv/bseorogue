@@ -1,0 +1,13 @@
+name	idle_h	core_h	head_z	idle_action	shown
+65	1.466	1.258	1.168	Debi_TwoHandSword_Wait	2
+65_marlene	1.509	1.509	1.381	Marlene_Dualsword_wait	1
+63	1.793	1.793	1.608	Lyanh_Human_OneHandSword_wait	4
+63_ghost	1.659	1.366	1.465	Lyanh_Ghost_OneHandSword_wait	2
+1065	2.016	1.289	1.546	Debi_TwoHandSword_Wait	3
+1065_marlene	1.563	1.563	1.548	Marlene_Dualsword_wait	1
+2065	1.283	1.283	1.185	Debi_TwoHandSword_Wait	1
+2065_marlene	1.576	1.577	1.398	Marlene_Dualsword_wait	2
+1063	1.773	1.578	1.605	Lyanh_Human_OneHandSword_wait	4
+1063_ghost	1.632	1.366	1.466	Lyanh_Ghost_OneHandSword_wait	2
+2063	1.862	1.862	1.709	Lyanh_Human_OneHandSword_wait	5
+2063_ghost	1.678	1.439	1.484	Lyanh_Ghost_OneHandSword_wait	2

@@ -8,6 +8,8 @@
   head_z  쉬는 자세 머리 뼈 높이 (발 기준)
 쓰는 법: blender -b --factory-startup --python measure_heights.py -- [이름 …]   (없으면 렌더가 있는 실험체 전부)
 결과: E:\\er-render\\tmp\\heights-1211.tsv
+12-17 변신 모습 · 스킨: 이름 대신 "표=렌더 폴더" (예: 65_marlene=E:\\er-render\\debimarlene\\render\\forms\\marlene)
+  → 결과 E:\\er-render\\tmp\\heights-forms.tsv (render_size.py 가 BSEO_RENDER_FORM_SIZE 로)
 """
 import os
 import re
@@ -25,11 +27,12 @@ names = argv or sorted(
     if os.path.exists(os.path.join(ROOT, d, "render", "_model.glb"))
     and os.path.exists(os.path.join(ROOT, d, "render", "actions.txt"))
 )
-out = os.path.join(ROOT, "tmp", "heights-1211.tsv")
+out = os.path.join(ROOT, "tmp", "heights-forms.tsv" if any("=" in a for a in argv) else "heights-1211.tsv")
 rows = ["name\tidle_h\tcore_h\thead_z\tidle_action\tshown"]
 frame_ignore = getattr(R, "FRAME_IGNORE", {}) or {}
 for i, name in enumerate(names, 1):
-    d = os.path.join(ROOT, name, "render")
+    name, _, given = name.partition("=")
+    d = given or os.path.join(ROOT, name, "render")
     try:
         idle_name, hidden = "", set()
         with open(os.path.join(d, "actions.txt"), encoding="utf-8-sig") as f:

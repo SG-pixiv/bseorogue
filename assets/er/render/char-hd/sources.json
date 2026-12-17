@@ -773,10 +773,22 @@
   "k": 5.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "1063_back_ghost": {
+  "name": "lyanh_s1",
+  "frames": 66,
+  "k": 4.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "1063_front": {
   "name": "lyanh_s1",
   "frames": 82,
   "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1063_front_ghost": {
+  "name": "lyanh_s1",
+  "frames": 66,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1064_back": {
@@ -788,6 +800,30 @@
  "1064_front": {
   "name": "vanya_s1",
   "frames": 78,
+  "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1065_back": {
+  "name": "debimarlene_s1",
+  "frames": 64,
+  "k": 5.25,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1065_back_marlene": {
+  "name": "debimarlene_s1",
+  "frames": 68,
+  "k": 5.25,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1065_front": {
+  "name": "debimarlene_s1",
+  "frames": 64,
+  "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "1065_front_marlene": {
+  "name": "debimarlene_s1",
+  "frames": 68,
   "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -1937,10 +1973,22 @@
   "k": 4.5,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "2063_back_ghost": {
+  "name": "lyanh_s2",
+  "frames": 66,
+  "k": 4.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "2063_front": {
   "name": "lyanh_s2",
   "frames": 82,
   "k": 5.5,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2063_front_ghost": {
+  "name": "lyanh_s2",
+  "frames": 66,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2064_back": {
@@ -1952,6 +2000,30 @@
  "2064_front": {
   "name": "vanya_s2",
   "frames": 78,
+  "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2065_back": {
+  "name": "debimarlene_s2",
+  "frames": 64,
+  "k": 5.25,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2065_back_marlene": {
+  "name": "debimarlene_s2",
+  "frames": 68,
+  "k": 4.75,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2065_front": {
+  "name": "debimarlene_s2",
+  "frames": 64,
+  "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "2065_front_marlene": {
+  "name": "debimarlene_s2",
+  "frames": 68,
   "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },

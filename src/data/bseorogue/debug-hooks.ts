@@ -81,10 +81,10 @@ export const bseoDebug = {
   },
   /**
    * 내 자리를 그 실험체로 바꾸고 Q W E R 을 기술로 (12-11 스킬 변경안 브라우저 확인, skill_mech_check.py).
-   * 상대는 쓰러지지 않게 체력을 크게 (enemyHp 배)
+   * 상대는 쓰러지지 않게 체력을 크게 (enemyHp 배). species: 스킨 진화 종(SpeciesId)으로 (12-17 form_check.py)
    */
-  async skills(code: number, enemyHp = 20): Promise<string> {
-    const name = await bseoDebug.setSpecies(true, code);
+  async skills(code: number, enemyHp = 20, species?: number): Promise<string> {
+    const name = await bseoDebug.setSpecies(true, species ?? code);
     const me = fieldPokemon(true);
     const enemy = fieldPokemon(false);
     if (!me || !SKILL_MOVES[code]) {
