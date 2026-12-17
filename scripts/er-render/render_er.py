@@ -94,8 +94,16 @@ def parse_args():
         "still-only": "0",
         "pick-turn": "28",
         "pick-yaw": "",
+        # 12-17 SG "상대팀으로 나오는 실험체들이 제대로 앞을 보고 있는지 (얼굴이 보이는지)": 앞모습(상대 자리) 카메라 yaw.
+        # 빈칸 = 35° 그대로, 숫자 = 그 각도, auto = 서 있기 첫 장 얼굴이 35° 카메라에서 70° 넘게 돌아가 있으면
+        # 얼굴 방향 기준으로 35° 자리 (보통 실험체가 정면을 볼 때와 같은 모습)
+        "front-yaw": "",
         # 12-17 SG "이안도 변신 전 후 모습이 있어 R 을 통해 변하게": 몸 모델 파일 이름 정규식 (예: Ghost → Lyanh_Ghost)
         "body": "",
+        # 12-17 SG "보스도 렌더링 확인": 위클라인 Q · W · R · 쓰러짐은 몸이 서 있기 바닥보다 0.9 ~ 2.2 m 낮게 움직여서
+        # 그림이 땅 밑으로 반쯤 들어갔어요. auto = 동작에서 가장 낮은 꼭짓점이 서 있기 첫 장 바닥보다 키의 3% 넘게
+        # 내려가면 땅 밑으로 들어간 장만 들어간 만큼 올려요(카메라를 내려요). 자리 이름 목록(q,w,r)이면 그 자리만
+        "lift": "",
     }
     i = 0
     while i < len(argv):
@@ -1205,9 +1213,21 @@ def find_facing(meshes, arms):
         d = face - head
     else:
         hair = center(r"(?i)hair")
-        if hair is None:
-            return None
-        d = head - hair
+        if hair is not None:
+            d = head - hair
+        else:
+            # 12-17: 얼굴 · 머리카락이 따로 없는 한 덩어리 모델(데비 Debi_000_LOD1)은 어깨 두 뼈로 가슴이 보는 쪽
+            # (캐릭터 오른쪽 = R 쇄골 - L 쇄골, 보는 쪽 = 위 × 오른쪽)
+            sh = {}
+            for arm in arms:
+                for pb in arm.pose.bones:
+                    m = re.search(r"(?i)(^|\s|_)([LR])[ _]clavicle$", pb.name)
+                    if m and m.group(2).upper() not in sh:
+                        sh[m.group(2).upper()] = arm.matrix_world @ pb.head
+            if len(sh) < 2:
+                return None
+            r = sh["R"] - sh["L"]
+            d = Vector((-r.y, r.x, 0.0))
     d.z = 0
     if d.length < 1e-6:
         return None
@@ -1590,6 +1610,38 @@ def seg_at(segs, vf):
     return act, e0
 
 
+def lowest_zs(meshes, side, rest, arms, loose, segs, frames):
+    """동작 장면마다 보이는 꼭짓점의 가장 낮은 월드 높이 (혼자 튄 0.5% 는 빼요, world_bbox 와 같게)"""
+    sc = bpy.context.scene
+    lows = []
+    cur = None
+    for vf in frames:
+        act, fr = seg_at(segs, vf)
+        if act is not cur:
+            set_action(arms, act)
+            cur = act
+        sc.frame_set(math.floor(fr), subframe=fr - math.floor(fr))
+        settle_loose(arms, loose)
+        hang_springs(arms, act)
+        follow_twists(arms, act)
+        apply_visibility(meshes, side, rest, act.name, (fr - act.frame_range[0]) / 24.0)
+        dg = bpy.context.evaluated_depsgraph_get()
+        pts = [mesh_points(ob, dg) for ob in meshes if not ob.hide_render]
+        pts = [q for q in pts if len(q)]
+        lows.append(float(np.percentile(np.concatenate(pts)[:, 2], 0.5)) if pts else math.inf)
+    return lows
+
+
+def action_sink(meshes, side, rest, arms, loose, segs, frames, ground_z, height):
+    """장마다 서 있기 바닥(ground_z)보다 땅 밑으로 들어간 깊이(m) — 그 장만 그만큼 올려요.
+    동작 전체가 키의 3% 넘게 들어간 적이 없으면 전부 0 (작은 흔들림은 그대로).
+    12-17 처음엔 동작 전체를 가장 깊은 만큼 한꺼번에 올렸더니, 위클라인 쓰러짐 첫 장(아직 서 있는 모습)이
+    서 있기보다 0.9 m 붕 떠서 튀었어요 → 장마다"""
+    lows = lowest_zs(meshes, side, rest, arms, loose, segs, frames)
+    sinks = [max(0.0, ground_z - low) if low != math.inf else 0.0 for low in lows]
+    return sinks if max(sinks, default=0.0) > 0.03 * height else [0.0] * len(frames)
+
+
 def fit_frame(
     meshes, side, rest, arms, loose, plans, cam_home, right, up, ortho, size, cap
 ):
@@ -1906,6 +1958,28 @@ def main():
             print(f"[er-render] pick: 얼굴 방향 {tuple(round(v, 2) for v in facing) if facing else '못 찾음'} → yaw {yaws['pick']:.1f}", flush=True)
         with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
             f.write(f"pick-yaw\t{yaws['pick']:.1f}\n")
+    fy = opts["front-yaw"].strip().lower()
+    if fy and "front" in opts["views"]:
+        if fy == "auto":
+            facing = find_facing([ob for ob in meshes if not ob.hide_render], arms)
+            if facing is not None:
+                cdir = (math.sin(math.radians(35.0)), -math.cos(math.radians(35.0)))
+                ang = math.degrees(math.acos(max(-1.0, min(1.0, facing.x * cdir[0] + facing.y * cdir[1]))))
+                if ang > 70.0:
+                    yaws["front"] = pick_yaw(facing, 35.0)
+                print(f"[er-render] front: 얼굴 방향 {tuple(round(v, 2) for v in facing)} · 35° 카메라와 {ang:.0f}° → yaw {yaws.get('front', 35.0):.1f}", flush=True)
+            else:
+                print("[er-render] front: 얼굴 방향을 못 찾아서 35° 그대로", flush=True)
+        else:
+            yaws["front"] = float(fy)
+        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+            f.write(f"front-yaw\t{yaws.get('front', 35.0):.1f}\n")
+    lift_opt = opts["lift"].strip().lower()
+    lift_slots = None if not lift_opt else (set() if lift_opt == "auto" else {x.strip() for x in lift_opt.split(",") if x.strip()})
+    ground_z = 0.0
+    if lift_slots is not None and idle:
+        ground_z = lowest_zs(meshes, side, rest, arms, loose, [(idle, idle.frame_range[0], idle.frame_range[1])], [0.0])[0]
+        print(f"[er-render] 땅 높이(서 있기 첫 장 가장 낮은 곳) {ground_z:.3f} m", flush=True)
     for view in [v.strip() for v in opts["views"].split(",") if v.strip()]:
         layout["views"][view] = []
         cam.data.ortho_scale = base_ortho
@@ -1958,6 +2032,14 @@ def main():
                 if max(abs(x) for x in side_x) < 0.25 * height:
                     side_x = [0.0] * len(frames)
             shifts = [right * x + up * z for x, z in zip(side_x, rise, strict=True)]
+            if lift_slots is not None and slot != "idle" and (not lift_slots or slot in lift_slots):
+                lifts = action_sink(meshes, side, rest, arms, loose, segs, frames, ground_z, height)
+                if max(lifts) > 0:
+                    # 카메라를 월드 아래로 = 그림 속 몸이 그만큼 위로 (발 기준점 · 그림자는 서 있기 그대로)
+                    shifts = [sh + Vector((0.0, 0.0, -lf)) for sh, lf in zip(shifts, lifts, strict=True)]
+                    print(f"[er-render] {view} {slot}: 땅 밑으로 들어간 장을 올림 (가장 깊은 곳 {max(lifts):.2f} m, {sum(lf > 0 for lf in lifts)}/{len(lifts)}장)", flush=True)
+                    with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+                        f.write(f"lift\t{view}\t{slot}\t" + ",".join(f"{lf:.3f}" for lf in lifts) + "\n")
             plans.append((slot, name, action, frames, shifts, start, segs))
         view_size, view_thumb = size, thumb_factor
         cap = float(opts["fit"])

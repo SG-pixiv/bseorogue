@@ -139,6 +139,10 @@ export const bseoDebug = {
       anim: sprite.anims.currentAnim?.key ?? null,
       w: Math.round(sprite.displayWidth),
       h: Math.round(sprite.displayHeight),
+      // 12-17 크기 검수: 실험체(컨테이너) 배율 · 그림 배율 · 프레임 실제 픽셀 · 그림 파일 해상도(1 칸 당 픽셀)
+      scale: [pokemon.scaleX, sprite.scaleX],
+      cut: [sprite.frame?.cutWidth, sprite.frame?.cutHeight, sprite.frame?.realWidth, sprite.frame?.realHeight],
+      res: sprite.texture.source[0]?.resolution,
       prop: prop ? { anim: prop.anims.currentAnim?.key ?? null, x: prop.x, y: prop.y } : null,
       // 화면(320 × 180) 칸: 그림 기준점 · 칸 아래 · 프레임 (feet_check.py)
       world: (() => {

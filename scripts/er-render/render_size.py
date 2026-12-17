@@ -59,7 +59,7 @@ def main():
         fr = {}
         for line in forms_tsv.read_text(encoding="utf-8-sig").splitlines()[1:]:
             c = line.split("\t")
-            if len(c) > 3 and c[1] not in ("", "ERR") and c[3]:
+            if len(c) > 1 and c[1] not in ("", "ERR"):
                 fr[c[0]] = float(c[1])
         for key in sorted(fr, key=lambda x: (int(x.split("_")[0]) % 1000, x)):
             base = str(int(key.split("_")[0]) % 1000)
