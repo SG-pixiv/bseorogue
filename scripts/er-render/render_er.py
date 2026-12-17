@@ -444,7 +444,18 @@ SKIN_HIDE_PARTS = {
 # 모델 이름 소문자 → (뼈 이름 정규식, 세기 0~1, 바깥쪽, 앞쪽). 그 뼈들이 아래 + 몸 바깥(이름의 L · R 쪽) + 앞을 향하게
 # Damped Track 을 걸어요 (12-04 니키 땋은 머리: 곧장 아래면 등 뒤에 숨어서 SG "머리카락 보이게").
 # 3ds Max 뼈라 사슬 방향(다음 뼈 쪽)이 뼈의 X 축 (블렌더 뼈 Y 축이 아님)
-DROOP = {"nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85, 0.45, 0.15)}
+# 12-11 SG "세레스랑 리다이린 모델링 오류 · 펜리르도 확인": 리 다이린 뒷머리 · 리본(Rebon) 사슬은 서 있기에 키가 없어 판처럼 뻗고,
+# → 아래 · 뒤로 늘어뜨려요. (펜리르 코트 자락 · 꼬리도 해 봤지만 더 나빠져서 뺐어요, 아래 12-17)
+# 한 실험체에 여러 규칙이면 목록으로 (뒤쪽 = 앞쪽 값이 음수)
+DROOP = {
+    "nicky": (r"^Bone B[LR] sprig hair_0[2-6]$", 0.85, 0.45, 0.15),
+    "lidailin": [
+        (r"^Bone_B[CLR]\d*_Hair_0[1-5]$", 0.85, 0.2, -0.25),
+        (r"^Bone_[LR]_Rebon_0[1-7]$", 0.85, 0.35, -0.2),
+    ],
+    # 펜리르 (12-11 → 12-17 뺌): 코트 자락을 아래로 당기면 TRACK_X · TRACK_Y 둘 다 날개처럼 옆으로 펴져요.
+    # 규칙 없는 지금 그림이 자락이 더 자연스럽게 내려와서 그대로 둬요 (꼬리도 규칙 없이 뒤로 늘어져 보여요)
+}
 SIDE_RX = re.compile(r"(?:^|[ _])B?([LR])(?:[ _]|$)")
 
 
@@ -474,7 +485,13 @@ def droop_bones(arms, name):
     spec = DROOP.get((name or "").lower())
     if not spec:
         return 0
+    specs = spec if isinstance(spec, list) else [spec]
+    return sum(_droop_one(arms, s, i) for i, s in enumerate(specs))
+
+
+def _droop_one(arms, spec, group):
     rx, power, out, ahead = re.compile(spec[0]), spec[1], spec[2], spec[3]
+    axis = spec[4] if len(spec) > 4 else "TRACK_X"
     n = 0
     targets = {}
     for arm in arms:
@@ -490,13 +507,13 @@ def droop_bones(arms, name):
                 if frame:
                     fwd, right = frame
                     d = d + right * (out * sign) + fwd * ahead
-                t = bpy.data.objects.new(f"ER_Down_{len(targets)}", None)
+                t = bpy.data.objects.new(f"ER_Down_{group}_{len(targets)}", None)
                 bpy.context.scene.collection.objects.link(t)
                 t.location = d.normalized() * 1000.0
                 targets[key] = t
             c = pb.constraints.new("DAMPED_TRACK")
             c.target = targets[key]
-            c.track_axis = "TRACK_X"
+            c.track_axis = axis
             c.influence = power
             n += 1
     bpy.context.view_layer.update()

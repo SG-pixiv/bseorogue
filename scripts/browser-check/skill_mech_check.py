@@ -3,7 +3,7 @@
 """12-11 스킬 변경안 확인 (브라우저 자동 진행): 실험체를 바꿔 가며 새 효과 스킬을 진짜 화면에서 눌러 봐요
 
 준비: mouse_check.py 와 같아요 (개발 모드 빌드를 8010 에 띄우기, docs/이어서-할-일.md 4-2)
-실행: python3 -B scripts/browser-check/skill_mech_check.py
+실행: python3 -B scripts/browser-check/skill_mech_check.py [ER번호 …]
 결과: /tmp/pwcheck/sm-*.png (스킬마다 대사가 나온 순간), 대사 · 상태 · 페이지 에러를 출력해요
 """
 import asyncio
@@ -25,6 +25,11 @@ PLAN = [
     (19, "엠마", [2]),  # E 토끼
     (55, "에스텔", [2]),  # E 받는 피해 감소
     (42, "비앙카", [3]),  # R 1턴 모아 피해
+    # 12-11 오후 ER 수치 맞춤 (4-45)
+    (40, "클로에", [3]),  # R 변화: 3턴 동안 쓰러지지 않음 + 공격 ↑
+    (31, "리오", [0]),  # Q 화궁 ↔ 단궁
+    (26, "바바라", [0, 1]),  # Q 센트리건 → W 1.5배
+    (90, "루치아", [2, 0]),  # E 속도 ↑ → Q 1.1배 + 상대 속도 ↓
 ]
 
 
@@ -51,7 +56,8 @@ async def main():
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         say("battle ready", await to_battle(pg))
-        for code, name, slots in PLAN:
+        only = {int(a) for a in sys.argv[1:] if a.isdigit()}  # 번호를 주면 그 실험체만 (예: 40 31)
+        for code, name, slots in [x for x in PLAN if not only or x[0] in only]:
             say("==", name, await pg.evaluate(f"() => window.__bseoDebug.skills({code})"))
             for slot in slots:
                 for _ in range(40):
