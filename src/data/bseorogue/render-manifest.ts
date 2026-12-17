@@ -284,6 +284,8 @@ export const BSEO_RENDER_FORMS: Readonly<Record<number, readonly string[]>> = {
   27: ["shriken", "tonfa", "twohandsword"],
   31: ["short"],
   58: ["rl", "smg"],
+  63: ["ghost"],
+  65: ["marlene"],
   78: ["sword03"],
   84: ["twinblade"],
   905: ["alert"],

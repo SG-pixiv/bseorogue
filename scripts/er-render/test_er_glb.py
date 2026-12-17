@@ -545,3 +545,16 @@ mk(d, "Weapon_Special_Hart_S007_02.glb", ["Weapon_Special_Hart_S007_02/WP_Specia
 body, _ = er_glb.choose_models(d, "Hart", "S007")
 assert body is None, body
 print("er_glb 무기 모델 몸 후보 아님 검사 통과")
+
+
+# ---------------------------------------------------------------- 몸 이름으로 고르기 (12-17 이안 변신 모습 Lyanh_Ghost)
+d = tempfile.mkdtemp()
+mk(d, "L_Lyanh_Human.glb", ["L_Lyanh_Human/Lyanh_Body", "L_Lyanh_Human/Lyanh_Face", "L_Lyanh_Human/Lyanh_Hair"], 900)
+mk(d, "L_Lyanh_Ghost.glb", ["L_Lyanh_Ghost/Ghost_Body", "L_Lyanh_Ghost/Ghost_Face"], 300)
+mk(d, "Lyanh_Ghost.glb", ["Lyanh_Ghost/Ghost_Body", "Lyanh_Ghost/Ghost_Face"], 500)
+body, _ = er_glb.choose_models(d, "Lyanh", "S000")
+assert os.path.basename(body) == "L_Lyanh_Human.glb", body
+others = []
+body, _ = er_glb.choose_models(d, "Lyanh", "S000", others, None, "Ghost")
+assert "Ghost" in os.path.basename(body) and all("Ghost" in os.path.basename(o) for o in others), (body, others)
+print("er_glb 몸 이름 고르기 검사 통과")

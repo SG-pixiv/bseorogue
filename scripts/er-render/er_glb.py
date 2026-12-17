@@ -114,17 +114,20 @@ WEAPON_RX = re.compile(
 DUP_RX = re.compile(r" \(\d+\)\.glb$")
 
 
-def choose_models(folder, name, skin="S000", others=None, weapon=None):
+def choose_models(folder, name, skin="S000", others=None, weapon=None, body_rx=None):
     """몸 모델 1개 + 무기 [(경로, 마운트, 무기 이름, 쪽)]. others 에 리스트를 주면 다음 후보 몸 모델들을 순서대로 넣어요
     (고른 몸에 동작이 안 붙을 때 다음 것으로, 12-02 미르카 L_Mirka).
     12-10 스킨 진화 렌더: 다른 스킨(S003 · S005 를 한 폴더에 같이 꺼내요)의 몸은 다음 후보에도 안 넣고,
-    무기가 정해져 있으면 그 무기 것만 (재키 S005 는 손마다 도끼 · 쌍검 · 한손검 · 양손검이 다 있어요)"""
+    무기가 정해져 있으면 그 무기 것만 (재키 S005 는 손마다 도끼 · 쌍검 · 한손검 · 양손검이 다 있어요).
+    12-17 body_rx: 몸 후보를 파일 이름이 이 정규식에 맞는 것만 (이안 변신 모습 = Lyanh_Ghost, 사람 모습 L_Lyanh_Human 말고)"""
     # 번호 붙은 것(Debi (3))도 후보: 이름이 같은 다른 모델일 수 있어요 (데비 기본 스킨이 Debi (3))
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".glb"))
     bodies = []
     for f in files:
         # 무기 · 무대 소품 모델은 몸 후보가 아니에요 (12-10 하트 S007: 몸이 없어서 Weapon_Special_Hart_S007_02 큰 기타를 몸으로 그렸어요)
         if re.match(r"(?i)^(wp|wpl|wpa|wp_special|weapon|weapon_special)_", f):
+            continue
+        if body_rx and not re.search(body_rx, f, re.IGNORECASE):
             continue
         keys = list(read_sidecar(os.path.join(folder, f))["meshVisible"].keys())
         if not keys:
@@ -1188,12 +1191,14 @@ KEEP_SPECIAL = {
 }
 
 
-def hidden_meshes(paths, body_root=None, name=""):
+def hidden_meshes(paths, body_root=None, name="", keep_extra=None):
     """LOD 는 같은 이름 중 가장 낮은 번호만, 로비 소품은 숨김. paths: 메시 전체 경로들. 숨길 경로 set.
-    name: 모델 이름 (KEEP_SPECIAL 에 있으면 그 Wp_Special 은 보여요)"""
+    name: 모델 이름 (KEEP_SPECIAL 에 있으면 그 Wp_Special 은 보여요).
+    keep_extra: 더 보여 줄 메시 끝 이름 정규식 (12-17 이안 악령: 몸 자체가 Wp_Special_Lyanh_000_01_LOD1_upper · under)"""
     keeps = [
         KEEP_SPECIAL.get((name or "").lower()),
         IN_BODY_WEAPONS.get((name or "").lower(), (None,))[0],
+        keep_extra,
     ]
     # (?i) 는 맨 앞에만 둘 수 있어서 떼고 대소문자 무시로 찾아요
     keep = "|".join(f"(?:{k.replace('(?i)', '')})" for k in keeps if k) or None

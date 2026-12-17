@@ -35,7 +35,12 @@ param(
     # 12-10 고르기 화면 한 장: -Views pick -OutName pick -StillOnly (render_er.py --views · --still-only, <이름>\pick\still_pick.png)
     [string]$Views = "",
     [string]$OutName = "",
-    [switch]$StillOnly
+    [switch]$StillOnly,
+    # 12-17 변신 모습 (이안 Lyanh_Ghost · 마를렌): 몸 모델 이름 정규식 · 자리마다 동작 직접 정하기 · 무기 안 붙이기
+    #   예: -Body Ghost -Slots "idle=Lyanh_Ghost_OneHandSword_wait,attack=…" -NoWeapon (render_er.py --body · --slots)
+    [string]$Body = "",
+    [string]$Slots = "",
+    [switch]$NoWeapon
 )
 
 $ErrorActionPreference = "Continue"
@@ -237,8 +242,11 @@ function Render-With($engine, $out, $w) {
     if ($w) { $argList += @("--weapon", $w) }
     if ($Views) { $argList += @("--views", $Views) }
     if ($StillOnly) { $argList += @("--still-only", "1") }
+    if ($Body) { $argList += @("--body", $Body) }
+    if ($Slots) { $argList += @("--slots", $Slots) }
     # 무기 폴더는 늘 E:\er-render\weapons (render_er.py 는 모델 폴더 세 칸 위를 봐서, skins\<이름>\export\… 면 못 찾아요 — 12-10 재키 S003 맨손)
-    $argList += @("--common-weapons", (Join-Path $Root "weapons\glb"), "--dedicated-weapons", (Join-Path $Root "weapons\dedicated"))
+    if ($NoWeapon) { $argList += @("--common-weapons", "0", "--dedicated-weapons", "0") }
+    else { $argList += @("--common-weapons", (Join-Path $Root "weapons\glb"), "--dedicated-weapons", (Join-Path $Root "weapons\dedicated")) }
     $code = Run $Blender $argList $log
     $sheet = if ($StillOnly) { Join-Path $out ("still_{0}.png" -f (($Views -split ",")[0]).Trim()) } else { Join-Path $out "sheet_front.png" }
     Say ("블렌더 끝 (코드 {0}, {1:N1}분, 견본 {2})" -f $code, ((Get-Date) - $t0).TotalMinutes, $(if (Test-Path $sheet) { "있음" } else { "없음" }))

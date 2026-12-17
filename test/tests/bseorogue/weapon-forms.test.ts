@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { bseoSpeciesId } from "#data/bseorogue/roster";
+import { bseoCharacter, bseoSpeciesId } from "#data/bseorogue/roster";
 import { SKILL_MOVES } from "#data/bseorogue/skill-moves";
 import {
   advanceBseoWeaponForm,
@@ -101,5 +101,23 @@ describe("블서로그 무기 모습 (12-04 SG 엑셀 '무기 모습 효과')", 
     expect(bseoWeaponFormPower(nadine, bseoSpeciesId(6, 2), skill(6, 0))).toBe(1.3);
     expect(bseoWeaponFormPower(nadine, bseoSpeciesId(6, 2), skill(6, 1))).toBe(1);
     expect(bseoWeaponFormPower(nadine, bseoSpeciesId(6), skill(6, 0))).toBe(1);
+  });
+
+  it("12-17 SG: 데비&마를렌 · 이안은 R 로 모습이 바뀌고 (마를렌 · 악령 그림), 처음부터 Q W E R 4개", () => {
+    const lyanh = {};
+    const id = bseoSpeciesId(63);
+    expect(BSEO_FORM_RULES[63].forms).toEqual(["ghost"]);
+    expect(advanceBseoWeaponForm(lyanh, id, "q")).toBeNull();
+    expect(advanceBseoWeaponForm(lyanh, id, "r")?.to).toBe("ghost");
+    expect(bseoFormName(63, "ghost")).toBe("악령");
+    expect(advanceBseoWeaponForm(lyanh, id, "w")).toBeNull();
+    expect(advanceBseoWeaponForm(lyanh, id, "r")?.to).toBeUndefined();
+    expect(bseoFormName(63, undefined)).toBe("사람");
+    expect(BSEO_FORM_RULES[65].next(undefined, "r")).toBe("marlene");
+    for (const code of [63, 65]) {
+      expect(bseoCharacter(code)?.skills.map(s => s.level)).toEqual([1, 1, 1, 1]);
+    }
+    // 다른 실험체는 그대로 (Q W 1 · E 5 · R 10)
+    expect(bseoCharacter(1)?.skills.map(s => s.level)).toEqual([1, 1, 5, 10]);
   });
 });

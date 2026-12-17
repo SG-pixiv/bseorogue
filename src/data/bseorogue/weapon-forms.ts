@@ -17,7 +17,10 @@
  * - 헤이즈 58 (SG): 기본 돌격 소총. Q · W · E 를 쓰면 기관단총 → 다음 공격 위력 +30% (쓰면 돌격 소총으로).
  *   R 을 쓰면 로켓 (12-11: 로켓 4발 동안 W · E 못 씀, Q 위력 140 · 명중 90 — skill-mech.ts, 다 쏘면 돌격 소총으로)
  * - 데비&마를렌 65 (12-11 SG): R 을 쓰면 데비(기본) ↔ 마를렌. 데비가 되면 방어 +2 · 공격 +1단계,
- *   마를렌이 되면 스피드 +2 · 공격 +1단계. 모습마다 Q · W · E 가 달라요 (skill-mech.ts). 그림은 하나라 그대로
+ *   마를렌이 되면 스피드 +2 · 공격 +1단계. 모습마다 Q · W · E 가 달라요 (skill-mech.ts).
+ *   12-17 SG "마를렌 데비는 변경되게 r을통해서": 마를렌 그림을 따로 렌더해서 그림도 바뀌어요 (65_<방향>_marlene)
+ * - 이안 63 (12-17 SG "이안도 변신전 후 모습이있어 그것도 R을통해 변하게"): R 을 쓰면 사람(기본) ↔ 악령.
+ *   그림만 바뀌어요 (63_<방향>_ghost, ER 의 악령 상태 모델 Lyanh_Ghost). R 효과는 시트 그대로
  * - 히스이 78 (SG): 기본 1번 칼, 궁극기(R)를 쓰면 3번 칼 (그 전투 동안). 효과는 없어요 (모습만)
  * - 나딘 6 (SG 스킨 진화 메모): 두 번째 진화(스증딜러) 뒤로는 활 → Q 위력 +30%
  *
@@ -122,6 +125,11 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
       ],
     },
   },
+  // 이안 (12-17 SG): R → 사람(기본) ↔ 악령 (모습만)
+  63: {
+    forms: ["ghost"],
+    next: (form, slot) => (slot === "r" ? cycle(["ghost"], form) : form),
+  },
   // 히스이 (SG): 기본 1번 칼, R 을 쓰면 3번 칼
   78: {
     forms: ["sword03"],
@@ -129,8 +137,9 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
   },
 };
 
-/** 데비&마를렌 (안내 문구가 달라요) */
+/** 데비&마를렌 · 이안 (무기가 아니라 사람 · 모습이 바뀌어요, 안내 문구가 달라요) */
 const TWINS = 65;
+const LYANH = 63;
 
 /** 나딘: 두 번째 스킨 진화(스증딜러) 뒤로는 활 (SG 12-04 엑셀 스킨 진화 메모) */
 const NADINE = 6;
@@ -233,6 +242,7 @@ const FORM_NAMES: Readonly<Record<string, string>> = {
   sword03: "3번 칼",
   bow: "활",
   marlene: "마를렌",
+  ghost: "악령",
 };
 const BASE_NAMES: Readonly<Record<number, string>> = {
   31: "화궁",
@@ -241,6 +251,7 @@ const BASE_NAMES: Readonly<Record<number, string>> = {
   58: "돌격 소총",
   78: "1번 칼",
   65: "데비",
+  63: "사람",
   6: "석궁",
 };
 
@@ -267,11 +278,14 @@ export function bseoAfterMove(pokemon: Pokemon): void {
   }
   const { phaseManager } = globalScene;
   phaseManager.queueMessage(
-    // 데비&마를렌은 무기가 아니라 사람이 바뀌어요
-    i18next.t(code === TWINS ? "battle:bseoTwinSwap" : "battle:bseoWeaponForm", {
-      pokemonName: getPokemonNameWithAffix(pokemon),
-      formName: bseoFormName(code, change.to),
-    }),
+    // 데비&마를렌은 무기가 아니라 사람이, 이안은 모습이 바뀌어요
+    i18next.t(
+      code === TWINS ? "battle:bseoTwinSwap" : code === LYANH ? "battle:bseoShapeForm" : "battle:bseoWeaponForm",
+      {
+        pokemonName: getPokemonNameWithAffix(pokemon),
+        formName: bseoFormName(code, change.to),
+      },
+    ),
   );
   const stats = change.stat ? ([] as BseoFormStatChange[]).concat(change.stat) : [];
   if (stats.length > 0) {

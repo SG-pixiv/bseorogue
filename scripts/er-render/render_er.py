@@ -94,6 +94,8 @@ def parse_args():
         "still-only": "0",
         "pick-turn": "28",
         "pick-yaw": "",
+        # 12-17 SG "이안도 변신 전 후 모습이 있어 R 을 통해 변하게": 몸 모델 파일 이름 정규식 (예: Ghost → Lyanh_Ghost)
+        "body": "",
     }
     i = 0
     while i < len(argv):
@@ -1654,7 +1656,7 @@ def main():
     others = []
     if opts["model-dir"]:
         body, attaches = choose_models(
-            opts["model-dir"], opts["name"], opts["skin"], others, opts["weapon"]
+            opts["model-dir"], opts["name"], opts["skin"], others, opts["weapon"], opts["body"] or None
         )
         if not body:
             raise SystemExit(f"몸 모델을 못 찾았어요: {opts['model-dir']}")
@@ -1785,7 +1787,8 @@ def main():
         ),
         None,
     )
-    hide = hidden_meshes(paths, body_root, opts["name"] or "")
+    # --body 로 고른 몸은 Wp_Special 이어도 몸이라 보여요 (12-17 이안 악령 = Wp_Special_Lyanh_000_01_LOD1_upper · under)
+    hide = hidden_meshes(paths, body_root, opts["name"] or "", r"^wp_special_" if opts["body"] else None)
     FORCE_HIDE.clear()
     FORCE_HIDE.update(
         ob.name
