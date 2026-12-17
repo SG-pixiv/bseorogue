@@ -21,6 +21,7 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BSEO_RENDER_HD, BSEO_RENDER_HD_FORMS } from "#data/bseorogue/render-manifest-hd";
+import { BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
 import {
@@ -124,6 +125,14 @@ export const BSEO_SKIN_RENDER_STEP = 1000;
 /** 그림 번호 → 규칙 · 소품을 찾을 ER 번호 (스킨 진화 그림이면 그 실험체 번호) */
 export function bseoRenderBaseCode(code: number): number {
   return code >= BSEO_SKIN_RENDER_STEP ? code % BSEO_SKIN_RENDER_STEP : code;
+}
+
+/**
+ * 전투 그림 크기 배율 (12-11 SG "작은 캐릭터는 작게 큰 캐릭터는 크게", render-size.ts). 스킨 그림은 기본 실험체 것,
+ * 보스 · 야생동물 · 소품은 1 (키 배율은 렌더 묶을 때 extras.tsv 로 이미 맞춰요). 발 기준점은 그대로라 발 자리는 안 바뀌어요
+ */
+export function bseoRenderSize(code: number): number {
+  return BSEO_RENDER_SIZE[bseoRenderBaseCode(code)] ?? 1;
 }
 
 /**
@@ -309,7 +318,8 @@ export function buildBseoRenderAnims(
     return false;
   }
   const tex = globalScene.textures.get(key);
-  const k = data.k || BSEO_RENDER_K;
+  // 크기 배율만큼 칸 1 당 픽셀을 줄이면(키우면) 그만큼 크게(작게) 보여요
+  const k = (data.k || BSEO_RENDER_K) / bseoRenderSize(code);
   setHiRes(tex, k);
   for (const slot of BSEO_RENDER_SLOTS) {
     const pieces = data.slots[slot];

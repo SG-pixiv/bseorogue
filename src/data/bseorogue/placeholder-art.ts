@@ -20,6 +20,7 @@ import {
   bseoRenderCode,
   bseoRenderFile,
   bseoRenderHighQuality,
+  bseoRenderSize,
   bseoRenderUseHd,
   setHiRes,
 } from "#data/bseorogue/render-art";
@@ -367,10 +368,12 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   }
   // 고르기 그림(선명) > 고르기 그림 > 서 있기 첫 장(선명) > 서 있기 첫 장
   const use = hdPick ?? (pick ? undefined : hdStill);
+  const isPickStill = hdPick != null || (use == null && pick != null);
   const hd = use != null;
   const textures = globalScene.textures;
   const [dx, dy, w, h] = use ?? still;
-  const k = use ? use[4] : BSEO_RENDER_K;
+  // 전투 서 있기 첫 장은 실험체 크기 배율 (render-size.ts), 고르기 그림(얼굴)은 그대로
+  const k = (use ? use[4] : BSEO_RENDER_K) / (isPickStill ? 1 : bseoRenderSize(code));
   const tex = textures.createCanvas(spriteKey, w, h);
   if (!tex) {
     return true;
