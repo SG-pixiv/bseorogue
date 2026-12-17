@@ -2837,10 +2837,22 @@
   "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "63_back_ghost": {
+  "name": "lyanh",
+  "frames": 66,
+  "k": 4.25,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "63_front": {
   "name": "lyanh",
   "frames": 82,
   "k": 6.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "63_front_ghost": {
+  "name": "lyanh",
+  "frames": 66,
+  "k": 5.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "64_back": {
@@ -2861,10 +2873,22 @@
   "k": 3.75,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
+ "65_back_marlene": {
+  "name": "debimarlene",
+  "frames": 68,
+  "k": 5.0,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
  "65_front": {
   "name": "debimarlene",
   "frames": 64,
   "k": 4.75,
+  "from": "E:/er-render/<이름>/render (render_er.py)"
+ },
+ "65_front_marlene": {
+  "name": "debimarlene",
+  "frames": 68,
+  "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "66_back": {

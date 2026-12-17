@@ -8,7 +8,7 @@ pack_render.py 결과(폴더 또는 pack.zip)를 저장소에 넣어요
 - <ER번호>_<front|back>.webp · .json → assets/er/render/char/ (더하기 방식: 있는 실험체는 새것으로 바꾸고, 없는 건 그대로)
 - 서 있기 첫 장만 따로 <ER번호>_<방향>_still.webp (고르기 · 정보 화면 · 묶음을 받기 전 그림)
 - 스킬에 따라 바뀌는 다른 무기 모습 <ER번호>_<방향>_<무기 소문자>.webp · .json (블레어 twinblade 등, 서 있기 첫 장은 안 만들어요)
-  --forms 27,31,84,58,78,6 (기본): 게임에 모습 규칙(weapon-forms.ts)이 있는 실험체 것만 넣어요 (12-04 헤이즈 · 히스이 · 나딘 더함)
+  --forms 27,31,84,58,78,6,65,63 (기본): 게임에 모습 규칙(weapon-forms.ts)이 있는 실험체 것만 넣어요 (12-04 헤이즈 · 히스이 · 나딘, 12-17 마를렌 · 이안 악령 더함)
 - 스킨 진화(12-10 skins-1210): <1000 · 2000 + ER번호>_<방향> — 게임은 진화 단계의 종이면 이 그림, 없으면 기본 스킨 그림
 - 목록 src/data/bseorogue/render-manifest.ts (자동 생성, 손으로 고치지 않아요): 실험체 · 방향마다 still 자리
 - 출처 assets/er/render/char/sources.json (pack-result.tsv 의 게임 안 이름 · 장 수)
@@ -115,7 +115,7 @@ def main() -> None:
     ap.add_argument("src", type=Path)
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="")
-    ap.add_argument("--forms", default="27,31,84,58,78,6")  # 12-04: 헤이즈 · 히스이 · 나딘 활 (weapon-forms.ts)
+    ap.add_argument("--forms", default="27,31,84,58,78,6,65,63")  # 12-04: 헤이즈 · 히스이 · 나딘 활, 12-17: 마를렌 · 이안 악령 (weapon-forms.ts)
     ap.add_argument("--hd", action="store_true")
     args = ap.parse_args()
     global OUT, HD

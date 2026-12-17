@@ -3915,7 +3915,7 @@ export const SHEET_SKILLS: Readonly<Record<number, readonly [SheetSkill, SheetSk
       accuracy: 95,
       pp: 15,
       priority: 0,
-      level: 5,
+      level: 1,
       effect: "피해 + 20% 스턴",
       fx: { chance: 20, flinch: true },
       desc: "상대를 공격한다. 20% 확률로 상대를 스턴시킨다.",
@@ -3926,7 +3926,7 @@ export const SHEET_SKILLS: Readonly<Record<number, readonly [SheetSkill, SheetSk
       accuracy: 90,
       pp: 5,
       priority: 0,
-      level: 10,
+      level: 1,
       effect: "피해 + 20% 혼란 + 쓴 뒤 공격 1단계 ↑",
       fx: { chance: 20, confuse: true, stats: [{ self: true, stats: ["ATK"], stages: 1, chance: 100 }] },
       desc: "상대를 공격한다. 20% 확률로 상대를 혼란에 빠뜨린다. 자신의 공격력을 1단계 올린다.",
@@ -4011,7 +4011,7 @@ export const SHEET_SKILLS: Readonly<Record<number, readonly [SheetSkill, SheetSk
       accuracy: 95,
       pp: 15,
       priority: 1,
-      level: 5,
+      level: 1,
       effect:
         "선공(+1) 피해 + 30% 스턴 + 상대 속도 1단계 ↓ {데비일 때 위력 1.1배 · 마를렌일 때 위력 0.9배 대신 선공 +1 더}",
       fx: {
@@ -4028,7 +4028,7 @@ export const SHEET_SKILLS: Readonly<Record<number, readonly [SheetSkill, SheetSk
       accuracy: -1,
       pp: 5,
       priority: 0,
-      level: 10,
+      level: 1,
       effect: "{데비 ↔ 마를렌 교대: 데비가 되면 방어 2단계 · 공격 1단계 ↑, 마를렌이 되면 속도 2단계 · 공격 1단계 ↑}",
       fx: {
         chance: -1,

@@ -163,6 +163,7 @@
   "bseoCatchFailedNextSure": "{{pokemonName}}[[가]] 뿌리쳤다!\n다음 영입은 반드시 성공한다!",
   "bseoCatchFailedPlain": "{{pokemonName}}[[가]] 뿌리쳤다!",
   "bseoWeaponForm": "{{pokemonName}}의 무기가\n{{formName}}[[로]] 바뀌었다!",
+  "bseoShapeForm": "{{pokemonName}}[[는]]\n{{formName}}의 모습이 되었다!",
   "bseoTwinSwap": "{{pokemonName}}: {{formName}}[[로]]\n교대했다!",
   "bseoCharge": "{{pokemonName}}[[는]]\n힘을 모으고 있다!",
   "bseoDot": "{{pokemonName}}[[는]]\n남은 피해를 입었다!",
