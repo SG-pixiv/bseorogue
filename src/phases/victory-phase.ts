@@ -1,3 +1,4 @@
+import { BSEO } from "#app/bseorogue";
 import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import { modifierTypes } from "#data/data-lists";
@@ -120,6 +121,11 @@ export class VictoryPhase extends PokemonPhase {
             );
             globalScene.phaseManager.pushNew("AddEnemyBuffModifierPhase");
           }
+        }
+
+        // 블서로그: 리더 웨이브 바로 앞 (보상 고른 다음) 파티 전체 회복 (12-18 SG "리더앞에 힐을넣자")
+        if (BSEO.leaderHeal && (BSEO.leaderWaves as readonly number[]).includes(currentWaveIndex + 1)) {
+          globalScene.phaseManager.pushNew("PartyHealPhase", true);
         }
 
         if (gameMode.hasRandomBiomes || globalScene.isNewBiome()) {

@@ -38,13 +38,13 @@
  "1004_back": {
   "name": "magnus_s1",
   "frames": 83,
-  "k": 3.75,
+  "k": 4.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1004_front": {
   "name": "magnus_s1",
   "frames": 83,
-  "k": 5.25,
+  "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1005_back": {
@@ -860,7 +860,7 @@
  "1068_front": {
   "name": "alonso_s1",
   "frames": 76,
-  "k": 4.5,
+  "k": 4.75,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1069_back": {
@@ -1520,7 +1520,7 @@
  "2024_front": {
   "name": "adela_s2",
   "frames": 80,
-  "k": 5.0,
+  "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2025_back": {
@@ -2078,7 +2078,7 @@
  "2070_back": {
   "name": "tsubame_s2",
   "frames": 78,
-  "k": 3.75,
+  "k": 4.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2070_front": {
@@ -2702,13 +2702,13 @@
  "4_back": {
   "name": "magnus",
   "frames": 83,
-  "k": 3.75,
+  "k": 4.25,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "4_front": {
   "name": "magnus",
   "frames": 83,
-  "k": 5.25,
+  "k": 6.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "50_back": {

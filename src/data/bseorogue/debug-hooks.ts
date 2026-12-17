@@ -102,6 +102,22 @@ export const bseoDebug = {
     me.updateInfo();
     return name;
   },
+  /** 12-18 "다음 맵 넘어갈 때 로딩 안 됨" 확인용: 지금 단계 · 웨이브 · 바이옴 · 그림 불러오기 상태 · 남은 파일 */
+  where(): Record<string, unknown> {
+    const load = globalScene.load;
+    return {
+      phase: globalScene.phaseManager.getCurrentPhase()?.phaseName ?? null,
+      wave: globalScene.currentBattle?.waveIndex ?? null,
+      biome: globalScene.arena?.biomeId ?? null,
+      loading: load.isLoading(),
+      loaderState: load.state,
+      queued: load.list.size,
+      inflight: [...load.inflight].map(f => f.key).slice(0, 10),
+      totalToLoad: load.totalToLoad,
+      totalComplete: load.totalComplete,
+      totalFailed: load.totalFailed,
+    };
+  },
   /** 지금 대사 창 글자 */
   message(): string {
     return globalScene.ui.getMessageHandler().message?.text ?? "";
