@@ -3409,7 +3409,12 @@ export class BattleScene extends SceneBase {
         if (!expPartyMembers.includes(partyMember)) {
           continue;
         }
-        if (!participated && !expShareModifier) {
+        // 블서로그: 싸우지 않은 실험체도 기본으로 BSEO.benchExpShare 만큼 (+ 경험치 나눔 한 개에 0.2, 합쳐서 1 까지)
+        const benchShare = Math.min(
+          1,
+          BSEO.benchExpShare + (expShareModifier ? expShareModifier.getStackCount() * 0.2 : 0),
+        );
+        if (!participated && benchShare <= 0) {
           partyMemberExp.push(0);
           continue;
         }
@@ -3419,8 +3424,8 @@ export class BattleScene extends SceneBase {
           if (participantIds.size > 1 && multipleParticipantExpBonusModifier) {
             expMultiplier += multipleParticipantExpBonusModifier.getStackCount() * 0.2;
           }
-        } else if (expShareModifier) {
-          expMultiplier += (expShareModifier.getStackCount() * 0.2) / participantIds.size;
+        } else {
+          expMultiplier += benchShare / participantIds.size;
         }
         if (partyMember.pokerus) {
           expMultiplier *= 1.5;

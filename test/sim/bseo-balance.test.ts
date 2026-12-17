@@ -91,6 +91,10 @@ const REWARDS = MODE === "run";
  * 리더(X8) · 보스(X0) 가 가까운 X7 ~ X0 에는 레벨이 가장 높은 실험체, 그 밖에는 레벨이 가장 낮고 체력 60% 넘는 실험체
  */
 const ROTATE = process.env.BSEO_SIM_ROTATE === "1";
+/** 뒤 실험체 경험치 비율 바꿔 보기 (BSEO_SIM_BENCH_EXP=0.3 …, 12-18 SG "3명이 경험치를 어느정도 공유하게") — 없으면 BSEO 값 그대로 */
+if (process.env.BSEO_SIM_BENCH_EXP !== undefined) {
+  (BSEO as { benchExpShare: number }).benchExpShare = Number(process.env.BSEO_SIM_BENCH_EXP);
+}
 
 /** 이번 웨이브 맨 앞에 세울 실험체의 파티 자리 (ROTATE) */
 function wantedLead(wave: number): number {
@@ -172,6 +176,8 @@ interface Result {
   items?: [number, string, string][];
   /** 한 판 모드: 지역이 바뀐 웨이브와 지역 이름 */
   route?: [number, string][];
+  /** 뒤 실험체 경험치 비율 (BSEO.benchExpShare) */
+  benchExp?: number;
   /** 한 판 모드: 웨이브를 시작할 때 실험체마다 체력 % (쓰러짐 = 0) */
   hpLog?: [number, number[]][];
   /** 한 판 모드: 웨이브마다 싸운 실험체 이름 · 레벨 (전투가 끝날 때 맨 앞) */
@@ -615,6 +621,7 @@ async function fight(
     if (REWARDS) {
       res.items = items;
       res.route = route;
+      res.benchExp = BSEO.benchExpShare;
       res.hpLog = hpLog;
       res.leads = leads;
       res.moves = globalScene
