@@ -7,7 +7,7 @@
 import { ER_CHARACTERS } from "#data/bseorogue/er-data";
 import { BSEO_SKIN_RENDER_STEP, bseoRenderSize } from "#data/bseorogue/render-art";
 import { BSEO_RENDER } from "#data/bseorogue/render-manifest";
-import { BSEO_ER_HEIGHT_CM, BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
+import { BSEO_ER_HEIGHT_CM, BSEO_RENDER_FORM_SIZE, BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
 import { describe, expect, it } from "vitest";
 
 const codes = Object.keys(ER_CHARACTERS)
@@ -41,5 +41,20 @@ describe("블서로그 실험체 크기 배율 (12-11)", () => {
     expect(bseoRenderSize(BSEO_SKIN_RENDER_STEP + c)).toBe(BSEO_RENDER_SIZE[c]);
     expect(bseoRenderSize(2 * BSEO_SKIN_RENDER_STEP + c)).toBe(BSEO_RENDER_SIZE[c]);
     expect(bseoRenderSize(999)).toBe(1);
+  });
+
+  it("12-17 변신 모습 · 스킨: 1 m 가 기본 그림과 같은 크기가 되게 기본 배율에 더 곱해요 (render_size.py, heights-forms-1217.tsv)", () => {
+    // 큰 칼을 위로 든 데비 진화1(1065)은 렌더가 몸을 작게 그려서 크게 되돌려요
+    expect(BSEO_RENDER_FORM_SIZE["1065"]).toBeGreaterThan(1.2);
+    expect(bseoRenderSize(1065)).toBeCloseTo(BSEO_RENDER_SIZE[65] * BSEO_RENDER_FORM_SIZE["1065"]);
+    // 모습 그림: 마를렌 · 이안 악령 (기본 · 스킨 모두)
+    for (const key of ["65_marlene", "1065_marlene", "2065_marlene", "63_ghost", "1063_ghost", "2063_ghost"]) {
+      expect(BSEO_RENDER_FORM_SIZE[key], key).toBeGreaterThan(0.6);
+      expect(BSEO_RENDER_FORM_SIZE[key], key).toBeLessThan(1.6);
+    }
+    expect(bseoRenderSize(65, "marlene")).toBeCloseTo(BSEO_RENDER_SIZE[65] * BSEO_RENDER_FORM_SIZE["65_marlene"]);
+    // 안 잰 그림 · 기본 그림은 그대로
+    expect(bseoRenderSize(65)).toBe(BSEO_RENDER_SIZE[65]);
+    expect(bseoRenderSize(1001)).toBe(BSEO_RENDER_SIZE[1]);
   });
 });

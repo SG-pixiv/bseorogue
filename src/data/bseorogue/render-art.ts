@@ -21,7 +21,7 @@ import { globalScene } from "#app/global-scene";
 import { settings } from "#app/global-settings-manager";
 import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/render-manifest";
 import { BSEO_RENDER_HD, BSEO_RENDER_HD_FORMS } from "#data/bseorogue/render-manifest-hd";
-import { BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
+import { BSEO_RENDER_FORM_SIZE, BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
 import {
@@ -129,10 +129,12 @@ export function bseoRenderBaseCode(code: number): number {
 
 /**
  * 전투 그림 크기 배율 (12-11 SG "작은 캐릭터는 작게 큰 캐릭터는 크게", render-size.ts). 스킨 그림은 기본 실험체 것,
- * 보스 · 야생동물 · 소품은 1 (키 배율은 렌더 묶을 때 extras.tsv 로 이미 맞춰요). 발 기준점은 그대로라 발 자리는 안 바뀌어요
+ * 보스 · 야생동물 · 소품은 1 (키 배율은 렌더 묶을 때 extras.tsv 로 이미 맞춰요). 발 기준점은 그대로라 발 자리는 안 바뀌어요.
+ * 12-17: 잰 스킨 · 변신 모습(마를렌 · 이안 악령)은 몸 크기를 기본 그림과 맞추는 배율을 더 곱해요 (BSEO_RENDER_FORM_SIZE)
  */
-export function bseoRenderSize(code: number): number {
-  return BSEO_RENDER_SIZE[bseoRenderBaseCode(code)] ?? 1;
+export function bseoRenderSize(code: number, form?: string): number {
+  const extra = BSEO_RENDER_FORM_SIZE[form ? `${code}_${form}` : `${code}`] ?? 1;
+  return (BSEO_RENDER_SIZE[bseoRenderBaseCode(code)] ?? 1) * extra;
 }
 
 /**
@@ -319,7 +321,7 @@ export function buildBseoRenderAnims(
   }
   const tex = globalScene.textures.get(key);
   // 크기 배율만큼 칸 1 당 픽셀을 줄이면(키우면) 그만큼 크게(작게) 보여요
-  const k = (data.k || BSEO_RENDER_K) / bseoRenderSize(code);
+  const k = (data.k || BSEO_RENDER_K) / bseoRenderSize(code, form);
   setHiRes(tex, k);
   for (const slot of BSEO_RENDER_SLOTS) {
     const pieces = data.slots[slot];
