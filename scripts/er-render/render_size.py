@@ -126,7 +126,8 @@ def from_frames(frame_files):
             kv = dict(x.split("=", 1) for x in c[3:] if "=" in x)
             key = c[0] + (f"_{c[1]}" if c[1] else "")
             try:
-                ppm = float(kv["size"]) / float(kv["ortho"])
+                # pack_render 가 FRAME_IGNORE 배수(k)만큼 크게 묶어서 되돌려요 → 게임 그림의 1 m = size × k ÷ ortho
+                ppm = float(kv["size"]) * float(kv.get("k", 1.0)) / float(kv["ortho"])
             except (KeyError, ValueError, ZeroDivisionError):
                 continue
             body = None
