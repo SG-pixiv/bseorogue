@@ -106,5 +106,95 @@ def main():
           + (f", 못 잰 실험체 {missing}" if missing else ""))
 
 
+def from_frames(frame_files):
+    """12-18 SG "진화체 크기 모두 동일 · 나무위키 키에 따라 크기 표": 렌더가 남긴 frame 줄(pack_render 의 frames.tsv)로 정확히.
+    그림의 1 m = size ÷ ortho 픽셀, 몸 키 = 쉬는 자세 머리 뼈 − 발목 뼈 (m).
+    - 기본: 배율 ∝ 나무위키 키 ÷ (몸 키 × 1 m 픽셀) → 화면의 몸 키가 나무위키 키에 비례 (평균 배율 1)
+    - 진화체 · 모습: 기본과 화면 몸 키가 같게 (뼈가 없거나 몸 키가 15% 넘게 다르면 1 m 가 같게)
+    쓰는 법: python3 -I -B scripts/er-render/render_size.py --frames <frames.tsv> [더 …]"""
+    namu = {}
+    for line in Path(__file__).with_name("heights-namu.tsv").read_text(encoding="utf-8-sig").splitlines():
+        c = line.split("\t")
+        if len(c) >= 3 and c[0].strip().isdigit():
+            namu[int(c[0])] = float(c[2])
+    fr = {}
+    for path in frame_files:
+        for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            c = line.split("\t")
+            kv = dict(x.split("=", 1) for x in c[3:] if "=" in x)
+            key = c[0] + (f"_{c[1]}" if c[1] else "")
+            try:
+                ppm = float(kv["size"]) / float(kv["ortho"])
+            except (KeyError, ValueError, ZeroDivisionError):
+                continue
+            body = None
+            if "head_rest" in kv and "foot_rest" in kv:
+                b = float(kv["head_rest"]) - float(kv["foot_rest"])
+                body = b if b > 0.3 else None
+            fr[key] = (ppm, body)
+    raw = {}
+    for code, cm in namu.items():
+        got = fr.get(str(code))
+        if got and got[1]:
+            raw[code] = cm / (got[1] * got[0])
+    scale = len(raw) / sum(raw.values()) if raw else 1.0
+    size = {k: round(v * scale, 3) for k, v in sorted(raw.items())}
+    form = {}
+    notes = []
+    for key, (ppm, body) in sorted(fr.items(), key=lambda kv: (int(kv[0].split("_")[0]) % 1000, kv[0])):
+        head = key.split("_")[0]
+        base = str(int(head) % 1000)
+        if key == base or base not in fr:
+            continue
+        bppm, bbody = fr[base]
+        f = bppm / ppm
+        if body and bbody and 0.85 < bbody / body < 1.18:
+            f *= bbody / body
+        elif body and bbody:
+            notes.append(f"{key}: 몸 키 {body:.2f} m ↔ 기본 {bbody:.2f} m (15% 넘게 달라 1 m 만 맞춤)")
+        form[key] = round(f, 3)
+    missing = sorted(set(namu) - set(size))
+    return namu, size, form, notes, missing
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 2 and sys.argv[1] == "--frames":
+        namu, size, form, notes, missing = from_frames(sys.argv[2:])
+        lines = [
+            "/*",
+            " * SPDX-FileCopyrightText: 2026 SG",
+            " * SPDX-License-Identifier: AGPL-3.0-only",
+            " */",
+            "",
+            "// 자동 생성: scripts/er-render/render_size.py --frames — 손으로 고치지 않아요",
+            "",
+            "/** 나무위키 키 (cm, scripts/er-render/heights-namu.tsv · 12-18 SG 크기 표) */",
+            "export const BSEO_ER_HEIGHT_CM: Readonly<Record<number, number>> = {",
+            *(f"  {k}: {namu[k]:g}," for k in sorted(namu)),
+            "};",
+            "",
+            "/**",
+            " * 전투 그림 크기 배율 (ER 번호): 화면의 몸 키(쉬는 자세 머리 · 발목 뼈)가 나무위키 키에 비례하게.",
+            " * 렌더마다 1 m = size ÷ ortho 픽셀(render_er.py frame 줄)로 계산해요 (12-18). 평균 1",
+            " */",
+            "export const BSEO_RENDER_SIZE: Readonly<Record<number, number>> = {",
+            *(f"  {k}: {v}," for k, v in size.items()),
+            "};",
+            "",
+            "/**",
+            " * 진화체 · 모습 그림에 더 곱할 배율 (12-18): 화면의 몸 키가 기본 그림과 같게. 열쇠 \"<렌더 번호>\" · \"<렌더 번호>_<모습>\", 없으면 1",
+            " */",
+            "export const BSEO_RENDER_FORM_SIZE: Readonly<Record<string, number>> = {",
+            *(f'  "{k}": {v},' for k, v in form.items()),
+            "};",
+            "",
+        ]
+        OUT.write_text("\n".join(lines), encoding="utf-8")
+        print(f"{OUT}: 기본 {len(size)}명 ({min(size.values())} ~ {max(size.values())}), 진화체 · 모습 {len(form)}"
+              + (f", 못 잰 실험체 {missing}" if missing else ""))
+        for n in notes:
+            print("  " + n)
+    else:
+        main()
