@@ -119,6 +119,10 @@ def parse_args():
         # 12-18 SG "캐릭터 선택창에서 각자 중앙에 … 비스듬하게 서있어서 떠보인다": lobby = 서 있기 자리를 로비 서 있기
         # (<이름>_Lobby_idle, ER 실험체 고르기 화면 자세)로. 고르기 한 장(--views pick --pick-turn 0)용
         "pose": "",
+        # 12-18 SG "나딘은 왜 저포즈야?": 로비 서 있기 첫 장이 기지개 · 기타 들기 · 몸 돌리기 같은 몸짓 한가운데인 실험체가
+        # 있어요 (나딘 · 아야 · 현우 · 하트 · 시셀라 · 로지). "calm" = 동작 전체 24장 중 가장 '평소에 서 있는' 장
+        # (뼈 위치가 가운데값에 가장 가깝고 손이 머리 아래)을 골라 그 장으로 키 재기 · 얼굴 방향 · 찍기를 해요. 빈 값 = 첫 장
+        "pose-frame": "",
     }
     i = 0
     while i < len(argv):
@@ -1754,6 +1758,70 @@ def _lobby_action(actions, name):
     return cands[0] if cands else None
 
 
+# 동작 이름 → 첫 장 대신 쓸 장 번호 (--pose-frame calm, calm_frame 이 채워요)
+IDLE_START = {}
+CALM_BONES = (
+    "Bip001 Head",
+    "Bip001 Neck",
+    "Bip001 Spine1",
+    "Bip001 L Hand",
+    "Bip001 R Hand",
+    "Bip001 L Forearm",
+    "Bip001 R Forearm",
+    "Bip001 L Foot",
+    "Bip001 R Foot",
+)
+
+
+def idle_start(action):
+    """서 있기 동작을 찍기 시작할 장 (--pose-frame calm 이면 고른 장, 아니면 첫 장)"""
+    return IDLE_START.get(action.name, float(action.frame_range[0])) if action else 0.0
+
+
+def calm_frame(arms, action, samples=24):
+    """동작 전체에서 '평소에 서 있는' 장: 골반 기준 뼈 위치 · 머리 방향이 24장의 가운데값에 가장 가까운 장.
+    손이 머리보다 높으면(기지개 · 기타 들기 · 손 흔들기) 벌점. 돌려주는 것: (장, 첫 장 점수, 고른 장 점수) 또는 None"""
+    arm = main_arm(arms)
+    if not arm or not action:
+        return None
+    bones = arm.pose.bones
+    names = [n for n in CALM_BONES if n in bones]
+    pelvis = bones.get("Bip001 Pelvis")
+    head = bones.get("Bip001 Head")
+    hands = [bones[n] for n in ("Bip001 L Hand", "Bip001 R Hand") if n in bones]
+    if not pelvis or not head or len(names) < 4:
+        return None
+    sc = bpy.context.scene
+    s0, e0 = action.frame_range
+    length = max(e0 - s0, 1)
+    set_action(arms, action)
+    rows = []
+    for i in range(samples):
+        f = s0 + length * i / samples
+        sc.frame_set(math.floor(f), subframe=f - math.floor(f))
+        mw = arm.matrix_world
+        base = mw @ pelvis.head
+        vec = []
+        for n in names:
+            vec.extend((mw @ bones[n].head) - base)
+        # 머리 방향(뼈 축 셋, 0.2 m 길이로): 고개 숙임 · 몸 돌림도 세요
+        rot = (mw @ head.matrix).to_3x3()
+        for k in range(3):
+            vec.extend(rot.col[k].normalized() * 0.2)
+        head_z = (mw @ head.head).z
+        hand_up = max(((mw @ h.head).z - head_z for h in hands), default=-1.0)
+        rows.append((f, vec, hand_up))
+    dims = len(rows[0][1])
+    med = [sorted(r[1][d] for r in rows)[len(rows) // 2] for d in range(dims)]
+
+    def score(r):
+        dist = sum((a - b) ** 2 for a, b in zip(r[1], med, strict=True)) ** 0.5
+        return dist + (1.0 + 4.0 * r[2] if r[2] > -0.05 else 0.0)
+
+    best = min(rows, key=score)
+    return best[0], score(rows[0]), score(best)
+
+
 def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
     """rx 에 맞는 메시를 로비 서 있기 첫 장 모습으로 굳혀(모디파이어 적용) 손 뼈에 붙여요. 원래 메시는 숨겨요.
     돌려주는 것: [(원래 메시 이름, 붙인 뼈, 손까지 m)]"""
@@ -1763,7 +1831,8 @@ def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
         return []
     sc = bpy.context.scene
     set_action(arms, lobby)
-    sc.frame_set(int(lobby.frame_range[0]))
+    f0 = idle_start(lobby)
+    sc.frame_set(math.floor(f0), subframe=f0 - math.floor(f0))
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     done = []
@@ -1979,6 +2048,19 @@ def main():
             f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
 
     make_materials(meshes, opts["engine"].upper(), opts["textures"])
+    # --pose-frame calm: 로비 서 있기에서 '평소에 서 있는' 장을 골라 그 장으로 (무기 붙이기 · 키 · 얼굴 방향 · 찍기 모두)
+    if opts.get("pose-frame") == "calm" and arms:
+        idle_name = next((n for sl, n in chosen if sl == "idle"), None)
+        idle_act = by_name.get(idle_name) if idle_name else None
+        if idle_act is not None and "+" not in (idle_name or ""):
+            got = calm_frame(arms, idle_act)
+            if got:
+                f_best, sc_first, sc_best = got
+                IDLE_START[idle_act.name] = f_best
+                rel = f_best - idle_act.frame_range[0]
+                print(f"[er-render] 서 있기 장 고르기: {idle_act.name} {rel:.1f}장째 (점수 첫 장 {sc_first:.2f} → {sc_best:.2f})", flush=True)
+                with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+                    f.write(f"pose-frame\t{idle_act.name}\t{rel:.2f}\t{sc_first:.3f}\t{sc_best:.3f}\n")
     follow_rx = opts["weapon-follow"] or FOLLOW_WEAPONS.get((opts["name"] or "").lower())
     if follow_rx and arms:
         followed = follow_weapons(arms, meshes, rest, actions, opts["name"] or "", follow_rx, opts["follow-bone"])
@@ -1992,17 +2074,19 @@ def main():
     )
     if idle and arms:
         set_action(arms, idle)
-        sc.frame_set(int(idle.frame_range[0]))
+        f0 = idle_start(idle)
+        sc.frame_set(math.floor(f0), subframe=f0 - math.floor(f0))
         settle_loose(arms, loose)
         hang_springs(arms, idle)
         follow_twists(arms, idle)
-    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    idle_t = (idle_start(idle) - idle.frame_range[0]) / 24.0 if idle else 0.0
+    apply_visibility(meshes, side, rest, idle.name if idle else "", idle_t)
     # 몸에서 멀리 떨어진 부품 · 뼈 정리 (12-02 하트 · 헨리 · 유민 · 설린 · 펜리르)
     stray = mask_stray_bones(meshes, arms)
     tidy = tidy_parts(meshes, rest, arms, opts["name"] or "", opts.get("skin") or "S000")
-    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    apply_visibility(meshes, side, rest, idle.name if idle else "", idle_t)
     debug_boxes(meshes, arms)
-    apply_visibility(meshes, side, rest, idle.name if idle else "", 0.0)
+    apply_visibility(meshes, side, rest, idle.name if idle else "", idle_t)
     hidden = [
         mesh_path(ob) for ob in meshes if not rest[ob.name] or ob.name in FORCE_HIDE
     ]
@@ -2044,7 +2128,8 @@ def main():
     rb = root_bone(arms) if opts["follow-root"] != "0" else None
     if idle and rb:
         set_action(arms, idle)
-        sc.frame_set(int(idle.frame_range[0]))
+        f0 = idle_start(idle)
+        sc.frame_set(math.floor(f0), subframe=f0 - math.floor(f0))
         settle_loose(arms, loose)
         hang_springs(arms, idle)
         follow_twists(arms, idle)
@@ -2114,7 +2199,8 @@ def main():
                 continue
             action = segs[0][0]
             set_action(arms, action)
-            start = 0.0
+            # 한 장만 찍는 서 있기(고르기 그림)는 --pose-frame calm 으로 고른 장부터
+            start = idle_start(action) - segs[0][1] if (still_only and slot == "idle" and action.name in IDLE_START) else 0.0
             length = max(sum(e0 - s0 for _, s0, e0 in segs), 1)
             seconds = length / 24.0  # glTF 가져오기는 24fps 로 키를 놓아요
             # 이은 동작은 조각이 많아서 장 수 한도를 조금 늘려요 (12 → 16)
