@@ -83,6 +83,9 @@ def parse_args():
         "min-frames": "8",
         "max-frames": "12",
         "outline": "0.006",
+        # 12-18: "er" = ER 그림 9장으로 칠하기(make_er_toon) + 부위 색 테두리. 빈 값 = 예전 칠하기 (그림 1장)
+        # 12-18 SG "견본이확실히 낫네 견본으로 가자": 기본이 ER 칠하기 (예전 칠하기는 --shading toon)
+        "shading": "er",
         "follow-root": "1",
         # 동작이 화면 밖으로 나가면(점프 · 긴 무기 · 쓰러짐) 그 방향만 그림을 키워요. 1 m 당 픽셀은 그대로라
         # 게임 크기는 안 바뀌어요. 최대 배수 (0 이면 안 키움, 12-03 91명 검수: 31명 중 25명이 가장자리에 잘림)
@@ -358,6 +361,281 @@ def make_materials(meshes, engine, tex_folder):
                 shader = mix.outputs[0]
             nt.links.new(shader, out.inputs["Surface"])
             done[mat.name] = mat
+
+
+# 12-18 SG "왜이렇게 실험체들이 이리에서보는거랑다르게 밋밋해보이지": ER 재질은 그림 9장을 써요
+# (기본 · Shade 그림자 색 · ShadowMask 늘 그늘 · SpColor/SpMask 광택 · Matcap/MatcapMask 금속 반사 · Outline 테두리).
+# --shading er 는 이 그림들을 다 써서 ER 툰 셰이더처럼 칠해요. 빛 계산을 노드로 직접 해서(카메라 기준 고정 빛)
+# EEVEE · CYCLES 가 같은 그림이 나와요 (조명 · 월드 영향 없음)
+ER_LIGHT_CAM = (-0.42, 0.55, 0.72)  # 카메라 기준 빛: 왼쪽 위 앞 (카메라 공간 +Z = 카메라 쪽)
+ER_SHADE_AT = 0.5  # 반 램버트(0~1)가 이 아래면 그늘
+ER_SOFT = 0.03  # 그늘 경계 부드러움
+ER_SPEC_POW = 24.0
+ER_MATCAP = 0.45
+ER_RIM = (0.18, 0.70)  # 림 라이트 세기 · 시작 (1 − N·V)
+
+
+def er_images(mat):
+    """재질 extras 의 그림 이름 → 쓰임새별 bpy 이미지 (glTF 가져오기가 넣어 둔 것)"""
+    names = []
+    for item in mat.get("textures", []) or []:
+        names.append(str(item).partition(":")[2])
+    main = mat.get("mainTexture")
+    found = {}
+
+    def img_of(name):
+        stem = os.path.splitext(name)[0]
+        for cand in (name, stem):
+            im = bpy.data.images.get(cand)
+            if im is not None:
+                return im
+        for im in bpy.data.images:
+            if os.path.splitext(im.name)[0] == stem:
+                return im
+        return None
+
+    for name in names + ([main] if main else []):
+        if not name:
+            continue
+        low = os.path.splitext(name)[0].lower()
+        key = None
+        if low.endswith("_shadowmask"):
+            key = "shadowmask"
+        elif low.endswith("_shade"):
+            key = "shade"
+        elif low.endswith("_spcolor"):
+            key = "spcolor"
+        elif low.endswith("_spmask"):
+            key = "spmask"
+        elif low.endswith("_matcapmask"):
+            key = "matcapmask"
+        elif low.endswith("_matcap") or "matcap" in low:
+            key = "matcap"
+        elif low.endswith("_outline"):
+            key = "outline"
+        if key and key not in found:
+            im = img_of(name)
+            if im is not None:
+                found[key] = im
+    return found
+
+
+def make_er_toon(meshes, tex_folder):
+    """ER 툰 재질: 기본 ↔ Shade 를 (반 램버트 × ShadowMask) 로 나누고, 광택 · 금속 반사 · 림 라이트를 더해 빛 없이(Emission) 그려요.
+    얼굴 · 눈 · 눈썹은 그늘을 거의 안 넣어요 (ER 도 얼굴은 밝게). 돌려주는 것: 재질 이름 → 기본 그림 (테두리 색에 써요)"""
+    base_of = {}
+    done = set()
+    for ob in meshes:
+        for slot in ob.material_slots:
+            mat = slot.material
+            if mat is None or mat.name in done:
+                continue
+            done.add(mat.name)
+            img = base_image(mat)
+            if img is None:
+                p = find_texture(tex_folder, mat)
+                if p:
+                    img = bpy.data.images.load(p, check_existing=True)
+            maps = er_images(mat)
+            nt = mat.node_tree if mat.use_nodes else None
+            if nt is None:
+                mat.use_nodes = True
+                nt = mat.node_tree
+            nt.nodes.clear()
+            N = nt.nodes.new
+            L = nt.links.new
+            out = N("ShaderNodeOutputMaterial")
+            uv = N("ShaderNodeUVMap")
+
+            def tex(image, non_color=False):
+                t = N("ShaderNodeTexImage")
+                t.image = image
+                t.interpolation = "Linear"
+                if non_color:
+                    try:
+                        image.colorspace_settings.name = "Non-Color"
+                    except Exception:
+                        pass
+                L(uv.outputs["UV"], t.inputs["Vector"])
+                return t
+
+            def math(op, a, b=None, clamp=False):
+                m = N("ShaderNodeMath")
+                m.operation = op
+                m.use_clamp = clamp
+                if isinstance(a, (int, float)):
+                    m.inputs[0].default_value = a
+                else:
+                    L(a, m.inputs[0])
+                if b is not None:
+                    if isinstance(b, (int, float)):
+                        m.inputs[1].default_value = b
+                    else:
+                        L(b, m.inputs[1])
+                return m.outputs[0]
+
+            def mix(fac, a, b, blend="MIX"):
+                m = N("ShaderNodeMix")
+                m.data_type = "RGBA"
+                m.blend_type = blend
+                if isinstance(fac, (int, float)):
+                    m.inputs["Factor"].default_value = fac
+                else:
+                    L(fac, m.inputs["Factor"])
+                for sock, v in (("A", a), ("B", b)):
+                    if isinstance(v, tuple):
+                        m.inputs[sock].default_value = v
+                    else:
+                        L(v, m.inputs[sock])
+                return m.outputs["Result"]
+
+            if img is not None:
+                base_t = tex(img)
+                base = base_t.outputs["Color"]
+                alpha = base_t.outputs["Alpha"]
+            else:
+                rgb = N("ShaderNodeRGB")
+                rgb.outputs[0].default_value = (0.75, 0.75, 0.78, 1)
+                base, alpha = rgb.outputs[0], None
+            base_of[mat.name] = img
+            low = mat.name.lower()
+            flat = any(k in low for k in ("eye", "brow", "mouth", "teeth", "tooth"))
+            face = "face" in low
+            # 카메라 공간 법선 · 반 램버트
+            geo = N("ShaderNodeNewGeometry")
+            vt = N("ShaderNodeVectorTransform")
+            vt.vector_type = "NORMAL"
+            vt.convert_from = "WORLD"
+            vt.convert_to = "CAMERA"
+            L(geo.outputs["Normal"], vt.inputs["Vector"])
+            ncam = vt.outputs["Vector"]
+            ldir = N("ShaderNodeCombineXYZ")
+            lx, ly, lz = ER_LIGHT_CAM
+            ln = (lx * lx + ly * ly + lz * lz) ** 0.5
+            ldir.inputs[0].default_value, ldir.inputs[1].default_value, ldir.inputs[2].default_value = lx / ln, ly / ln, lz / ln
+            dot = N("ShaderNodeVectorMath")
+            dot.operation = "DOT_PRODUCT"
+            L(ncam, dot.inputs[0])
+            L(ldir.outputs[0], dot.inputs[1])
+            half = math("MULTIPLY_ADD", dot.outputs["Value"], 0.5)
+            half.node.inputs[2].default_value = 0.5
+            lit = half
+            if "shadowmask" in maps:
+                sm = tex(maps["shadowmask"], non_color=True)
+                lit = math("MULTIPLY", lit, sm.outputs["Color"])
+            if flat:
+                color = base
+            else:
+                at = ER_SHADE_AT * (0.45 if face else 1.0)
+                step = math("SUBTRACT", lit, at - ER_SOFT)
+                step = math("DIVIDE", step, 2 * ER_SOFT, clamp=True)
+                if "shade" in maps:
+                    shade = tex(maps["shade"]).outputs["Color"]
+                else:
+                    shade = mix(1.0, base, (0.62, 0.58, 0.68, 1.0), "MULTIPLY")
+                color = mix(step, shade, base)
+                # 광택: N·H (정사영 카메라라 V = +Z) ^ 세기, SpMask × SpColor
+                if "spmask" in maps:
+                    hv = N("ShaderNodeCombineXYZ")
+                    hx, hy, hz = lx / ln, ly / ln, lz / ln + 1.0
+                    hn = (hx * hx + hy * hy + hz * hz) ** 0.5
+                    hv.inputs[0].default_value, hv.inputs[1].default_value, hv.inputs[2].default_value = hx / hn, hy / hn, hz / hn
+                    ndh = N("ShaderNodeVectorMath")
+                    ndh.operation = "DOT_PRODUCT"
+                    L(ncam, ndh.inputs[0])
+                    L(hv.outputs[0], ndh.inputs[1])
+                    spec = math("POWER", math("MAXIMUM", ndh.outputs["Value"], 0.0), ER_SPEC_POW)
+                    spec = math("GREATER_THAN", spec, 0.35)
+                    spm = tex(maps["spmask"], non_color=True).outputs["Color"]
+                    spec = math("MULTIPLY", spec, spm)
+                    spcol = tex(maps["spcolor"]).outputs["Color"] if "spcolor" in maps else base
+                    color = mix(spec, color, spcol, "ADD")
+                # 금속 반사: 카메라 법선 xy → 맷캡 그림, MatcapMask 만큼 더해요
+                if "matcap" in maps and "matcapmask" in maps:
+                    sep = N("ShaderNodeSeparateXYZ")
+                    L(ncam, sep.inputs[0])
+                    cuv = N("ShaderNodeCombineXYZ")
+                    L(math("MULTIPLY_ADD", sep.outputs[0], 0.5), cuv.inputs[0])
+                    L(math("MULTIPLY_ADD", sep.outputs[1], 0.5), cuv.inputs[1])
+                    mc = N("ShaderNodeTexImage")
+                    mc.image = maps["matcap"]
+                    mc.extension = "EXTEND"
+                    L(cuv.outputs[0], mc.inputs["Vector"])
+                    mm = tex(maps["matcapmask"], non_color=True).outputs["Color"]
+                    color = mix(math("MULTIPLY", mm, ER_MATCAP), color, mc.outputs["Color"], "ADD")
+                # 림 라이트: 가장자리(1 − N·V)가 시작값을 넘는 곳, 빛 쪽만
+                sep2 = N("ShaderNodeSeparateXYZ")
+                L(ncam, sep2.inputs[0])
+                fres = math("SUBTRACT", 1.0, sep2.outputs[2])
+                rim = math("SUBTRACT", fres, ER_RIM[1])
+                rim = math("DIVIDE", rim, 0.12, clamp=True)
+                rim = math("MULTIPLY", rim, step)
+                rim = math("MULTIPLY", rim, ER_RIM[0])
+                color = mix(rim, color, (1.0, 0.97, 0.92, 1.0), "SCREEN")
+            emit = N("ShaderNodeEmission")
+            L(color, emit.inputs["Color"])
+            shader = emit.outputs[0]
+            if alpha is not None and img is not None and img.depth in (32, 64, 128) and img.alpha_mode != "NONE":
+                cmp = math("GREATER_THAN", alpha, 0.5)
+                tr = N("ShaderNodeBsdfTransparent")
+                mx = N("ShaderNodeMixShader")
+                L(cmp, mx.inputs["Fac"])
+                L(tr.outputs[0], mx.inputs[1])
+                L(shader, mx.inputs[2])
+                shader = mx.outputs[0]
+            L(shader, out.inputs["Surface"])
+    return base_of
+
+
+def add_outline_er(meshes, thickness, base_of):
+    """ER 처럼 테두리 색 = 그 부위 기본 색을 어둡게 (재질마다 테두리 재질 하나, Solidify 재질 칸 밀기)"""
+    made = {}
+    for ob in meshes:
+        mats = [s.material for s in ob.material_slots]
+        if not mats:
+            continue
+        n = len(mats)
+        for m in mats:
+            key = m.name if m else ""
+            if key not in made:
+                om = bpy.data.materials.new("er_outline_" + key)
+                om.use_nodes = True
+                nt = om.node_tree
+                nt.nodes.clear()
+                out = nt.nodes.new("ShaderNodeOutputMaterial")
+                geo = nt.nodes.new("ShaderNodeNewGeometry")
+                emit = nt.nodes.new("ShaderNodeEmission")
+                img = base_of.get(key)
+                if img is not None:
+                    t = nt.nodes.new("ShaderNodeTexImage")
+                    t.image = img
+                    uvn = nt.nodes.new("ShaderNodeUVMap")
+                    nt.links.new(uvn.outputs["UV"], t.inputs["Vector"])
+                    mul = nt.nodes.new("ShaderNodeMix")
+                    mul.data_type = "RGBA"
+                    mul.blend_type = "MULTIPLY"
+                    mul.inputs["Factor"].default_value = 1.0
+                    nt.links.new(t.outputs["Color"], mul.inputs["A"])
+                    mul.inputs["B"].default_value = (0.28, 0.24, 0.3, 1.0)
+                    nt.links.new(mul.outputs["Result"], emit.inputs["Color"])
+                else:
+                    emit.inputs["Color"].default_value = (0.07, 0.06, 0.1, 1)
+                tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+                mix = nt.nodes.new("ShaderNodeMixShader")
+                nt.links.new(geo.outputs["Backfacing"], mix.inputs["Fac"])
+                nt.links.new(emit.outputs[0], mix.inputs[1])
+                nt.links.new(tr.outputs[0], mix.inputs[2])
+                nt.links.new(mix.outputs[0], out.inputs["Surface"])
+                made[key] = om
+        for m in mats:
+            ob.data.materials.append(made[m.name if m else ""])
+        mod = ob.modifiers.new("er_outline", "SOLIDIFY")
+        mod.thickness = thickness
+        mod.offset = 1.0
+        mod.use_flip_normals = True
+        mod.use_rim = False
+        mod.material_offset = n
+        mod.material_offset_rim = n
 
 
 def add_outline(meshes, thickness):
@@ -2038,6 +2316,10 @@ def main():
 
     with open(os.path.join(opts["out"], "actions.txt"), "w", encoding="utf-8") as f:
         f.write(f"model\t{os.path.basename(body)}\n")
+        # 다시 렌더할 때 같은 인자를 쓰려고 남겨요 (12-18 전체 다시 렌더: 스크립트마다 인자가 달라서 모으기 힘들었어요)
+        argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+        f.write("args\t" + " ".join(argv) + "\n")
+        f.write(f"shading\t{opts.get('shading') or 'toon'}\n")
         f.writelines(n + "\n" for n in notes)
         f.write(
             f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
@@ -2047,7 +2329,11 @@ def main():
             s, e = a.frame_range
             f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
 
-    make_materials(meshes, opts["engine"].upper(), opts["textures"])
+    er_base = None
+    if opts.get("shading") == "er":
+        er_base = make_er_toon(meshes, opts["textures"])
+    else:
+        make_materials(meshes, opts["engine"].upper(), opts["textures"])
     # --pose-frame calm: 로비 서 있기에서 '평소에 서 있는' 장을 골라 그 장으로 (무기 붙이기 · 키 · 얼굴 방향 · 찍기 모두)
     if opts.get("pose-frame") == "calm" and arms:
         idle_name = next((n for sl, n in chosen if sl == "idle"), None)
@@ -2114,7 +2400,10 @@ def main():
     ] or shown
     lo, hi = world_bbox(framed)
     height = hi.z - lo.z
-    add_outline(meshes, height * float(opts["outline"]))
+    if er_base is not None:
+        add_outline_er(meshes, height * float(opts["outline"]), er_base)
+    else:
+        add_outline(meshes, height * float(opts["outline"]))
     cam, height = setup_scene(opts, lo, hi)
     if frame_k != 1.0:
         cam.data.ortho_scale *= frame_k
