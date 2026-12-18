@@ -19,7 +19,6 @@ import {
   addHiResFrame,
   bseoRenderCode,
   bseoRenderFile,
-  bseoRenderHighQuality,
   bseoRenderSize,
   bseoRenderUseHd,
   setHiRes,
@@ -358,8 +357,9 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   const code = bseoRenderCode(speciesId, view);
   // 12-10 SG "실험체 선택창에서 얼굴이 안 보여": 앞모습 한 장은 얼굴 쪽에서 찍은 고르기 그림이 있으면 그것
   // (고르기 · 도감 · 정보 화면. 전투는 렌더 동작 묶음을 받으면 그것으로 바뀌어요)
-  // 설정 '그림 화질' 높음이면 선명한 그림(char-hd, 칸 1 = 6px)이 있을 때 그것 (12-10)
-  const hdPick = !back && code != null && bseoRenderHighQuality() ? BSEO_PICK_STILL_HD[code] : undefined;
+  // 고르기 그림은 화질 설정과 상관없이 늘 선명한 그림(char-hd) — 12-18 SG "실험체 선택창 캐릭터 이미지 화질을 좀더 좋게
+  // 통일해" (한 장뿐이라 메모리 부담이 작아요). 전투 서 있기 첫 장은 설정 '그림 화질' 그대로 (12-10)
+  const hdPick = !back && code != null ? BSEO_PICK_STILL_HD[code] : undefined;
   const hdStill = code != null && bseoRenderUseHd(code, view) ? BSEO_RENDER_HD[code]?.[view] : undefined;
   const pick = !back && code != null ? BSEO_PICK_STILL[code] : undefined;
   const still = pick ?? (code == null ? undefined : BSEO_RENDER[code]?.[view]);
@@ -368,12 +368,12 @@ function ensureRenderStill(spriteKey: string, speciesId: SpeciesId, back: boolea
   }
   // 고르기 그림(선명) > 고르기 그림 > 서 있기 첫 장(선명) > 서 있기 첫 장
   const use = hdPick ?? (pick ? undefined : hdStill);
-  const isPickStill = hdPick != null || (use == null && pick != null);
   const hd = use != null;
   const textures = globalScene.textures;
   const [dx, dy, w, h] = use ?? still;
-  // 전투 서 있기 첫 장은 실험체 크기 배율 (render-size.ts), 고르기 그림(얼굴)은 그대로
-  const k = (use ? use[4] : BSEO_RENDER_K) / (isPickStill ? 1 : bseoRenderSize(code));
+  // 실험체 크기 배율 (render-size.ts, ER 키) — 12-18 SG "캐릭터크기한번다시체크": 고르기 그림도 전투와 같은 배율
+  // (예전엔 고르기 그림만 모두 같은 키였어요)
+  const k = (use ? use[4] : BSEO_RENDER_K) / bseoRenderSize(code);
   const tex = textures.createCanvas(spriteKey, w, h);
   if (!tex) {
     return true;

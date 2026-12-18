@@ -29,6 +29,7 @@ import { UiInputs } from "#app/ui-inputs";
 import { STARTING_WAVE } from "#balance/misc";
 import { FRIENDSHIP_GAIN_FROM_BATTLE } from "#balance/starters";
 import { initCommonAnims, initMoveAnim, loadCommonAnimAssets, loadMoveAnimAssets } from "#data/battle-anims";
+import { onBseoVisibilityChanged, syncBseoArenaVisibility } from "#data/bseorogue/visibility";
 import { bseoDebug } from "#data/bseorogue/debug-hooks";
 import { opBossSegments } from "#data/bseorogue/difficulty";
 import { isBseoSpecies } from "#data/bseorogue/hooks";
@@ -336,6 +337,11 @@ export class BattleScene extends SceneBase {
         return;
       }
 
+      if (key === "battleVisibility") {
+        onBseoVisibilityChanged();
+        return;
+      }
+
       if (key === "enableTouchControls") {
         const touchControls = document.getElementById("touchControls");
         if (touchControls && typeof value === "boolean") {
@@ -475,6 +481,8 @@ export class BattleScene extends SceneBase {
       .setOrigin(0)
       .setSize(320, 240)
       .setVisible(false);
+    // 블서로그 12-18: 설정 '실험체 또렷하게' (배경 어둡게 · 채도 ↓ · 살짝 흐림)
+    syncBseoArenaVisibility();
 
     this.field = this.add //
       .container(0, 0)

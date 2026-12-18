@@ -387,6 +387,11 @@ export const displaySettingUiItems: SettingsUiItem<DisplaySettingsKey>[] = [
     ],
   },
   {
+    key: "battleVisibility",
+    label: t("settings:battleVisibility"),
+    options: useOnOffOptions(),
+  },
+  {
     key: "showMissingRibbons",
     label: t("settings:showMissingRibbons"),
     options: useOnOffOptions(),

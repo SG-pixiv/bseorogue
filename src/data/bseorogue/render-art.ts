@@ -23,6 +23,7 @@ import { BSEO_RENDER, BSEO_RENDER_FORMS, BSEO_RENDER_K } from "#data/bseorogue/r
 import { BSEO_RENDER_HD, BSEO_RENDER_HD_FORMS } from "#data/bseorogue/render-manifest-hd";
 import { BSEO_RENDER_FORM_SIZE, BSEO_RENDER_SIZE } from "#data/bseorogue/render-size";
 import { bseoNonPlayableMoves, erCodeOfSpecies } from "#data/bseorogue/roster";
+import { BSEO_VIS_SHADOW_ALPHA, bseoVisibilityOn } from "#data/bseorogue/visibility";
 import { bseoSkillVoiceKey } from "#data/bseorogue/voice";
 import {
   BSEO_FORM_RULES,
@@ -588,7 +589,12 @@ export function playBseoRenderDeath(actor: BseoRenderActor, speciesId: SpeciesId
  * 매 장 자리 · 크기 · 투명도를 따라가요 (교체 · 쓰러짐 흐려짐 · 등장 빛에도 같이)
  */
 const CONTACT_SHADOW_KEY = "bseo_contact_shadow";
-const contactShadows = new WeakMap<object, { image: Phaser.GameObjects.Image; on: boolean }>();
+/** 12-18 발판 조명 (설정 '실험체 또렷하게' C): 그림자 아래에 부드러운 빛 타원 (ADD) */
+const CONTACT_SPOT_KEY = "bseo_contact_spot";
+const contactShadows = new WeakMap<
+  object,
+  { image: Phaser.GameObjects.Image; spot: Phaser.GameObjects.Image | null; on: boolean }
+>();
 
 interface BseoShadowActor extends Phaser.GameObjects.Container {
   isPlayer(): boolean;
@@ -628,6 +634,39 @@ function contactShadowTexture(): boolean {
   return true;
 }
 
+/** 발판 조명 그림 (가운데 따뜻한 흰빛 → 가장자리 투명) */
+function contactSpotTexture(): boolean {
+  const textures = globalScene?.textures;
+  if (!textures) {
+    return false;
+  }
+  if (textures.exists(CONTACT_SPOT_KEY)) {
+    return true;
+  }
+  const w = 256;
+  const tex = textures.createCanvas(CONTACT_SPOT_KEY, w, w / 4);
+  if (!tex) {
+    return false;
+  }
+  try {
+    const ctx = tex.getContext();
+    ctx.save();
+    ctx.scale(1, 1 / 4);
+    const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, "rgba(255,244,222,0.42)");
+    g.addColorStop(0.4, "rgba(255,240,215,0.26)");
+    g.addColorStop(0.75, "rgba(255,236,205,0.08)");
+    g.addColorStop(1, "rgba(255,236,205,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, w);
+    ctx.restore();
+    tex.refresh();
+  } catch {
+    // 검사 환경(가짜 캔버스)
+  }
+  return true;
+}
+
 /** 3D 렌더 실험체면 발밑 그림자를 켜고(on), 아니면 숨겨요 */
 export function syncBseoContactShadow(actor: BseoShadowActor, on: boolean): void {
   const known = contactShadows.get(actor);
@@ -639,13 +678,18 @@ export function syncBseoContactShadow(actor: BseoShadowActor, on: boolean): void
     return;
   }
   const image = globalScene.add.image(0, 0, CONTACT_SHADOW_KEY).setVisible(false);
-  const entry = { image, on };
+  const spot = contactSpotTexture()
+    ? globalScene.add.image(0, 0, CONTACT_SPOT_KEY).setVisible(false).setBlendMode(Phaser.BlendModes.ADD)
+    : null;
+  const entry = { image, spot, on };
   contactShadows.set(actor, entry);
   const follow = () => {
     const parent = actor.parentContainer;
     const sprite = actor.active ? actor.getSprite() : undefined;
     const show = entry.on && !!parent && !!sprite && actor.visible && sprite.visible && actor.alpha > 0.01;
     image.setVisible(show);
+    const lit = show && bseoVisibilityOn();
+    spot?.setVisible(lit);
     if (!show || !parent || !sprite) {
       return;
     }
@@ -655,6 +699,15 @@ export function syncBseoContactShadow(actor: BseoShadowActor, on: boolean): void
     } else if (parent.getIndex(image) !== parent.getIndex(actor) - 1) {
       parent.moveBelow<Phaser.GameObjects.GameObject>(image, actor);
     }
+    if (spot && lit) {
+      // 조명은 그림자 바로 뒤 (그림자가 빛 위에 진하게)
+      if (spot.parentContainer !== parent) {
+        spot.parentContainer?.remove(spot);
+        parent.addAt(spot, Math.max(0, parent.getIndex(image)));
+      } else if (parent.getIndex(spot) !== parent.getIndex(image) - 1) {
+        parent.moveBelow<Phaser.GameObjects.GameObject>(spot, image);
+      }
+    }
     // 발 기준점: 그림 칸 아래에서 3칸 위 (RENDER_FOOT_Y), 그림 칸 크기는 실험체 크기(scale)를 따라요
     const sx = actor.scaleX * sprite.scaleX;
     const width = (actor.isPlayer() ? 34 : 26) * sx;
@@ -663,12 +716,19 @@ export function syncBseoContactShadow(actor: BseoShadowActor, on: boolean): void
       actor.y + (sprite.y - (RENDER_CELL - RENDER_FOOT_Y)) * actor.scaleY,
     );
     image.setDisplaySize(width, width * 0.26);
-    image.setAlpha(actor.alpha * sprite.alpha);
+    image.setAlpha(actor.alpha * sprite.alpha * (lit ? BSEO_VIS_SHADOW_ALPHA : 1));
+    if (spot && lit) {
+      const sw = width * 2.7;
+      spot.setPosition(image.x, image.y);
+      spot.setDisplaySize(sw, sw * 0.25);
+      spot.setAlpha(actor.alpha * sprite.alpha);
+    }
   };
   globalScene.events.on("update", follow);
   actor.once("destroy", () => {
     globalScene.events.off("update", follow);
     image.destroy();
+    spot?.destroy();
     contactShadows.delete(actor);
   });
   follow();
