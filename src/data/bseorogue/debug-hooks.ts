@@ -12,6 +12,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { settings } from "#app/global-settings-manager";
 import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { activeOverrides } from "#app/overrides";
 import { playBseoHyperloopIn, playBseoHyperloopOut } from "#data/bseorogue/hyperloop";
@@ -26,9 +27,12 @@ import { bseoSpeciesId } from "#data/bseorogue/roster";
 import { bseoMechDebug } from "#data/bseorogue/skill-mech";
 import { SKILL_MOVES } from "#data/bseorogue/skill-moves";
 import { setBseoWeaponForm } from "#data/bseorogue/weapon-forms";
+import type { BiomeId } from "#enums/biome-id";
 import { SpeciesId } from "#enums/species-id";
+import { getBiomeKey } from "#field/arena";
 import type { Pokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
+import type Phaser from "phaser";
 
 function fieldPokemon(player: boolean): Pokemon | undefined {
   return (player ? globalScene.getPlayerField() : globalScene.getEnemyField())[0];
@@ -48,6 +52,30 @@ export const bseoDebug = {
     (activeOverrides as unknown as { ITEM_REWARD_OVERRIDE: { name: string }[] }).ITEM_REWARD_OVERRIDE = names.map(
       name => ({ name }),
     );
+  },
+  /** 실험체 뒤에 깔린 것들 순서 (vis_check.py: 조명 → 그림자 → 외곽선 → 실험체 인지) */
+  stack(player: boolean): string[] {
+    const p = fieldPokemon(player);
+    const parent = p?.parentContainer;
+    if (!p || !parent) {
+      return [];
+    }
+    const i = parent.getIndex(p);
+    return parent.list.slice(Math.max(0, i - 20), i + 1).map(o => {
+      const g = o as Phaser.GameObjects.Image;
+      return `${o === p ? "ACTOR" : (g.texture?.key ?? o.type)}${g.visible ? "" : "(hidden)"}${g.blendMode ? ` b${g.blendMode}` : ""}`;
+    });
+  },
+  /** 설정 '실험체 또렷하게' 켜고 끄기 (vis_check.py, 12-18) */
+  visibility(on: boolean): void {
+    settings.update("display", "battleVisibility", on);
+  },
+  /** 전투 배경만 다른 바이옴(지역)으로 (vis_check.py — 맵마다 실험체가 잘 보이는지) */
+  async arena(biome: number): Promise<string> {
+    await globalScene.loadBiomeAssets(biome as BiomeId);
+    const key = `${getBiomeKey(biome as BiomeId)}_bg`;
+    globalScene.arenaBg.setTexture(key);
+    return key;
   },
   /** 화면 UI(대사 창 · 정보 칸)를 숨기기 · 보이기 — 내 쪽 발판이 대사 창에 가려서 발을 볼 때 (ground_check.py) */
   ui(visible: boolean): void {

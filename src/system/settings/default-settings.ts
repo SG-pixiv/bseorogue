@@ -55,6 +55,7 @@ const defaultDisplaySettings: DisplaySettings = {
   hideUsername: false,
   moneyFormat: MoneyFormat.NORMAL,
   renderQuality: "normal",
+  battleVisibility: true,
   shopCursorTarget: ShopCursorTarget.REWARDS,
   shopOverlayOpacity: 0.8,
   showArenaFlyout: true,

@@ -68,6 +68,8 @@ export interface DisplaySettings {
   moneyFormat: MoneyFormat;
   /** 블서로그 3D 렌더 그림 화질 (처음엔 보통, SG 12-10) */
   renderQuality: RenderQuality;
+  /** 블서로그 전투 실험체 또렷하게: 배경 어둡게 · 외곽선 · 발판 조명 (처음엔 켜짐, SG 12-18) */
+  battleVisibility: boolean;
   shopCursorTarget: ShopCursorTarget;
   shopOverlayOpacity: number;
   showArenaFlyout: boolean;

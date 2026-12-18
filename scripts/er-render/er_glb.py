@@ -1214,7 +1214,8 @@ LOBBY_RX = re.compile(r"(?i)(_lobby|wp_special|/weapon_[lr]/)")
 
 
 # 렌더에 안 넣는 것: 승리 연출 카메라 · 이펙트 · 배경 소품 · 후처리 (12-02 펜리르 가로등 · 승리 글자판)
-JUNK_RX = re.compile(r"(?i)(^|/)(fx_|e_camera|bg_)|post_?process")
+# 12-18: 카티야 로비의 연습 인형 (L_Katja_Target_S002/WPL_Katja_Target_S002/DummyTarget_00x, 진화1 앞모습 옆에 같이 렌더됐어요)
+JUNK_RX = re.compile(r"(?i)(^|/)(fx_|e_camera|bg_)|post_?process|dummytarget|(^|/)wpl_[a-z]+_target")
 
 
 # 몸 모델 안에 든 Wp_Special 이 진짜 무기인 실험체 (블레어 쌍검 · 양날검 = Wp_Special_Blair_B_L/R + Pin). 모델 이름 소문자 → 메시 끝 이름 정규식

@@ -29,7 +29,7 @@ OUT_HD = ROOT / "assets" / "er" / "render" / "char-hd"
 PROPS = ROOT / "assets" / "er" / "render" / "props"
 MANIFEST = ROOT / "src" / "data" / "bseorogue" / "pick-manifest.ts"
 K = 3.0
-K_HD = 6.0
+K_HD = 8.0  # 12-18 SG "선택창 캐릭터 이미지 화질을 좀더 좋게 통일": 고르기 그림은 칸 1 = 8px (늘 이 그림, 1440p 에서도 또렷)
 PICK_H = 70  # 칸 (전투 앞모습과 같은 키)
 QUALITY = 82
 

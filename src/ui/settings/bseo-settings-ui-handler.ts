@@ -201,6 +201,14 @@ export const BSEO_SETTINGS_TABS: readonly BseoSettingsTab[] = [
       {
         kind: "choice",
         category: "display",
+        key: "battleVisibility",
+        label: "실험체 또렷하게",
+        help: "배경을 조금 어둡게 하고 실험체에 테두리 · 발판 조명을 넣어 잘 보이게 해요.",
+        names: ON_OFF,
+      },
+      {
+        kind: "choice",
+        category: "display",
         key: "damageNumbersMode",
         label: "피해 숫자",
         help: "맞았을 때 피해량 숫자를 띄워요.",

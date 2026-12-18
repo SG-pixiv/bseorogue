@@ -39,10 +39,15 @@ def main():
         if len(c) >= 2 and c[0].strip().isdigit():
             codes[c[1].strip().lower()] = int(c[0])
     meas = {}
+    # 12-18: 자기 무기 실험체(er_glb.OWN_WEAPON_NAMES)는 렌더가 무기를 빼고 몸 키로 맞춰요 → 서 있기 키 대신 몸 키(core_h)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from er_glb import OWN_WEAPON_NAMES
+
     for line in heights.read_text(encoding="utf-8").splitlines()[1:]:
         c = line.split("\t")
         if c[0] in codes and codes[c[0]] in cm and len(c) > 3 and c[1] != "ERR":
-            meas[codes[c[0]]] = (float(c[1]), float(c[3]) if c[3] else None)
+            idle = float(c[2]) if c[0] in OWN_WEAPON_NAMES and c[2] not in ("", "ERR") else float(c[1])
+            meas[codes[c[0]]] = (idle, float(c[3]) if c[3] else None)
     ratio = {k: (i / h if h else None) for k, (i, h) in meas.items()}
     good = {k: r for k, r in ratio.items() if r and 0.85 < r < 1.6}
     rmed = st.median(good.values())
