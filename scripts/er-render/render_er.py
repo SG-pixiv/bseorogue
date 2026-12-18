@@ -2408,6 +2408,24 @@ def main():
     if frame_k != 1.0:
         cam.data.ortho_scale *= frame_k
         print(f"[er-render] 키는 몸만 · 화면 {frame_k}배 ({len(shown) - len(framed)}개 소품 뺌)", flush=True)
+    # 12-18 SG "진화체 크기 모두 동일 · 나무위키 키에 따라 크기 표": 그림의 1 m 가 몇 픽셀인지(화면 높이 ortho ÷ 크기)와
+    # 몸 키(뼈: 쉬는 자세 머리 · 발목, 서 있기 머리)를 남겨서, 따로 재지 않고 크기 표를 만들어요 (render_size.py)
+    try:
+        fr = {"height": height, "ortho": cam.data.ortho_scale, "k": frame_k, "size": int(opts["size"]), "floor": lo.z}
+        arm0 = main_arm(arms) if arms else None
+        if arm0 is not None:
+            mw = arm0.matrix_world
+            for key, bname in (("head_rest", "Bip001 Head"), ("foot_rest", "Bip001 L Foot")):
+                bone = arm0.data.bones.get(bname)
+                if bone is not None:
+                    fr[key] = (mw @ bone.head_local).z
+            pb = arm0.pose.bones.get("Bip001 Head")
+            if pb is not None:
+                fr["head_idle"] = (mw @ pb.head).z - lo.z
+        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+            f.write("frame\t" + "\t".join(f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}" for k, v in fr.items()) + "\n")
+    except Exception as err:  # noqa: BLE001
+        print(f"[er-render] frame 기록 못 함: {err}", flush=True)
     size = int(opts["size"])
     thumb_factor = max(1, size // max(1, int(opts["thumb"])))
     pixel = int(opts["pixel"])
