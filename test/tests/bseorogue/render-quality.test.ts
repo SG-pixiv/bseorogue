@@ -112,10 +112,11 @@ describe("블서로그 그림 화질 (12-10)", () => {
     }
   });
 
-  it("고르기 그림(선명)은 보통 고르기 그림이 있는 실험체만, k 6", () => {
+  // 12-18 SG "선택창 캐릭터 이미지 화질을 좀더 좋게 통일": 고르기 그림은 칸 1 = 8px (import_pick.K_HD), 화질 설정과 상관없이 이것
+  it("고르기 그림(선명)은 보통 고르기 그림이 있는 실험체만, k 8", () => {
     for (const [codeS, v] of Object.entries(BSEO_PICK_STILL_HD)) {
       expect(BSEO_PICK_STILL[Number(codeS)], codeS).toBeDefined();
-      expect(v[4]).toBe(6);
+      expect(v[4]).toBe(8);
       expect(existsSync(join(HD_DIR, `${codeS}_pick_still.webp`)), codeS).toBe(true);
     }
   });

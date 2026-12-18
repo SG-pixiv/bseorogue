@@ -135,8 +135,11 @@ def choose_models(folder, name, skin="S000", others=None, weapon=None, body_rx=N
         text = f + " " + " ".join(keys)
         if skin == "S000":
             right_skin = not re.search(r"_S00[1-9]", text)
+            # 12-18: 파일 이름이 그 스킨인 것을 먼저 (L_Theodore_S003 안에 S002 배터리 메시가 있어 진화1 을 S003 몸으로 그렸어요)
+            file_skin = not re.search(r"_S00[1-9]", f)
         else:
             right_skin = bool(re.search(rf"(?i)_{re.escape(skin)}(?![0-9])", text))
+            file_skin = bool(re.search(rf"(?i)_{re.escape(skin)}(?![0-9])", f))
         whole = len(keys) >= 2  # 몸 · 얼굴 · 머리가 같이 든 것
         # 한 덩어리 몸(아이작 Isaac_S000_LOD1)은 되지만 부위만 든 것(_Body · _Face · _Hair · _Chair)은 맨 뒤
         part = not whole and re.search(
@@ -150,6 +153,7 @@ def choose_models(folder, name, skin="S000", others=None, weapon=None, body_rx=N
             (
                 not part,
                 whole and right_skin,
+                whole and file_skin,
                 whole,
                 right_skin,
                 lobby,
@@ -354,13 +358,16 @@ IN_BODY_WEAPONS = {
     # 엘레나: Weapon_Special_1 의 자기 레이피어 Wp_Special_Elena_000 (서 있기 동작이 손으로 옮겨요)
     "elena": (r"(?i)^wp_special_elena_(000|s\d{3})$", ()),
     # 아래는 로비 모델(L_ · V_)에만 무기가 있어서 FOLLOW_WEAPONS 로 손에 붙여요 (공용 무기 안 붙임)
-    "craver": (r"(?i)^wp_special_craver_(000|s\d{3})_01$", ()),
+    # 크레이버 진화1(S001) 총은 _01 없이 Wp_Special_Craver_S001 (12-18 wpn-1218: 손이 비고 허리 총집만)
+    "craver": (r"(?i)^wp_special_craver_(000|s\d{3})(_01)?$", ()),
     "bihyung": (r"(?i)^wp_special_bihyung_(000|s\d{3})$", ()),
     "kenneth": (r"(?i)^wp_special_kenneth_(000|s\d{3})$", ()),
     "istvan": (r"(?i)^wp_special_istvan_(000|s\d{3})$", ()),
-    "theodore": (r"(?i)^wp_special_theodore_(000|s\d{3})$", ()),
+    # 테오도르 진화2(S003)는 총 이름이 Theodore_S003_Weapon (12-18 wpn-1218 에서 무기 없이 렌더됨)
+    "theodore": (r"(?i)^(wp_special_theodore_(000|s\d{3})|theodore_s\d{3}_weapon)$", ()),
     "tazia": (r"(?i)^wp_special_tazia_(000|s\d{3})_(sword|shuriken_0[1-6])$", ()),
-    "garnet": (r"(?i)^wp_special_garnet_(000|s\d{3})_sword$", ()),
+    # 가넷 진화2(S003) 사슬 칼은 Wp_Special_Garnet_S003 · _02 (12-18 wpn-1218: 무기 없이 렌더됨)
+    "garnet": (r"(?i)^wp_special_garnet_(000_sword|s\d{3}(_sword|_02)?)$", ()),
     "henry": (r"(?i)^wp_special_henry_(000|s\d{3})$", ()),
     # 에이든: 몸 안 검이 두 자루 (Weapon_R 쪽은 기본 꺼짐, Weapon_Special_2 쪽은 바닥) → 바닥 것을 손에
     "aiden": (r"(?i)weapon_special_2/.*wp_special_aiden_(000|s\d{3})$", ()),
