@@ -805,25 +805,25 @@
  },
  "1065_back": {
   "name": "debimarlene_s1",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1065_back_marlene": {
   "name": "debimarlene_s1",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1065_front": {
   "name": "debimarlene_s1",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "1065_front_marlene": {
   "name": "debimarlene_s1",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2005,25 +2005,25 @@
  },
  "2065_back": {
   "name": "debimarlene_s2",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2065_back_marlene": {
   "name": "debimarlene_s2",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2065_front": {
   "name": "debimarlene_s2",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "2065_front_marlene": {
   "name": "debimarlene_s2",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
@@ -2941,25 +2941,25 @@
  },
  "65_back": {
   "name": "debimarlene",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "65_back_marlene": {
   "name": "debimarlene",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "65_front": {
   "name": "debimarlene",
-  "frames": 64,
+  "frames": 81,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
  "65_front_marlene": {
   "name": "debimarlene",
-  "frames": 68,
+  "frames": 86,
   "k": 3.0,
   "from": "E:/er-render/<이름>/render (render_er.py)"
  },
