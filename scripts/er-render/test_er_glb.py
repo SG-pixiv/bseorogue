@@ -521,6 +521,22 @@ assert len(att) == 2, att
 # 그 스킨 몸이 없으면 몸 없음 (요한 S003: 다른 스킨으로 그리지 않아요)
 body, _ = er_glb.choose_models(d, "Jackie", "S004", [], "Axe")
 assert body is None, body
+# 12-19 니키 S005: 로비 통째(L_Nicky_S005)는 동작이 안 붙어요 → 다음 후보는 그 스킨 한 덩어리(게임 안 Nicky_S005_LOD1),
+# 다른 스킨 통째(V_Nicky_S006) · 부위(Nicky_S005_Body)는 후보가 아니에요
+d = tempfile.mkdtemp()
+mk(d, "L_Nicky_S005.glb", ["L_Nicky_S005/Nicky_S005_Body", "L_Nicky_S005/Nicky_S005_Face"], 900)
+mk(d, "Nicky_S005.glb", ["Nicky_S005/Nicky_S005/Nicky_S005_LOD1"], 700)
+mk(d, "Nicky_S005_Body.glb", ["V_Nicky_S005/Nicky_S005_Body"], 300)
+mk(d, "V_Nicky_S006.glb", ["V_Nicky_S006/Nicky_S006_Body", "V_Nicky_S006/Nicky_S006_Face"], 1200)
+others = []
+body, _ = er_glb.choose_models(d, "Nicky", "S005", others)
+assert os.path.basename(body) == "L_Nicky_S005.glb", body
+assert [os.path.basename(o) for o in others] == ["Nicky_S005.glb"], others
+# 하트 S007: 그 스킨 몸이 없으면 S004 몸으로 그리지 않아요
+d = tempfile.mkdtemp()
+mk(d, "L_Hart_S004.glb", ["L_Hart_S004/Hart_S004_Body", "L_Hart_S004/Hart_S004_Face"], 900)
+body, _ = er_glb.choose_models(d, "Hart", "S007", [])
+assert body is None, body
 print("er_glb 스킨 진화 고르기 검사 통과")
 
 

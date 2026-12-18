@@ -164,8 +164,11 @@ def choose_models(folder, name, skin="S000", others=None, weapon=None, body_rx=N
             )
         )
     if skin != "S000":
-        # 그 스킨 몸이 없으면 없음 (다른 스킨 몸으로 그리면 틀린 그림이에요)
-        bodies = [b for b in bodies if b[3]]
+        # 그 스킨 몸이 없으면 없음 (다른 스킨 몸으로 그리면 틀린 그림이에요). 그 스킨 통째 > 그 스킨 한 덩어리
+        # (게임 안 모델 Nicky_S005_LOD1), 부위만 든 것은 안 써요.
+        # 12-19: 12-18 에 `whole and file_skin` 칸을 넣으면서 이 거르기가 b[3](= 통째)로 밀려 다른 스킨 몸도 통과 →
+        # 니키 · 리 다이린 진화1 이 S006 · S007 몸, 이바 진화2 가 S004 몸, 하트 진화2 가 S004 몸으로 그려졌어요
+        bodies = [b for b in bodies if b[0] and b[4]]
     ranked = [b[-1] for b in sorted(bodies, reverse=True)]
     body = ranked[0] if ranked else None
     weapons = {}
@@ -554,6 +557,13 @@ def _offset(lst, key, base):
             item[key] += base
 
 
+# 손 마운트가 없는 몸의 대신 자리: ER 몸(L_Nadine_S004 등)의 Weapon_R · Weapon_L 은 손 뼈 아래 같은 자리 · 방향이에요
+HAND_MOUNTS = {
+    "Weapon_R": ("Bip001 R Hand", {"translation": (0.0543, 0.0, 0.0), "rotation": (-0.0578, -0.6529, 0.0574, 0.7531)}),
+    "Weapon_L": ("Bip001 L Hand", {"translation": (0.0543, 0.0, 0.0), "rotation": (0.0578, 0.6529, 0.0574, 0.7531)}),
+}
+
+
 def merge(g, b, g2, b2, mount, weapon_anim_name):
     """g2(무기)를 g(몸)의 mount 노드 아래에 붙여요. weapon_anim_name(몸 동작 이름) → 무기 동작 이름 또는 None."""
     fix_ibm(g2, b2)
@@ -623,6 +633,13 @@ def merge(g, b, g2, b2, mount, weapon_anim_name):
 
     names = [n.get("name", "") for n in g["nodes"][: base["nodes"]]]
     mount_index = names.index(mount) if mount in names else None
+    if mount_index is None and mount in HAND_MOUNTS and HAND_MOUNTS[mount][0] in names:
+        # 12-19: 로비 몸에 Weapon_R 이 없으면(나딘 진화2 L_Nadine_S005 — 석궁이 바닥에 놓였어요) 손 뼈 아래에
+        # 다른 ER 몸과 같은 자리의 Weapon_R · Weapon_L 을 만들어 붙여요
+        hand, trs = HAND_MOUNTS[mount]
+        mount_index = len(g["nodes"])
+        g["nodes"].append({"name": mount, **{k: list(v) for k, v in trs.items()}})
+        g["nodes"][names.index(hand)].setdefault("children", []).append(mount_index)
     scene = g["scenes"][g.get("scene", 0)]
     for root in g2["scenes"][g2.get("scene", 0)]["nodes"]:
         r = root + base["nodes"]
@@ -1243,7 +1260,8 @@ KEEP_SPECIAL = {
     # meshVisible 에 늘 켜져 있는 Wp_Special 은 진짜 장비예요 — 아드리아나 등의 화염방사기(Wp_Special_Adriana_01) · 시셀라 윌슨
     # 스킨: 아드리아나 Wp_Special_Adriana_S004_01 (= 기본 _01) · 시셀라 WP_Special_Sissela_S004 (= 기본 _01 윌슨)
     "adriana": r"(?i)^wp_special_adriana_(01|s\d{3}_01)(_lod\d*)?$",
-    "sissela": r"(?i)^wp_special_sissela_(01|s\d{3})(_lod\d*)?$",
+    # 12-19: 스킨 진화 윌슨(S004 금빛 마차 등)은 전투 동작이 안 움직여 바닥에 누워 있고 그림이 그만큼 넓어져 시셀라가 작아졌어요 → 기본만
+    "sissela": r"(?i)^wp_special_sissela_01(_lod\d*)?$",
     # 제니 흰 털 숄(로비 소품 이름 WP_Jenny_S000_SP02_Stole_Lobby 지만 일러스트 · 게임 모습 그대로 어깨에 걸쳐요, 전투 동작에서도 어깨에 있음)
     "jenny": r"(?i)^wp_special_jenny_002$",
 }

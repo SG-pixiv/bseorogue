@@ -46,6 +46,7 @@ from er_glb import (
     OWN_WEAPON_NAMES,
     IN_BODY_WEAPONS,
     JUNK_RX,
+    KEEP_SPECIAL,
     REST_ANIM,
     choose_models,
     common_attaches,
@@ -900,6 +901,10 @@ def tidy_parts(meshes, rest, arms, name="", skin="S000"):
     core = set(core_meshes(meshes))
     h = max(chi.z - clo.z, 1e-3)
     side_m = up_m = 0.15 * h
+    roots = [mesh_path(o).split("/")[0] for o in core]
+    body_root = max(set(roots), key=roots.count) if roots else ""
+    keep_rx = KEEP_SPECIAL.get((name or "").lower())
+    own_rx = IN_BODY_WEAPONS.get((name or "").lower(), (None,))[0]
     for ob in [o for o in meshes if not o.hide_render and o not in core and o.name not in MOUNTED]:
         lo, hi = world_bbox([ob], trim=0.0)
         far = (
@@ -914,11 +919,25 @@ def tidy_parts(meshes, rest, arms, name="", skin="S000"):
         # 키보다 훨씬 커서 그림이 4096 을 넘었어요). 기본 스킨 렌더는 12-04 검수 그대로 두려고 스킨 진화만
         size = hi - lo
         huge = skin != "S000" and (max(size.x, size.y) > 1.5 * h or size.z > 1.35 * h)
-        if far or below or huge:
+        # 12-19 스킨 진화 검수: 바닥에 놓인 로비 소품 (니키 토끼 인형 · 버니스 독수리 · 일레븐 셀카봉 · 이바 접시 ·
+        # 하트 스피커 · 로지 카트 · 리 다이린 징). 몸 모델 안(손에 붙인 무기 · 따라가는 무기 · 지킨 Wp_Special 아님)이고,
+        # 몸 뼈(Bip001)에 안 붙었고, 바닥에 닿고 허리보다 낮은 것. 기본 스킨은 12-04 검수 그대로
+        floor = (
+            skin != "S000"
+            and mesh_path(ob).split("/")[0] == body_root
+            and not mesh_path(ob).endswith("#follow")
+            and not (keep_rx and path_match(keep_rx, mesh_path(ob)))
+            and not (own_rx and path_match(own_rx, mesh_path(ob)))
+            and not any(vg.name.startswith("Bip001") for vg in ob.vertex_groups)
+            and lo.z < clo.z + 0.12 * h
+            and hi.z < clo.z + 0.65 * h
+        )
+        if far or below or huge or floor:
             rest[ob.name] = False
             FORCE_HIDE.add(ob.name)
             ob.hide_render = True
-            notes.append((mesh_path(ob), "너무 큼 (무대 · 배경)" if huge and not far and not below else "멀리 떨어짐" if far else "발보다 아래"))
+            why = "멀리 떨어짐" if far else "발보다 아래" if below else "너무 큼 (무대 · 배경)" if huge else "바닥 소품"
+            notes.append((mesh_path(ob), why))
     return notes
 
 
@@ -2413,6 +2432,8 @@ def main():
         argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
         f.write("args\t" + " ".join(argv) + "\n")
         f.write(f"shading\t{opts.get('shading') or 'toon'}\n")
+        # 12-19 고침 2차(스킨 몸은 그 스킨만 · 바닥 소품 · 손 마운트 대신 자리)로 렌더한 것인지 fix-1219.ps1 이 봐요
+        f.write("rules\t1219\n")
         f.writelines(n + "\n" for n in notes)
         f.write(
             f"armatures\t{len(arms)}\tmeshes\t{len(meshes)}\tactions\t{len(actions)}\n"
