@@ -15,7 +15,8 @@
 #  7) 스킨 진화 (skins-1210.tsv, run-character.ps1 -Skins -RenderOnly) + 이안 악령 스킨
 #  8) 묶기: 스킨
 #  다시 켜면 이미 ER 칠하기로 된 것(actions.txt 의 shading er)은 건너뛰고 이어서 해요. 멈추기: E:\er-render\stop.txt
-#  몇 명만: -Only Adriana,LiDailin (기본 · 스킨만, 고르기 그림은 -SkipPick)
+#  몇 명만: -Only Adriana,LiDailin (기본 · 스킨만, 고르기 그림은 -SkipPick). 이미 ER 칠하기로 된 것을 다시: -Redo,
+#   묶음 이름 따로: -PackTag fix (pack-shade-fixbase-n-01.zip …)
 #  진행 E:\er-render\shade-1218.txt · 끝 shade-1218-done.txt · 결과 pack-shade-*.zip
 param(
     [string]$Root = "E:\er-render",
@@ -26,7 +27,9 @@ param(
     [switch]$SkipBase,
     [switch]$SkipExtras,
     [switch]$SkipSkins,
-    [switch]$Redo
+    [switch]$Redo,
+    # 고친 몇 명만 다시 할 때 묶음 이름 (pack-shade-<PackTag>base-…, PowerShell 은 변수 이름 대소문자를 안 가려서 $tag 와 다른 이름): 앞 실행의 묶음 zip 을 지우지 않게
+    [string]$PackTag = ""
 )
 $ErrorActionPreference = "Continue"
 $scripts = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -270,7 +273,7 @@ function Pack($tag, $src, [string[]]$names) {
     if ($names.Count -eq 0) { return }
     foreach ($spec in @(@("n", "3"), @("hd", "6"))) {
         $q, $k = $spec
-        $name = "pack-shade-$tag-$q"
+        $name = "pack-shade-$PackTag$tag-$q"
         Get-ChildItem -Path $Root -Filter "$name-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
         Remove-Item -Recurse -Force -Path (Join-Path $work $name) -ErrorAction SilentlyContinue
         $exe = $py[0]
