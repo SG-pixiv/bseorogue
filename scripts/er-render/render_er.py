@@ -40,6 +40,7 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
 from er_glb import (
+    MOUNT_RIGS,
     FOLLOW_WEAPONS,
     FRAME_IGNORE,
     OWN_WEAPON_NAMES,
@@ -899,7 +900,7 @@ def tidy_parts(meshes, rest, arms, name="", skin="S000"):
     core = set(core_meshes(meshes))
     h = max(chi.z - clo.z, 1e-3)
     side_m = up_m = 0.15 * h
-    for ob in [o for o in meshes if not o.hide_render and o not in core]:
+    for ob in [o for o in meshes if not o.hide_render and o not in core and o.name not in MOUNTED]:
         lo, hi = world_bbox([ob], trim=0.0)
         far = (
             lo.x > chi.x + side_m
@@ -2100,6 +2101,63 @@ def calm_frame(arms, action, samples=24):
     return best[0], score(rows[0]), score(best)
 
 
+# 손 마운트에 붙인 무기 뼈대의 메시 (tidy_parts 가 '멀리 떨어짐'으로 숨기지 않게)
+MOUNTED = set()
+
+
+def mount_rigs(arms, meshes, name):
+    """er_glb.MOUNT_RIGS: 자기 뼈대를 가진 무기(가넷 칼)를 손 마운트에 — 손잡이 뼈가 마운트 자리, 칼끝 쪽이 마운트 +X.
+    그 뼈대는 몸 동작이 안 움직이게 arms 에서 빼요. 돌려주는 것: [(뼈대 이름, 마운트, 칼 길이 m)]"""
+    spec = MOUNT_RIGS.get(name)
+    if not spec:
+        return []
+    rx, grip_name, mount_name = spec
+    mount = next((o for o in bpy.data.objects if o.name == mount_name or o.name.startswith(mount_name + ".")), None)
+    if mount is None:
+        return []
+    done = []
+    for rig in [a for a in list(arms) if re.match(rx, a.name) and a.data.bones.get(grip_name)]:
+        kids = [m for m in meshes if any(md.type == "ARMATURE" and md.object == rig for md in m.modifiers)]
+        if not kids:
+            continue
+        if rig.animation_data:
+            rig.animation_data_clear()
+        for pb in rig.pose.bones:
+            pb.matrix_basis = Matrix.Identity(4)
+        bpy.context.view_layer.update()
+        # 지금 모습(쉬는 자세로 펴 놓은 칼)에서 손잡이 뼈 자리 G 와 칼끝(G 에서 가장 먼 꼭짓점)을 월드로 재요
+        G = rig.matrix_world @ rig.pose.bones[grip_name].head
+        dg = bpy.context.evaluated_depsgraph_get()
+        far, tip = -1.0, None
+        for m in kids:
+            ev = m.evaluated_get(dg)
+            me = ev.to_mesh()
+            mw = ev.matrix_world
+            for v in me.vertices:
+                p = mw @ v.co
+                d = (p - G).length
+                if d > far:
+                    far, tip = d, p
+            ev.to_mesh_clear()
+        if tip is None or far < 0.1:
+            continue
+        Mm = mount.matrix_world.copy()
+        Mi = Mm.inverted()
+        g_m = Mi @ G
+        d_m = (Mi.to_3x3() @ (tip - G)).normalized()
+        C = d_m.rotation_difference(Vector((1.0, 0.0, 0.0))).to_matrix().to_4x4() @ Matrix.Translation(-g_m)
+        local = C @ Mi @ rig.matrix_world
+        rig.parent = mount
+        rig.parent_type = "OBJECT"
+        rig.matrix_parent_inverse = Matrix.Identity(4)
+        rig.matrix_basis = local
+        arms.remove(rig)
+        MOUNTED.update(m.name for m in kids)
+        done.append((rig.name, mount.name, far))
+    bpy.context.view_layer.update()
+    return done
+
+
 def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
     """rx 에 맞는 메시를 로비 서 있기 첫 장 모습으로 굳혀(모디파이어 적용) 손 뼈에 붙여요. 원래 메시는 숨겨요.
     돌려주는 것: [(원래 메시 이름, 붙인 뼈, 손까지 m)]"""
@@ -2114,31 +2172,63 @@ def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     done = []
+
+    def nearest_hand(verts):
+        best = None
+        for hb in HAND_BONES:
+            pb = arm.pose.bones.get(hb)
+            if pb is None:
+                continue
+            head = arm.matrix_world @ pb.head
+            d = min((v - head).length for v in verts)
+            if best is None or d < best[0]:
+                best = (d, hb)
+        return best
+
+    def bake(ob):
+        dg2 = bpy.context.evaluated_depsgraph_get()
+        ev = ob.evaluated_get(dg2)
+        me2 = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg2)
+        w2 = ob.matrix_world.copy()
+        return me2, w2, [w2 @ v.co for v in me2.vertices]
+
     for ob in list(meshes):
         if not path_match(rx, mesh_path(ob)) or not rest.get(ob.name, True):
             continue
-        ev = ob.evaluated_get(dg)
-        me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
-        world = ob.matrix_world.copy()
-        verts = [world @ v.co for v in me.vertices]
+        me, world, verts = bake(ob)
         if not verts:
             continue
         pick, dist = bone_name, 0.0
         if not pick:
-            best = None
-            for hb in HAND_BONES:
-                pb = arm.pose.bones.get(hb)
-                if pb is None:
-                    continue
-                head = arm.matrix_world @ pb.head
-                d = min((v - head).length for v in verts)
-                if best is None or d < best[0]:
-                    best = (d, hb)
+            best = nearest_hand(verts)
             if best is None:
                 continue
             dist, pick = best
             if dist > FOLLOW_REACH:
-                pick = next((b for b in ("Bip001 Spine1", "Bip001 Spine", "Bip001 Pelvis") if b in arm.pose.bones), pick)
+                # 12-18 견본 검수 (가넷 큰 칼이 옆에 서서 떠 있음): 첫 장에 손에서 멀면 로비 동작에서 손이 무기에 가장 가까운 장을 찾아
+                # 그 장 모습 · 그 손으로 붙여요 (손잡이를 잡는 장). 그래도 멀면 예전처럼 등뼈에
+                s0, e0 = lobby.frame_range
+                near = None
+                for k in range(24):
+                    f = s0 + (e0 - s0) * k / 23
+                    sc.frame_set(math.floor(f), subframe=f - math.floor(f))
+                    bpy.context.view_layer.update()
+                    m2, w2, v2 = bake(ob)
+                    got = nearest_hand(v2) if v2 else None
+                    bpy.data.meshes.remove(m2)
+                    if got and (near is None or got[0] < near[0]):
+                        near = (got[0], got[1], f)
+                if near and near[0] <= FOLLOW_REACH:
+                    sc.frame_set(math.floor(near[2]), subframe=near[2] - math.floor(near[2]))
+                    bpy.context.view_layer.update()
+                    bpy.data.meshes.remove(me)
+                    me, world, verts = bake(ob)
+                    dist, pick = near[0], near[1]
+                    print(f"[er-render] 따라가는 무기 {ob.name}: 로비 {near[2]:.0f}장에서 {pick} 에 ({dist:.2f} m)", flush=True)
+                else:
+                    sc.frame_set(math.floor(f0), subframe=f0 - math.floor(f0))
+                    bpy.context.view_layer.update()
+                    pick = next((b for b in ("Bip001 Spine1", "Bip001 Spine", "Bip001 Pelvis") if b in arm.pose.bones), pick)
         new = bpy.data.objects.new(ob.name + "#follow", me)
         new["erPath"] = mesh_path(ob) + "#follow"
         bpy.context.scene.collection.objects.link(new)
@@ -2152,6 +2242,9 @@ def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
         ob.hide_render = True
         meshes.append(new)
         done.append((mesh_path(ob), pick, round(dist, 3)))
+        if abs(sc.frame_current + sc.frame_subframe - f0) > 1e-6:
+            sc.frame_set(math.floor(f0), subframe=f0 - math.floor(f0))
+            bpy.context.view_layer.update()
     return done
 
 
@@ -2347,6 +2440,12 @@ def main():
                 print(f"[er-render] 서 있기 장 고르기: {idle_act.name} {rel:.1f}장째 (점수 첫 장 {sc_first:.2f} → {sc_best:.2f})", flush=True)
                 with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
                     f.write(f"pose-frame\t{idle_act.name}\t{rel:.2f}\t{sc_first:.3f}\t{sc_best:.3f}\n")
+    mounted = mount_rigs(arms, meshes, (opts["name"] or "").lower())
+    if mounted:
+        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+            f.writelines(f"mount-rig\t{r}\t{m}\tblade={b:.2f}\n" for r, m, b in mounted)
+        for r, m, b in mounted:
+            print(f"[er-render] 무기 뼈대를 손에: {r} → {m} (칼 길이 {b:.2f} m)", flush=True)
     follow_rx = opts["weapon-follow"] or FOLLOW_WEAPONS.get((opts["name"] or "").lower())
     if follow_rx and arms:
         followed = follow_weapons(arms, meshes, rest, actions, opts["name"] or "", follow_rx, opts["follow-bone"])

@@ -382,13 +382,21 @@ OWN_WEAPON_NAMES = frozenset(
 # 모델 이름 소문자 → 메시 정규식 ("/" 가 있으면 경로 전체에서 찾아요)
 FOLLOW_WEAPONS = {
     name: IN_BODY_WEAPONS[name][0]
-    for name in ("craver", "bihyung", "kenneth", "istvan", "theodore", "tazia", "garnet", "henry", "aiden")
+    for name in ("craver", "bihyung", "kenneth", "istvan", "theodore", "tazia", "henry", "aiden")
+}
+# 12-18 견본 검수 (가넷 큰 칼이 손이 아니라 옆에 서서 떠 있음): 칼이 자기 뼈대(Weapon_Special_1 아래 Bat_Root …)를 가진
+# 무기라서, 로비에서 굳혀 붙이면(FOLLOW) 로비 자리(몸 옆에 세움) 그대로예요. 게임처럼 그 뼈대를 손 마운트(Weapon_R)에
+# 붙여요: 손잡이 뼈(Bat_Root)가 마운트 자리, 칼끝 쪽이 마운트 +X (공용 무기 Weapon_Bat_01 과 같은 방향).
+# 모델 이름 소문자 → (무기 뼈대 이름 정규식, 손잡이 뼈 이름, 마운트 노드)
+MOUNT_RIGS = {
+    "garnet": (r"^Weapon_Special_\d+(\.\d+)?$", "Bat_Root", "Weapon_R"),
 }
 
 # 키(화면 크기)를 잴 때 빼는 메시: 모델 이름 소문자 → (메시 끝 이름 정규식, 화면을 넓힐 배수).
 # 머리 위에 크게 뜬 소품까지 키로 재면 실험체가 다른 실험체보다 작게 나와요 (12-10 샬럿). 배수만큼 화면을 넓혀 소품이 안 잘리게
 FRAME_IGNORE = {
-    "charlotte": (r"(?i)^wp_special_charlotte_(000|s\d{3})(_[12])?$", 1.15),
+    # 12-18 견본 검수: 1.15 배로는 머리 위 후광 고리 윗부분이 그림 밖으로 잘려 반쪽만 보였어요 → 1.75 배 (고리 전체)
+    "charlotte": (r"(?i)^wp_special_charlotte_(000|s\d{3})(_[12])?$", 1.75),
 }
 
 # 공용 무기를 손 자리에서 돌려 붙일 실험체 (모델 이름 소문자 → {"rotation": 쿼터니언 x, y, z, w, "grip": m}).
@@ -1236,6 +1244,8 @@ KEEP_SPECIAL = {
     # 스킨: 아드리아나 Wp_Special_Adriana_S004_01 (= 기본 _01) · 시셀라 WP_Special_Sissela_S004 (= 기본 _01 윌슨)
     "adriana": r"(?i)^wp_special_adriana_(01|s\d{3}_01)(_lod\d*)?$",
     "sissela": r"(?i)^wp_special_sissela_(01|s\d{3})(_lod\d*)?$",
+    # 제니 흰 털 숄(로비 소품 이름 WP_Jenny_S000_SP02_Stole_Lobby 지만 일러스트 · 게임 모습 그대로 어깨에 걸쳐요, 전투 동작에서도 어깨에 있음)
+    "jenny": r"(?i)^wp_special_jenny_002$",
 }
 
 
