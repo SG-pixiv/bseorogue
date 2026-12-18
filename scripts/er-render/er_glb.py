@@ -1231,6 +1231,10 @@ KEEP_SPECIAL = {
     # 버니스 등 가방에 멘 저격총(WP_Bernice_SP02_Snipe_Lobby): 게임 안에도 같은 총(SP02_Snipe_LOD1)이 서 있기 무기 동작
     # (WPA_Bernice_SP02_Snipe_LOD1_wait)과 함께 있어요 (12-04 검수). 손의 산탄총 · 독수리 · 로비 산탄총은 그대로 숨김
     "bernice": r"(?i)^wp_special_bernice_01_02$",
+    # 12-18 견본 검수 (SG 21:05 "아드리아나 화염방사시 무기가안나오는등"): 게임 안 모델(Adriana_01_LOD1 · Sissela_01_LOD1)의
+    # meshVisible 에 늘 켜져 있는 Wp_Special 은 진짜 장비예요 — 아드리아나 등의 화염방사기(Wp_Special_Adriana_01) · 시셀라 윌슨
+    "adriana": r"(?i)^wp_special_adriana_01(_lod\d*)?$",
+    "sissela": r"(?i)^wp_special_sissela_01(_lod\d*)?$",
 }
 
 
