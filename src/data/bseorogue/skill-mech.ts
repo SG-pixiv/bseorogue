@@ -534,18 +534,44 @@ export const BSEO_MECH_RULES: Readonly<Record<number, MechRule>> = {
     },
     locked: (p, slot) => (slot === "w" || slot === "e") && (peek(p)?.rockets ?? 0) > 0,
   },
-  // 데비&마를렌: 데비(기본, 근접 검)일 때 Q · W · E 위력 1.1배, 마를렌(원거리)일 때 위력 0.9배 대신 선공 +1
-  // (ER: 데비 Q 추가 공격력 85% · 마를렌 Q 70% 투사체. 모습 바꾸기는 R, weapon-forms.ts)
+  // 데비&마를렌 (12-18 SG "데비 마를렌 사용하는 스킬이 달라 … 나무위키 확인"): 모습마다 Q · W · E 가 달라요
+  //  데비(기본, 양손검 근접): Q 하드 슬래시 · W 휠 댄스 · E 엄호해줘, 마를렌! — 위력 1.1배,
+  //    W 휠 댄스는 이번 턴 받는 피해 30% 감소 (ER: 주변을 베며 투사체 · 기본 공격을 막아요)
+  //  마를렌(쌍검 에너지 원거리): Q 크레센트 슬래시 · W 크레센트 댄스 · E 지금이야, 데비! — 위력 0.9배 대신 선공 +1
+  //  E: 데비일 때 맞히면 상대 속도 1단계 ↓ (ER: 마를렌이 물러나며 쏘고 40% 둔화) /
+  //     마를렌일 때 맞히면 30% 스턴 (ER: 데비가 돌진해 띄움). E 를 쓰면 교대 (weapon-forms.ts)
   65: {
     power: (p, slot) => {
       if (!QWE.includes(slot)) {
         return 1;
       }
-      return bseoWeaponForm(p, p.species.speciesId) === "marlene" ? 0.9 : 1.1;
+      return isMarlene(p) ? 0.9 : 1.1;
     },
-    priority: (p, slot) => (QWE.includes(slot) && bseoWeaponForm(p, p.species.speciesId) === "marlene" ? 1 : 0),
+    priority: (p, slot) => (QWE.includes(slot) && isMarlene(p) ? 1 : 0),
+    onUse: (p, slot) => {
+      if (slot === "w" && !isMarlene(p)) {
+        setBseoGuard(p, { pct: 0.3, turns: 1 });
+      }
+    },
+    onHit: (user, target, slot, hit) => {
+      if (slot !== "e" || hit.index !== hit.count - 1 || hit.damage <= 0 || target.isFainted()) {
+        return;
+      }
+      if (isMarlene(user)) {
+        if (roll(user, 30)) {
+          stun(target, user);
+        }
+      } else {
+        statDown(target, user, [Stat.SPD], 1);
+      }
+    },
   },
 };
+
+/** 데비&마를렌이 지금 마를렌인지 (스킬을 쓰는 동안은 쓰기 전 모습, 바뀌는 건 기술이 끝난 뒤) */
+function isMarlene(p: Pokemon): boolean {
+  return bseoWeaponForm(p, p.species.speciesId) === "marlene";
+}
 
 function ruleOf(moveId: MoveId): { rule: MechRule; slot: BseoSkillSlot } | null {
   const skill = bseoSkillOf(moveId);

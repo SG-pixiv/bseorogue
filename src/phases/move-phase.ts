@@ -6,6 +6,7 @@ import { MOVE_COLOR } from "#constants/colors";
 import { CenterOfAttentionTag, type EncoreTag } from "#data/battler-tags";
 import { bseoRabbitBlocks } from "#data/bseorogue/skill-mech";
 import { playBseoSkillVoice } from "#data/bseorogue/voice";
+import { bseoFormMoveName } from "#data/bseorogue/weapon-forms";
 import { SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
 import { getStatusEffectActivationText } from "#data/status-effect";
 import { getTerrainBlockMessage } from "#data/terrain";
@@ -701,7 +702,8 @@ export class MovePhase extends PokemonPhase {
       i18next
         .t(isReflected(this.useMode) ? "battle:magicCoatActivated" : "battle:useMove", {
           pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
-          moveName: pokemonMove.getName(),
+          // 블서로그: 모습마다 이름이 다른 스킬 (데비 ↔ 마를렌)
+          moveName: bseoFormMoveName(pokemon, moveId, pokemonMove.getName()),
         })
         // 블서로그: 스킬 이름이 ! ? ~ 로 끝나면 (예: 방해하지마!) 느낌표를 또 붙이지 않아요
         .replace(/([!?~])!$/u, "$1"),

@@ -280,19 +280,26 @@ describe("블서로그 12-11 스킬 변경안 효과", () => {
     expect(me.getMoveset()[1].isUsable(me, false, true)[0]).toBe(true);
   });
 
-  it("데비&마를렌 R → 마를렌(속도 2 · 공격 1 ↑, Q W E 위력 0.9배 · 선공 +1) ↔ 데비(방어 2 · 공격 1 ↑, Q W E 위력 1.1배)", async () => {
-    const [me, enemy] = await start(TWINS, [sk(TWINS, 0), sk(TWINS, 3)]);
+  it("데비&마를렌 E → 마를렌(속도 1 ↑, Q W E 위력 0.9배 · 선공 +1) ↔ 데비(방어 1 ↑, Q W E 위력 1.1배) · R 은 교대 안 함", async () => {
+    game.override.startingLevel(10).enemyLevel(100);
+    const [me, enemy] = await start(TWINS, [sk(TWINS, 0), sk(TWINS, 2), sk(TWINS, 3)]);
     const q = allMoves[sk(TWINS, 0)];
     const debiPower = q.calculateBattlePower(me, enemy, true);
-    await turn(sk(TWINS, 3));
+    await turn(sk(TWINS, 2), MoveId.SPLASH, { hit: true });
     expect(bseoWeaponForm(me, me.species.speciesId)).toBe("marlene");
-    expect([me.getStatStage(Stat.SPD), me.getStatStage(Stat.ATK)]).toEqual([2, 1]);
+    // 데비일 때 E(엄호해줘, 마를렌!) 가 맞으면 상대 속도 1단계 ↓
+    expect(enemy.getStatStage(Stat.SPD)).toBe(-1);
+    expect(me.getStatStage(Stat.SPD)).toBe(1);
     expect(q.getPriority(me)).toBe(SHEET_SKILLS[TWINS][0].priority + 1);
     expect(q.calculateBattlePower(me, enemy, true)).toBeCloseTo((debiPower / 1.1) * 0.9);
-    await turn(sk(TWINS, 3));
+    await turn(sk(TWINS, 2), MoveId.SPLASH, { hit: true });
     expect(bseoWeaponForm(me, me.species.speciesId)).toBeUndefined();
-    expect([me.getStatStage(Stat.DEF), me.getStatStage(Stat.ATK)]).toEqual([2, 2]);
+    expect(me.getStatStage(Stat.DEF)).toBe(1);
+    expect(enemy.getStatStage(Stat.SPD)).toBe(-1);
     expect(q.getPriority(me)).toBe(SHEET_SKILLS[TWINS][0].priority);
+    await turn(sk(TWINS, 3), MoveId.SPLASH, { hit: true });
+    expect(bseoWeaponForm(me, me.species.speciesId)).toBeUndefined();
+    expect(allMoves[sk(TWINS, 3)].category).toBe(MoveCategory.PHYSICAL);
   });
 
   it("리오 Q (변화) → 단궁 속도 1단계 ↑, 다시 쓰면 화궁 공격 1단계 ↑", async () => {

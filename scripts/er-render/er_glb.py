@@ -341,6 +341,41 @@ IN_BODY_WEAPONS = {
     # 게임 데이터 그대로 머리 위에 뜬 큰 후광. 무기 동작 WPA_Charlotte_SP01_Halo_Wait 은 몸 동작과 같은 값이라 합칠 것이 없어요.
     # 12-10 엔 후광까지 키로 재서 실험체가 작아졌어요 → 키는 몸만 재요 (FRAME_IGNORE)
     "charlotte": (r"(?i)^wp_special_charlotte_(000|s\d{3})(_[12])?$", ("WPA_Charlotte_SP01_Halo_{rest}",)),
+    # 12-18 SG "세레스 · 크레이버 · 루치아 등 각종 개인 무기 (기본지급 소총 등이 아닌 모델링에 포함된 자기 무기)":
+    # 새 실험체는 게임 안 모델에 자기 무기가 들어 있어요 (ER 도 아이템 무기 대신 이걸 보여요). 공용 무기는 안 붙여요.
+    # 작업 공간 bpy 로 한 장씩 렌더해 손에 쥐는지 확인 (docs 4-50). 옛 실험체(재키 · 아야 · 매그너스 …)는 몸 안 소품이
+    # 스킬 · 로비 소품(전기톱 · 오토바이 · 기타 받침 …)이라 공용 무기 그대로가 맞아요.
+    # 세레스: 몸 안 검 Wp_Special_Seres_000 (Sword_Root, 서 있기 동작이 손으로 옮겨요). 찻주전자 · 찻잔 · 회중시계는 로비 소품
+    "seres": (r"(?i)^wp_special_seres_(000|s\d{3})$", ()),
+    # 루치아: 오른손 Weapon_Special_1 의 자기 총 (Lucia_000_LOD1_Weapon_01 · 02) — 공용 저격총과 두 자루를 들고 있었어요
+    "lucia": (r"(?i)^lucia_(000|s\d{3})_lod1_weapon_0[12]$", ()),
+    # 다니엘: 오른손 Weapon_R 의 자기 단검 Wp_Special_Daniel_000
+    "daniel": (r"(?i)^wp_special_daniel_(000|s\d{3})$", ()),
+    # 엘레나: Weapon_Special_1 의 자기 레이피어 Wp_Special_Elena_000 (서 있기 동작이 손으로 옮겨요)
+    "elena": (r"(?i)^wp_special_elena_(000|s\d{3})$", ()),
+    # 아래는 로비 모델(L_ · V_)에만 무기가 있어서 FOLLOW_WEAPONS 로 손에 붙여요 (공용 무기 안 붙임)
+    "craver": (r"(?i)^wp_special_craver_(000|s\d{3})_01$", ()),
+    "bihyung": (r"(?i)^wp_special_bihyung_(000|s\d{3})$", ()),
+    "kenneth": (r"(?i)^wp_special_kenneth_(000|s\d{3})$", ()),
+    "istvan": (r"(?i)^wp_special_istvan_(000|s\d{3})$", ()),
+    "theodore": (r"(?i)^wp_special_theodore_(000|s\d{3})$", ()),
+    "tazia": (r"(?i)^wp_special_tazia_(000|s\d{3})_(sword|shuriken_0[1-6])$", ()),
+    "garnet": (r"(?i)^wp_special_garnet_(000|s\d{3})_sword$", ()),
+    "henry": (r"(?i)^wp_special_henry_(000|s\d{3})$", ()),
+    # 에이든: 몸 안 검이 두 자루 (Weapon_R 쪽은 기본 꺼짐, Weapon_Special_2 쪽은 바닥) → 바닥 것을 손에
+    "aiden": (r"(?i)weapon_special_2/.*wp_special_aiden_(000|s\d{3})$", ()),
+}
+
+# 12-18 에 넣은 자기 무기 실험체 (키를 잴 때 무기는 빼요, render_er)
+OWN_WEAPON_NAMES = frozenset(
+    ("seres", "lucia", "daniel", "elena", "craver", "bihyung", "kenneth", "istvan", "theodore", "tazia", "garnet", "henry", "aiden")
+)
+
+# 12-18: 로비 모델(L_ · V_)에만 든 자기 무기 → 로비 서 있기 첫 장에서 쥔 그대로 손에 붙여요 (render_er.follow_weapons).
+# 모델 이름 소문자 → 메시 정규식 ("/" 가 있으면 경로 전체에서 찾아요)
+FOLLOW_WEAPONS = {
+    name: IN_BODY_WEAPONS[name][0]
+    for name in ("craver", "bihyung", "kenneth", "istvan", "theodore", "tazia", "garnet", "henry", "aiden")
 }
 
 # 키(화면 크기)를 잴 때 빼는 메시: 모델 이름 소문자 → (메시 끝 이름 정규식, 화면을 넓힐 배수).
@@ -1201,7 +1236,8 @@ def hidden_meshes(paths, body_root=None, name="", keep_extra=None):
         keep_extra,
     ]
     # (?i) 는 맨 앞에만 둘 수 있어서 떼고 대소문자 무시로 찾아요
-    keep = "|".join(f"(?:{k.replace('(?i)', '')})" for k in keeps if k) or None
+    # "/" 가 든 정규식은 경로 전체, 아니면 메시 끝 이름에서 찾아요 (12-18 에이든: 같은 이름 검 두 자루 중 하나)
+    keep = "\x00".join(k.replace("(?i)", "") for k in keeps if k) or None
     hide = set()
     groups = {}
     for p in paths:
@@ -1220,7 +1256,7 @@ def hidden_meshes(paths, body_root=None, name="", keep_extra=None):
             continue  # 붙인 무기는 그대로
         if "/" + COMMON_PREFIX in p:
             continue  # 손에 붙인 공용 무기 (Weapon_R 아래라도 보여요)
-        if keep and re.search(keep, p.split("/")[-1], re.IGNORECASE):
+        if keep and any(re.search(k, p if "/" in k else p.split("/")[-1], re.IGNORECASE) for k in keep.split("\x00")):
             continue
         if LOBBY_RX.search(p) or JUNK_RX.search(p):
             hide.add(p)
