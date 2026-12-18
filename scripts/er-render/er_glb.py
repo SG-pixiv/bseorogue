@@ -1233,8 +1233,9 @@ KEEP_SPECIAL = {
     "bernice": r"(?i)^wp_special_bernice_01_02$",
     # 12-18 견본 검수 (SG 21:05 "아드리아나 화염방사시 무기가안나오는등"): 게임 안 모델(Adriana_01_LOD1 · Sissela_01_LOD1)의
     # meshVisible 에 늘 켜져 있는 Wp_Special 은 진짜 장비예요 — 아드리아나 등의 화염방사기(Wp_Special_Adriana_01) · 시셀라 윌슨
-    "adriana": r"(?i)^wp_special_adriana_01(_lod\d*)?$",
-    "sissela": r"(?i)^wp_special_sissela_01(_lod\d*)?$",
+    # 스킨: 아드리아나 Wp_Special_Adriana_S004_01 (= 기본 _01) · 시셀라 WP_Special_Sissela_S004 (= 기본 _01 윌슨)
+    "adriana": r"(?i)^wp_special_adriana_(01|s\d{3}_01)(_lod\d*)?$",
+    "sissela": r"(?i)^wp_special_sissela_(01|s\d{3})(_lod\d*)?$",
 }
 
 
