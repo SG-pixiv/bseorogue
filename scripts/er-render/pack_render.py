@@ -380,6 +380,9 @@ def write_zips(out: Path, prefix: Path, limit_mb: float) -> list[Path]:
             size = 0.0
             if len(zips) == 1 and (out / "pack-result.tsv").exists():
                 cur.write(out / "pack-result.tsv", "pack-result.tsv")
+            # 12-18: 그림마다 1 m 크기 · 뼈 키 (render_er.py actions.txt 의 frame 줄 → render_size.py 크기 표)
+            if len(zips) == 1 and (out / "frames.tsv").exists():
+                cur.write(out / "frames.tsv", "frames.tsv")
         for f in files:
             cur.write(f, f.name)
         size += add
@@ -424,6 +427,7 @@ def main() -> None:
     rows = ["# ER번호\t이름\t방향\t장 수\t묶음 크기\tKB\t걸린 초"]
     dirs = sorted(p for p in args.root.iterdir() if (p / "render" / "frames.json").exists())
     jobs: list[dict] = []
+    frame_rows: list[str] = ["# 그림 번호\t모습\t폴더\tframe (render_er.py)"]
     for i, cdir in enumerate(dirs, 1):
         name = cdir.name.lower()
         if only and name not in only:
@@ -448,6 +452,11 @@ def main() -> None:
                 if (d / "frames.json").exists()
             ]
         for render, form in renders:
+            act = render / "actions.txt"
+            if act.exists():
+                for line in act.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.startswith("frame\t"):
+                        frame_rows.append(f"{code}\t{form}\t{cdir.name}\t" + line.split("\t", 1)[1])
             frames = json.loads((render / "frames.json").read_text(encoding="utf-8"))
             for view in ("front", "back"):
                 label = f"{view}_{form}" if form else view
@@ -497,6 +506,7 @@ def main() -> None:
             img.paste(p, (0, y))
             y += p.height
         img.convert("RGB").resize((img.width // 2, img.height // 2)).save(args.out / "preview" / f"{code}.jpg", quality=80)
+    (args.out / "frames.tsv").write_text("\n".join(frame_rows) + "\n", encoding="utf-8")
     if args.zip:
         for z in write_zips(args.out, args.zip, args.zip_mb):
             print(f"zip {z.name} {z.stat().st_size / 1e6:.1f}MB", flush=True)
