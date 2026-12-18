@@ -307,14 +307,23 @@ export class EncounterPhase extends BattlePhase {
           // Game syncs to server on waves X1 and X6 (As of 1.2.0)
           globalScene.gameData
             .saveAll(true, battle.waveIndex % 5 === 1 || (globalScene.lastSavePlayTime ?? 0) >= 300)
-            .then(success => {
-              globalScene.disableMenu = false;
-              if (!success) {
-                return globalScene.reset(true);
-              }
-              this.doEncounter();
-              globalScene.resetSeed();
-            });
+            .then(
+              success => {
+                globalScene.disableMenu = false;
+                if (!success) {
+                  return globalScene.reset(true);
+                }
+                this.doEncounter();
+                globalScene.resetSeed();
+              },
+              // 블서로그 12-18: 저장이 오류로 끝나면(예: 브라우저 저장 공간 가득) 다음 전투로 안 넘어가고 멈출 수 있어요 → 저장 없이 전투 시작
+              err => {
+                console.error("[bseo] saveAll 실패, 저장 없이 계속:", err);
+                globalScene.disableMenu = false;
+                this.doEncounter();
+                globalScene.resetSeed();
+              },
+            );
         }
       });
     });
