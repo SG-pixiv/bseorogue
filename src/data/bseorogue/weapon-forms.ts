@@ -16,9 +16,10 @@
  * - 블레어 84: Q · W · E 를 쓸 때마다 쌍검(기본) ↔ 양날검. 쌍검으로 바뀌면 스피드 +1, 양날검으로 바뀌면 공격 +1단계
  * - 헤이즈 58 (SG): 기본 돌격 소총. Q · W · E 를 쓰면 기관단총 → 다음 공격 위력 +30% (쓰면 돌격 소총으로).
  *   R 을 쓰면 로켓 (12-11: 로켓 4발 동안 W · E 못 씀, Q 위력 140 · 명중 90 — skill-mech.ts, 다 쏘면 돌격 소총으로)
- * - 데비&마를렌 65 (12-11 SG): R 을 쓰면 데비(기본) ↔ 마를렌. 데비가 되면 방어 +2 · 공격 +1단계,
- *   마를렌이 되면 스피드 +2 · 공격 +1단계. 모습마다 Q · W · E 가 달라요 (skill-mech.ts).
- *   12-17 SG "마를렌 데비는 변경되게 r을통해서": 마를렌 그림을 따로 렌더해서 그림도 바뀌어요 (65_<방향>_marlene)
+ * - 데비&마를렌 65: E 를 쓰면 데비(기본) ↔ 마를렌 (12-18 SG "R말고 E야 R은 정상적으로 10레벨에배우게", ER 도 E 가 교대).
+ *   데비가 되면 방어 +1, 마를렌이 되면 스피드 +1단계 (12-18 SG 답 '한 단계로 줄이기', 12-11 ~ 12-17 은 R 로 +2 · +1).
+ *   데비 · 마를렌이 쓰는 Q · W · E 는 이름 · 효과가 달라요 (BSEO_FORM_SKILL_NAMES, skill-mech.ts, 나무위키 '데비&마를렌').
+ *   12-17 SG "마를렌 데비는 변경되게": 마를렌 그림을 따로 렌더해서 그림도 바뀌어요 (65_<방향>_marlene)
  * - 이안 63 (12-17 SG "이안도 변신전 후 모습이있어 그것도 R을통해 변하게"): R 을 쓰면 사람(기본) ↔ 악령.
  *   그림만 바뀌어요 (63_<방향>_ghost, ER 의 악령 상태 모델 Lyanh_Ghost). R 효과는 시트 그대로
  * - 히스이 78 (SG): 기본 1번 칼, 궁극기(R)를 쓰면 3번 칼 (그 전투 동안). 효과는 없어요 (모습만)
@@ -110,19 +111,13 @@ export const BSEO_FORM_RULES: Readonly<Record<number, BseoFormRule>> = {
     },
     power: (form, slot) => (form === "smg" && DAMAGE_SLOTS.includes(slot) ? 1.3 : 1),
   },
-  // 데비&마를렌 (12-11 SG): R → 데비(기본) ↔ 마를렌
+  // 데비&마를렌 (12-18 SG): E → 데비(기본) ↔ 마를렌
   65: {
     forms: ["marlene"],
-    next: (form, slot) => (slot === "r" ? cycle(["marlene"], form) : form),
+    next: (form, slot) => (slot === "e" ? cycle(["marlene"], form) : form),
     enter: {
-      "": [
-        { stats: ["DEF"], stages: 2 },
-        { stats: ["ATK"], stages: 1 },
-      ],
-      marlene: [
-        { stats: ["SPD"], stages: 2 },
-        { stats: ["ATK"], stages: 1 },
-      ],
+      "": { stats: ["DEF"], stages: 1 },
+      marlene: { stats: ["SPD"], stages: 1 },
     },
   },
   // 이안 (12-17 SG): R → 사람(기본) ↔ 악령 (모습만)
@@ -257,6 +252,32 @@ const BASE_NAMES: Readonly<Record<number, string>> = {
 
 export function bseoFormName(code: number, form: string | undefined): string {
   return form ? (FORM_NAMES[form] ?? form) : (BASE_NAMES[code] ?? "");
+}
+
+/**
+ * 모습마다 이름이 다른 스킬 (ER 번호 → 모습 → 자리 → 이름). 기본 모습 이름은 시트 그대로예요.
+ * 데비&마를렌 (12-18 SG "데비 마를렌 사용하는 스킬이 달라 … 스킬은 나무위키 확인"): 데비 하드 슬래시 · 휠 댄스 ·
+ * 엄호해줘, 마를렌! ↔ 마를렌 크레센트 슬래시 · 크레센트 댄스 · 지금이야, 데비! (R 트윈즈 러시는 둘이 같이)
+ */
+export const BSEO_FORM_SKILL_NAMES: Readonly<
+  Record<number, Readonly<Record<string, Partial<Record<"q" | "w" | "e" | "r", string>>>>>
+> = {
+  [TWINS]: {
+    marlene: { q: "크레센트 슬래시", w: "크레센트 댄스", e: "지금이야, 데비!" },
+  },
+};
+
+/** 그 실험체가 지금 모습으로 쓰는 스킬 이름 (모습마다 다르면 그 이름, 아니면 원래 이름) */
+export function bseoFormMoveName(pokemon: Pokemon, moveId: MoveId, name: string): string {
+  const speciesId = pokemon.species?.speciesId;
+  const code = speciesId == null ? null : erCodeOfSpecies(speciesId);
+  const names = code == null ? undefined : BSEO_FORM_SKILL_NAMES[code];
+  if (!names) {
+    return name;
+  }
+  const form = bseoWeaponForm(pokemon, speciesId);
+  const slot = bseoMoveSlot(speciesId, moveId);
+  return (form && slot !== "attack" ? names[form]?.[slot] : undefined) ?? name;
 }
 
 /**

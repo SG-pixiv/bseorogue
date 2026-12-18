@@ -77,7 +77,7 @@ export const SKILL_MOVES: Readonly<Record<number, readonly [MoveId, MoveId, Move
   62: [MoveId.POISON_JAB, MoveId.FISHIOUS_REND, MoveId.FREEZING_GLARE, MoveId.BRAVE_BIRD], // 테오도르
   63: [MoveId.ASSURANCE, MoveId.RAPID_SPIN, MoveId.THUNDER_FANG, MoveId.DYNAMIC_PUNCH], // 이안
   64: [MoveId.PLUCK, MoveId.SMACK_DOWN, MoveId.NIGHT_DAZE, MoveId.WICKED_TORQUE], // 바냐
-  65: [MoveId.AVALANCHE, MoveId.KOWTOW_CLEAVE, MoveId.FAKE_OUT, MoveId.STOCKPILE], // 데비&마를렌
+  65: [MoveId.AVALANCHE, MoveId.KOWTOW_CLEAVE, MoveId.FAKE_OUT, MoveId.WATERFALL], // 데비&마를렌
   66: [MoveId.CLEAR_SMOG, MoveId.SPRINGTIDE_STORM, MoveId.SUBMISSION, MoveId.MALIGNANT_CHAIN], // 아르다
   67: [MoveId.HOLD_BACK, MoveId.ROCK_BLAST, MoveId.BOLT_BEAK, MoveId.GLACIAL_LANCE], // 아비게일
   68: [MoveId.BONEMERANG, MoveId.NATURES_MADNESS, MoveId.ICICLE_SPEAR, MoveId.IRON_TAIL], // 알론소

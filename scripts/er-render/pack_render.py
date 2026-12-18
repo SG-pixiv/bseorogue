@@ -120,6 +120,22 @@ ANCHOR_DROP = {
     ("darko", "front"): "right",
     ("darko_s1", "front"): "right",
     ("darko_s2", "front"): "right",
+    # 12-18 SG "적팀으로나오는애들도 중간에안서있는애들이많은데": 앞뒤로 벌린 두 발 중 앞발만 '땅'으로 잡혀서 기준점이
+    # 한쪽 발에 있었어요 (35° 로 내려다보면 뒷발이 띠 위쪽에 와요). "loose" = 띠 아래 3/4 까지 내려온 칸을 다 발로
+    ("markus", "front"): "loose",
+    ("markus_s2", "front"): "loose",
+    ("luke", "front"): "loose",
+    ("luke", "back"): "loose",
+    ("luke_s1", "front"): "loose",
+    ("luke_s1", "back"): "loose",
+    ("luke_s2", "front"): "loose",
+    ("luke_s2", "back"): "loose",
+    ("nadine_s2", "front"): "loose",
+    ("arda_s1", "front"): "loose",
+    # 소품이 발에 붙어 덩어리가 안 나뉘는 것: "x:<몸 덩어리 폭 비율>" 로 발 자리를 직접 (서 있기 첫 장을 눈으로 봄)
+    ("tsubame_s2", "front"): "x:0.40",  # 수박
+    ("lyanh_s2", "front"): "x:0.17",  # 바닥의 빨간 잔
+    ("katja_s1", "front"): "x:0.60",  # 뒤의 연습 인형
 }
 
 
@@ -132,6 +148,10 @@ def anchor_of(img: Image.Image, drop: str = "") -> tuple[float, float, float]:
     drop = "left" · "right" (ANCHOR_DROP): 땅에 닿은 칸을 덩어리(키의 6% 넘게 떨어지면 다른 덩어리)로 나눠 그 쪽 맨 끝
     덩어리(무기 · 소품)를 빼요. 덩어리가 하나뿐이면(방망이 끝처럼 발보다 낮은 것만 띠에 들어옴) 그 칸들을 지우고 다시 봐요 (3번까지)"""
     a = np.asarray(img.getchannel("A")).copy()
+    loose = drop == "loose"
+    x_frac = float(drop[2:]) if drop.startswith("x:") else None
+    if loose or x_frac is not None:
+        drop = ""
     for _ in range(4):
         box = solid_bbox(a)
         if box is None:
@@ -143,8 +163,9 @@ def anchor_of(img: Image.Image, drop: str = "") -> tuple[float, float, float]:
         cols = np.nonzero(region.any(axis=0))[0]
         # 칸마다 가장 아래 픽셀 (띠 안 줄 번호)
         bottoms = band - 1 - np.argmax(region[::-1, cols], axis=0)
-        feet = cols[bottoms >= band // 2]
-        feet_bottoms = bottoms[bottoms >= band // 2]
+        reach = band // 4 if loose else band // 2
+        feet = cols[bottoms >= reach]
+        feet_bottoms = bottoms[bottoms >= reach]
         if len(feet) == 0:
             feet, feet_bottoms = cols, bottoms
         if not drop:
@@ -161,6 +182,11 @@ def anchor_of(img: Image.Image, drop: str = "") -> tuple[float, float, float]:
             a[:, int(feet.min()) - 1 :] = 0
     left, right = int(feet.min()), int(feet.max()) + 1
     ground = top + (int(feet_bottoms.max()) + int(feet_bottoms.min())) / 2 + 1
+    if x_frac is not None:
+        bx0, _, bx1, _ = solid_bbox(a)
+        cx = bx0 + (bx1 - bx0) * x_frac
+        width = min(right - left, (bx1 - bx0) * 0.25)
+        return cx, float(ground), float(width)
     return (left + right) / 2, float(ground), float(right - left)
 
 

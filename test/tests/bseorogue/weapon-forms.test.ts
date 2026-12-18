@@ -9,12 +9,15 @@ import {
   advanceBseoWeaponForm,
   BSEO_FORM_RULES,
   bseoBaseForm,
+  bseoFormMoveName,
   bseoFormName,
   bseoSkinStage,
   bseoWeaponForm,
   bseoWeaponFormPower,
   resetBseoWeaponForm,
+  setBseoWeaponForm,
 } from "#data/bseorogue/weapon-forms";
+import type { Pokemon } from "#field/pokemon";
 import { describe, expect, it } from "vitest";
 
 /** ER 번호의 Q W E R 기술 */
@@ -68,21 +71,38 @@ describe("블서로그 무기 모습 (12-04 SG 엑셀 '무기 모습 효과')", 
     expect(bseoFormName(27, undefined)).toBe("권총");
   });
 
-  it("데비&마를렌 (12-11): R 마다 데비 ↔ 마를렌, 능력 단계가 섞여 올라요", () => {
+  it('데비&마를렌 (12-18 SG "R말고 E야"): E 마다 데비 ↔ 마를렌, 교대 능력은 한 단계 (R 은 안 바뀜)', () => {
     const twins = {};
     const id = bseoSpeciesId(65);
     expect(advanceBseoWeaponForm(twins, id, "q")).toBeNull();
-    const toMarlene = advanceBseoWeaponForm(twins, id, "r");
+    expect(advanceBseoWeaponForm(twins, id, "r")).toBeNull();
+    const toMarlene = advanceBseoWeaponForm(twins, id, "e");
     expect(toMarlene?.to).toBe("marlene");
-    expect(toMarlene?.stat).toEqual([
-      { stats: ["SPD"], stages: 2 },
-      { stats: ["ATK"], stages: 1 },
-    ]);
-    expect(advanceBseoWeaponForm(twins, id, "r")?.stat).toEqual([
-      { stats: ["DEF"], stages: 2 },
-      { stats: ["ATK"], stages: 1 },
-    ]);
+    expect(toMarlene?.stat).toEqual({ stats: ["SPD"], stages: 1 });
+    expect(advanceBseoWeaponForm(twins, id, "e")?.stat).toEqual({ stats: ["DEF"], stages: 1 });
     expect(bseoFormName(65, "marlene")).toBe("마를렌");
+  });
+
+  it("데비&마를렌 스킬 이름: 마를렌일 때는 마를렌 스킬 (나무위키), 데비 · 다른 실험체는 시트 이름", () => {
+    const twinsId = bseoSpeciesId(65);
+    const twins = { species: { speciesId: twinsId } } as unknown as Pokemon;
+    const names = [0, 1, 2, 3].map(i => bseoFormMoveName(twins, skill(65, i), `원래${i}`));
+    expect(names).toEqual(["원래0", "원래1", "원래2", "원래3"]);
+    setBseoWeaponForm(twins, "marlene");
+    expect([0, 1, 2, 3].map(i => bseoFormMoveName(twins, skill(65, i), `원래${i}`))).toEqual([
+      "크레센트 슬래시",
+      "크레센트 댄스",
+      "지금이야, 데비!",
+      "원래3",
+    ]);
+    expect(bseoCharacter(65)?.skills.map(s => s.name)).toEqual([
+      "하드 슬래시",
+      "휠 댄스",
+      "엄호해줘, 마를렌!",
+      "트윈즈 러시",
+    ]);
+    const jackie = { species: { speciesId: bseoSpeciesId(1) } } as unknown as Pokemon;
+    expect(bseoFormMoveName(jackie, skill(1, 0), "그대로")).toBe("그대로");
   });
 
   it("히스이: R 을 쓰면 3번 칼 (그대로 유지)", () => {
@@ -103,7 +123,7 @@ describe("블서로그 무기 모습 (12-04 SG 엑셀 '무기 모습 효과')", 
     expect(bseoWeaponFormPower(nadine, bseoSpeciesId(6), skill(6, 0))).toBe(1);
   });
 
-  it("12-17 SG: 데비&마를렌 · 이안은 R 로 모습이 바뀌고 (마를렌 · 악령 그림), 처음부터 Q W E R 4개", () => {
+  it("12-17 SG: 이안은 R 로 모습이 바뀌고 처음부터 Q W E R 4개 · 12-18: 데비&마를렌은 R 을 10레벨에", () => {
     const lyanh = {};
     const id = bseoSpeciesId(63);
     expect(BSEO_FORM_RULES[63].forms).toEqual(["ghost"]);
@@ -113,10 +133,10 @@ describe("블서로그 무기 모습 (12-04 SG 엑셀 '무기 모습 효과')", 
     expect(advanceBseoWeaponForm(lyanh, id, "w")).toBeNull();
     expect(advanceBseoWeaponForm(lyanh, id, "r")?.to).toBeUndefined();
     expect(bseoFormName(63, undefined)).toBe("사람");
-    expect(BSEO_FORM_RULES[65].next(undefined, "r")).toBe("marlene");
-    for (const code of [63, 65]) {
-      expect(bseoCharacter(code)?.skills.map(s => s.level)).toEqual([1, 1, 1, 1]);
-    }
+    expect(BSEO_FORM_RULES[65].next(undefined, "r")).toBeUndefined();
+    expect(BSEO_FORM_RULES[65].next(undefined, "e")).toBe("marlene");
+    expect(bseoCharacter(63)?.skills.map(s => s.level)).toEqual([1, 1, 1, 1]);
+    expect(bseoCharacter(65)?.skills.map(s => s.level)).toEqual([1, 1, 1, 10]);
     // 다른 실험체는 그대로 (Q W 1 · E 5 · R 10)
     expect(bseoCharacter(1)?.skills.map(s => s.level)).toEqual([1, 1, 5, 10]);
   });

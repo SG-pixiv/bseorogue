@@ -40,7 +40,10 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from er_actions import pick_actions
 from er_glb import (
+    FOLLOW_WEAPONS,
     FRAME_IGNORE,
+    OWN_WEAPON_NAMES,
+    IN_BODY_WEAPONS,
     JUNK_RX,
     REST_ANIM,
     choose_models,
@@ -104,6 +107,18 @@ def parse_args():
         # 그림이 땅 밑으로 반쯤 들어갔어요. auto = 동작에서 가장 낮은 꼭짓점이 서 있기 첫 장 바닥보다 키의 3% 넘게
         # 내려가면 땅 밑으로 들어간 장만 들어간 만큼 올려요(카메라를 내려요). 자리 이름 목록(q,w,r)이면 그 자리만
         "lift": "",
+        # 12-18 SG "기본지급 소총 등이아닌 모델링에 포함된 자기무기": 몸 모델 안 자기 무기 메시 끝 이름 정규식.
+        # 주면 그 메시를 보이게 하고 공용 무기는 안 붙여요 (er_glb.IN_BODY_WEAPONS 에 그 실험체를 넣는 것과 같아요, 시험용)
+        "own-weapon": "",
+        # 12-18: 로비 모델(L_ · V_)의 자기 무기는 전투 동작이 안 움직이는 로비 뼈에 붙어 있어서 바닥 · 공중에 떠요.
+        # 이 정규식(메시 끝 이름)에 맞는 메시는 로비 서 있기(<이름>_Lobby_idle) 첫 장에서 쥔 그대로 굳혀서 가까운 손에
+        # 붙여요 (손이 멀면 등뼈에: 타지아처럼 떠 있는 무기). follow_weapons
+        "weapon-follow": "",
+        # 붙일 뼈를 직접 (예: "Bip001 R Hand"). 빈칸 = 가까운 손
+        "follow-bone": "",
+        # 12-18 SG "캐릭터 선택창에서 각자 중앙에 … 비스듬하게 서있어서 떠보인다": lobby = 서 있기 자리를 로비 서 있기
+        # (<이름>_Lobby_idle, ER 실험체 고르기 화면 자세)로. 고르기 한 장(--views pick --pick-turn 0)용
+        "pose": "",
     }
     i = 0
     while i < len(argv):
@@ -114,6 +129,8 @@ def parse_args():
         i += 2
     if not (opts["model"] or (opts["model-dir"] and opts["name"])) or not opts["out"]:
         raise SystemExit("--model (또는 --model-dir 과 --name) 과 --out 이 필요해요")
+    if opts["own-weapon"]:
+        IN_BODY_WEAPONS[(opts["name"] or "").lower()] = (opts["own-weapon"], ())
     return opts
 
 
@@ -1250,6 +1267,11 @@ def mesh_path(ob):
     return str(ob.get("erPath") or ob.name.removeprefix("mesh:"))
 
 
+def path_match(rx, path):
+    """정규식에 "/" 가 있으면 경로 전체, 아니면 메시 끝 이름에서 찾아요 (12-18)"""
+    return re.search(rx, path if "/" in rx.replace("(?i)", "") else path.split("/")[-1]) is not None
+
+
 def rest_visible(ob, side, hidden):
     path = mesh_path(ob)
     if path in hidden:
@@ -1554,13 +1576,19 @@ def fixed_slots(spec, names):
         if "=" not in part:
             continue
         slot, name = (x.strip() for x in part.split("=", 1))
-        found = low.get(name.lower()) or next(
-            (n for n in names if re.sub(r"\.\d+$", "", n).lower() == name.lower()), None
-        )
+        # "A+B" = 나뉜 동작을 이어서 한 자리로 (12-18 데비 Q = Skill01_01A + 01B, action_segments)
+        found = []
+        for piece in name.split("+"):
+            piece = piece.strip()
+            hit = low.get(piece.lower()) or next(
+                (n for n in names if re.sub(r"\.\d+$", "", n).lower() == piece.lower()), None
+            )
+            if hit:
+                found.append(hit)
+            else:
+                print(f"[er-render] --slots: {slot}={piece} 동작이 없어요", flush=True)
         if found:
-            out.append((slot, found))
-        else:
-            print(f"[er-render] --slots: {slot}={name} 동작이 없어요", flush=True)
+            out.append((slot, "+".join(found)))
     return out
 
 
@@ -1571,7 +1599,7 @@ def pick_for(arms, opts, attaches):
     names = [a.name for a in actions]
     if opts.get("slots"):
         chosen = fixed_slots(opts["slots"], names)
-        return actions, chosen
+        return actions, with_pose(actions, chosen, opts)
     chosen = pick_actions(
         names,
         opts["actions"],
@@ -1582,7 +1610,18 @@ def pick_for(arms, opts, attaches):
         # 이름 규칙으로 자리를 거의 못 찾으면: 남은 동작을 이름 그대로 최대 24개까지 같이 렌더
         picked = {n for _, n in chosen}
         chosen += [(n, n) for n in names if n not in picked][: max(0, 24 - len(chosen))]
-    return actions, chosen
+    return actions, with_pose(actions, chosen, opts)
+
+
+def with_pose(actions, chosen, opts):
+    """--pose lobby: 서 있기 자리를 로비 서 있기로 (없으면 그대로)"""
+    if opts.get("pose") != "lobby":
+        return chosen
+    lobby = _lobby_action(actions, opts.get("name") or "")
+    if not lobby:
+        print("[er-render] 로비 서 있기 동작이 없어서 전투 서 있기 그대로", flush=True)
+        return chosen
+    return [("idle", lobby.name)] + [c for c in chosen if c[0] != "idle"]
 
 
 def action_segments(name, by_name):
@@ -1700,6 +1739,73 @@ def fit_frame(
 
 def main_arm(arms):
     return next((a for a in arms if body_tops(a)), arms[0] if arms else None)
+
+
+# ---------------------------------------------------------------- 로비 무기 손에 붙이기 (12-18)
+HAND_BONES = ("Bip001 R Hand", "Bip001 L Hand")
+FOLLOW_REACH = 0.25  # m. 무기 꼭짓점이 손에서 이보다 멀면 손에 쥔 게 아니라 떠 있는 무기 → 등뼈에
+
+
+def _lobby_action(actions, name):
+    """<이름>_Lobby_idle (대소문자 무시, 스킨 <이름>_S00n_Lobby_idle 도). 없으면 None"""
+    low = (name or "").lower()
+    cands = [a for a in actions if re.search(r"(?i)_lobby_idle(_\d+)?$", a.name)]
+    cands.sort(key=lambda a: (not a.name.lower().startswith(low + "_lobby"), len(a.name)))
+    return cands[0] if cands else None
+
+
+def follow_weapons(arms, meshes, rest, actions, name, rx, bone_name=""):
+    """rx 에 맞는 메시를 로비 서 있기 첫 장 모습으로 굳혀(모디파이어 적용) 손 뼈에 붙여요. 원래 메시는 숨겨요.
+    돌려주는 것: [(원래 메시 이름, 붙인 뼈, 손까지 m)]"""
+    lobby = _lobby_action(actions, name)
+    arm = main_arm(arms)
+    if not lobby or not arm:
+        return []
+    sc = bpy.context.scene
+    set_action(arms, lobby)
+    sc.frame_set(int(lobby.frame_range[0]))
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    done = []
+    for ob in list(meshes):
+        if not path_match(rx, mesh_path(ob)) or not rest.get(ob.name, True):
+            continue
+        ev = ob.evaluated_get(dg)
+        me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
+        world = ob.matrix_world.copy()
+        verts = [world @ v.co for v in me.vertices]
+        if not verts:
+            continue
+        pick, dist = bone_name, 0.0
+        if not pick:
+            best = None
+            for hb in HAND_BONES:
+                pb = arm.pose.bones.get(hb)
+                if pb is None:
+                    continue
+                head = arm.matrix_world @ pb.head
+                d = min((v - head).length for v in verts)
+                if best is None or d < best[0]:
+                    best = (d, hb)
+            if best is None:
+                continue
+            dist, pick = best
+            if dist > FOLLOW_REACH:
+                pick = next((b for b in ("Bip001 Spine1", "Bip001 Spine", "Bip001 Pelvis") if b in arm.pose.bones), pick)
+        new = bpy.data.objects.new(ob.name + "#follow", me)
+        new["erPath"] = mesh_path(ob) + "#follow"
+        bpy.context.scene.collection.objects.link(new)
+        new.parent = arm
+        new.parent_type = "BONE"
+        new.parent_bone = pick
+        bpy.context.view_layer.update()
+        new.matrix_world = world
+        rest[new.name] = True
+        rest[ob.name] = False
+        ob.hide_render = True
+        meshes.append(new)
+        done.append((mesh_path(ob), pick, round(dist, 3)))
+    return done
 
 
 def main():
@@ -1853,9 +1959,7 @@ def main():
     keep_rx = in_body_keep(opts["name"])
     rest = {
         ob.name: True
-        if keep_rx
-        and mesh_path(ob) not in hide
-        and re.search(keep_rx, mesh_path(ob).split("/")[-1])
+        if keep_rx and mesh_path(ob) not in hide and path_match(keep_rx, mesh_path(ob))
         else rest_visible(ob, side, hide)
         for ob in meshes
     }
@@ -1875,6 +1979,13 @@ def main():
             f.write(f"action\t{a.name}\t{s:g}\t{e:g}\n")
 
     make_materials(meshes, opts["engine"].upper(), opts["textures"])
+    follow_rx = opts["weapon-follow"] or FOLLOW_WEAPONS.get((opts["name"] or "").lower())
+    if follow_rx and arms:
+        followed = follow_weapons(arms, meshes, rest, actions, opts["name"] or "", follow_rx, opts["follow-bone"])
+        with open(os.path.join(opts["out"], "actions.txt"), "a", encoding="utf-8") as f:
+            f.writelines(f"follow\t{p}\t{b}\t{d}\n" for p, b, d in followed)
+        for p, b, d in followed:
+            print(f"[er-render] 로비 무기를 손에: {p} → {b} ({d} m)", flush=True)
     # 서 있는 자세(고른 서 있기 동작 첫 장)로 키를 재요
     idle = next(
         (by_name[n] for s, n in chosen if s == "idle"), actions[0] if actions else None
@@ -1907,10 +2018,15 @@ def main():
     shown = [ob for ob in meshes if not ob.hide_render] or meshes
     # 머리 위에 크게 뜬 소품(샬럿 후광)은 키에서 빼고, 그만큼 화면을 넓혀요 (er_glb.FRAME_IGNORE, 12-11)
     frame_rx, frame_k = FRAME_IGNORE.get((opts["name"] or "").lower(), (None, 1.0))
+    # 12-18: 자기 무기(로비 무기를 손에 붙인 것 · 새로 넣은 몸 안 무기)는 키에서 빼요 — 케네스 큰 도끼 · 테오도르 총을
+    # 키로 재면 실험체가 작아져요 (12-10 샬럿 후광과 같은 문제). 그림은 fit 으로 넓어져서 안 잘려요
+    own_rx = in_body_keep(opts["name"]) if (opts["name"] or "").lower() in OWN_WEAPON_NAMES else None
     framed = [
         ob
         for ob in shown
         if not (frame_rx and re.search(frame_rx, mesh_path(ob).split("/")[-1]))
+        and not mesh_path(ob).endswith("#follow")
+        and not (own_rx and path_match(own_rx, mesh_path(ob)))
     ] or shown
     lo, hi = world_bbox(framed)
     height = hi.z - lo.z
